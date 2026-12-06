@@ -94,6 +94,7 @@ socket.on('combat', r => {
     if (r.volleys[1]) { const w = r.volleys[1]; app.effects.push({ from: D, to: A, ranged: false, text: w.killed ? `-${w.killed}` : 'risposta', start: performance.now() + 500, dur: 1400 }); }
   }
   renderCombat();
+  if (currentTab !== 'log') $('#log-badge').hidden = false;
 });
 
 window.bsApp = app; // utile per debug e test end-to-end
@@ -167,7 +168,7 @@ canvas.addEventListener('click', e => {
   if (clicked && u && clicked.side !== u.side && targets?.some(t => t.id === clicked.id)) {
     send({ type: 'attack', unitId: u.id, targetId: clicked.id }); return;
   }
-  if (clicked) { app.sel.unitId = clicked.id; refresh(); return; }
+  if (clicked) { app.sel.unitId = clicked.id; if (currentTab !== 'cards') showTab('unit'); refresh(); return; }
   if (u && reach?.some(r => r.col === h.col && r.row === h.row)) {
     send({ type: 'move', unitId: u.id, col: h.col, row: h.row }); return;
   }
@@ -209,12 +210,20 @@ $('#cardbar').addEventListener('click', e => {
     send({ type: 'hero' }); toast(`${h.name}: «${h.active.name}»!`); return;
   }
   const c = e.target.closest('[data-unit]');
-  if (c) { app.sel.unitId = c.dataset.unit; refresh(); return; }
+  if (c) { app.sel.unitId = c.dataset.unit; if (currentTab !== 'cards') showTab('unit'); refresh(); return; }
   const s = e.target.closest('[data-special]');
   if (s) { app.sel.cardUid = app.sel.cardUid === s.dataset.special ? null : s.dataset.special; refresh(); }
 });
 
 // ------------------------------------------------------------------ pannello
+let currentTab = 'battle';
+function showTab(t) {
+  currentTab = t;
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.dataset.pane === t));
+  if (t === 'log') $('#log-badge').hidden = true;
+}
+document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) showTab(b.dataset.tab); });
 $('#btn-endturn').onclick = () => { send({ type: 'endTurn' }); app.sel.unitId = null; app.sel.cardUid = null; };
 $('#btn-lobby').onclick = () => { location.href = '/'; };
 $('#btn-deselect').onclick = () => { app.sel.unitId = null; app.sel.cardUid = null; refresh(); };
@@ -240,7 +249,8 @@ function renderGameInfo() {
     <dt class="side-red">Rosso</dt><dd>${p('red')}</dd><dt class="side-blue">Blu</dt><dd>${p('blue')}</dd>
     <dt>Tu sei</dt><dd class="side-${app.side}">${SIDE_NAME[app.side]}</dd>
     ${['red', 'blue'].filter(x => s.heroes?.[x]).map(x => `<dt class="side-${x}">Eroe</dt><dd><a href="#" data-show-hero="${s.heroes[x]}">${HEROES[s.heroes[x]].name}</a>${s.heroUsed[x] ? ' <span class="muted">(abilità usata)</span>' : ''}</dd>`).join('')}
-    </dl>${banner}`;
+    </dl>`;
+  $('#turn-plaque').innerHTML = banner;
   $('#game-info').querySelectorAll('[data-show-hero]').forEach(a => (a.onclick = ev => { ev.preventDefault(); showHero(a.dataset.showHero); }));
 }
 
@@ -268,14 +278,17 @@ function renderSelection() {
       ${fx ? `<dt>Effetti</dt><dd>${fx}</dd>` : ''}</dl>`;
     if (u.side === app.side && myTurn()) html += `<p class="muted">Clicca un esagono chiaro per muovere, un nemico cerchiato per attaccare (rosso = mischia, arancio = tiro).</p>`;
   }
+  let cp = '';
   if (card) {
     const sc = SPECIAL_CARDS[card.card];
     const can = u && u.side === app.side && myTurn();
-    html += `<hr><b>${sc.icon} ${sc.name}</b><p>${sc.text}</p>
+    cp = `<h3>Carta scelta</h3><b>${sc.icon} ${sc.name}</b><p>${sc.text}</p>
       <button id="btn-play-card" class="primary" ${can ? '' : 'disabled'}>Gioca su ${u ? typeName(u.type) : '…'}</button>
       ${can ? '' : '<p class="muted">Seleziona prima un tuo plotone (nel tuo turno).</p>'}`;
   }
-  if (!u && !card) html += '<p class="muted">Seleziona un plotone sulla mappa o una carta.</p>';
+  $('#card-play').innerHTML = cp; $('#card-play').hidden = !card;
+  $('#cards-badge').textContent = app.state.hands[app.side]?.length ?? '';
+  if (!u) html += '<p class="muted">Seleziona un plotone sulla mappa o dalla sua carta in alto.</p>';
   el.innerHTML = html;
   const b = $('#btn-play-card');
   if (b) b.onclick = () => { send({ type: 'card', cardUid: card.uid, unitId: u.id }); app.sel.cardUid = null; };
@@ -310,8 +323,8 @@ function renderArmy() {
 
 function renderLog() {
   const ol = $('#log');
-  ol.innerHTML = app.state.log.map(l => `<li class="${l.kind}">${l.text}</li>`).join('');
-  ol.scrollTop = ol.scrollHeight;
+  ol.innerHTML = app.state.log.slice().reverse().map(l => `<li class="${l.kind}">${l.text}</li>`).join('');
+  ol.start = app.state.log.length;
 }
 
 function renderCombat() {

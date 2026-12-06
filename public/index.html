@@ -26,18 +26,36 @@
 
     <!-- PANNELLO DESTRO: statistiche e azioni -->
     <aside id="sidepanel">
-      <div class="panel" id="game-info"></div>
-      <div class="panel" id="special-panel"><h3>Carte speciali</h3><div id="special-slots"></div></div>
-      <div class="panel" id="selection-info"><h3>Selezione</h3><p class="muted">Seleziona un plotone sulla mappa o una carta.</p></div>
-      <div class="panel" id="hex-info"></div>
-      <div class="panel actions">
+      <div id="turn-plaque"></div>
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="battle">⚑ Battaglia</button>
+        <button class="tab" data-tab="unit">⚔ Unità</button>
+        <button class="tab" data-tab="cards">✦ Carte<span class="badge" id="cards-badge"></span></button>
+        <button class="tab" data-tab="log">☰ Cronaca<span class="badge dot" id="log-badge" hidden></span></button>
+      </nav>
+      <div class="tab-body">
+        <section class="pane active" data-pane="battle">
+          <div class="panel" id="game-info"></div>
+          <div class="panel" id="army-stats"></div>
+        </section>
+        <section class="pane" data-pane="unit">
+          <div class="panel" id="selection-info"><h3>Selezione</h3><p class="muted">Seleziona un plotone sulla mappa o una carta.</p></div>
+          <div class="panel" id="hex-info"></div>
+        </section>
+        <section class="pane" data-pane="cards">
+          <div class="panel" id="special-panel"><h3>Carte speciali</h3><p class="muted">Seleziona un tuo plotone, poi la carta da giocare.</p><div id="special-slots"></div></div>
+          <div class="panel" id="card-play"></div>
+        </section>
+        <section class="pane" data-pane="log">
+          <div class="panel" id="combat-detail"><h3>Ultimo scontro</h3><p class="muted">Nessuno scontro.</p></div>
+          <div class="panel" id="log-panel"><h3>Cronaca</h3><ol id="log" reversed></ol></div>
+        </section>
+      </div>
+      <div class="actions">
         <button id="btn-endturn" class="primary">Fine turno</button>
-        <button id="btn-deselect">Annulla selezione</button>
+        <button id="btn-deselect" title="Annulla selezione">✕</button>
         <button id="btn-lobby" title="Torna alla schermata iniziale">Lobby</button>
       </div>
-      <div class="panel" id="army-stats"></div>
-      <div class="panel" id="combat-detail"><h3>Ultimo scontro</h3><p class="muted">Nessuno scontro.</p></div>
-      <div class="panel grow" id="log-panel"><h3>Cronaca</h3><ol id="log"></ol></div>
     </aside>
   </main>
 
