@@ -71,7 +71,7 @@ function scheduleBot(g) {
     if (r) io.to(g.code).emit('combat', r);
     broadcast(g);
     if (g.phase === 'ended') io.emit('lobby', lobby());
-  }, 1800);
+  }, 3000);
 }
 
 io.on('connection', socket => {

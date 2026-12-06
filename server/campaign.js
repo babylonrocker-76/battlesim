@@ -7,7 +7,7 @@ import {
   campaignDate, campaignTerrainInfo,
 } from '../shared/campaignMap.js';
 import { distance, neighbors } from '../shared/hex.js';
-import { ECONOMY, RECRUITABLE, maxHp, fullMen, refillCost, newPlatoonCost, cityIncome, cityPlunder, startingUnits } from '../shared/economy.js';
+import { ECONOMY, RECRUITABLE, wageOf, daysToPay, maxHp, fullMen, refillCost, newPlatoonCost, cityIncome, cityPlunder, startingUnits } from '../shared/economy.js';
 import { typeName } from '../shared/troops.js';
 
 // città di partenza di ogni condottiero (estendibile)
@@ -172,7 +172,7 @@ export class Campaign {
   incomeOf(hero) {
     return this.map.cities.filter(c => this.owners[c.id] === hero).reduce((n, c) => n + cityIncome(c), 0);
   }
-  upkeepOf(a) { return a.units.length * ECONOMY.upkeepPerPlatoon; }
+  wageOf(a) { return wageOf(a.units); }
   inOwnCity(a) {
     const c = this.map.cities.find(c => c.col === a.col && c.row === a.row);
     return c && this.owners[c.id] === a.hero ? c : null;
@@ -218,19 +218,10 @@ export class Campaign {
     return { cost };
   }
 
-  // a fine giornata: entrate, paga delle truppe, guarigione dei feriti
+  // a fine giornata: entrate delle città; nel giorno di paga i soldati pretendono il soldo
   dailyUpkeep(a) {
-    const income = this.incomeOf(a.hero), upkeep = this.upkeepOf(a);
-    a.gold += income;
-    if (a.gold >= upkeep) a.gold -= upkeep;
-    else {
-      a.gold = 0;
-      // paga in arretrato: un uomo per plotone diserta (mai il comandante)
-      let gone = 0;
-      for (const u of a.units) if (u.type !== 'comandante' && u.men.length) { u.men.pop(); gone++; }
-      a.units = a.units.filter(u => u.men.length);
-      if (gone) this.addLog(`Le genti di ${HEROES[a.hero].name} non hanno la paga: ${gone} disertori.`, 'battle');
-    }
+    a.gold += this.incomeOf(a.hero);
+    if (daysToPay(this.day) === 0) this.payday(a);
     if (a.status === 'battle') return;
     const rate = this.inOwnCity(a) ? ECONOMY.healRateCity : ECONOMY.healRate;
     for (const u of a.units) {
@@ -239,15 +230,34 @@ export class Campaign {
     }
   }
 
+  // giorno di paga: si pagano i plotoni uno a uno (prima la scorta); chi resta senza soldo se ne va
+  payday(a) {
+    const due = this.wageOf(a);
+    if (a.gold >= due) { a.gold -= due; if (due) this.addLog(`Giorno di paga: ${HEROES[a.hero].name} versa ${due} fiorini alle truppe.`, 'gold'); return { paid: due, gone: 0 }; }
+    let budget = a.gold, gone = 0;
+    for (const u of a.units) {
+      const w = ECONOMY.wage[u.type] ?? 1;
+      const paid = w ? Math.min(u.men.length, Math.floor(budget / w)) : u.men.length;
+      budget -= paid * w;
+      gone += u.men.length - paid;
+      u.men = u.men.slice(0, paid);
+    }
+    a.units = a.units.filter(u => u.men.length);
+    const paid = a.gold - budget;
+    a.gold = budget;
+    this.addLog(`Giorno di paga: ${HEROES[a.hero].name} ha solo ${paid} fiorini dei ${due} dovuti. ${gone} soldati senza paga se ne vanno!`, 'battle');
+    return { paid, gone };
+  }
+
   // il computer rimpolpa l'esercito quando è in una sua città
   aiRecruit(a) {
     if (a.status !== 'ready' || !this.inOwnCity(a)) return;
     for (const u of [...a.units].sort((x, y) => (x.type === 'comandante') - (y.type === 'comandante'))) {
-      if (refillCost(u) && refillCost(u) <= a.gold - 20) this.refill(a, u.id);
+      if (refillCost(u) && refillCost(u) <= a.gold - this.wageOf(a) - 20) this.refill(a, u.id);
     }
     const plan = ['picchiere', 'arciere', 'cavalleria_leggera', 'spadaccino', 'fanteria_leggera'];
     const type = plan[a.units.length % plan.length];
-    if (a.units.length < 8 && newPlatoonCost(type) <= a.gold - 40) this.raisePlatoon(a, type);
+    if (a.units.length < 8 && newPlatoonCost(type) <= a.gold - this.wageOf(a) - 40) this.raisePlatoon(a, type);
   }
 
   retreatHex(lose, win) {
@@ -336,7 +346,8 @@ export class Campaign {
   publicState() {
     return {
       code: this.code, day: this.day, date: campaignDate(this.day),
-      armies: this.armies.map(({ token, ...a }) => ({ ...a, human: !!token, income: this.incomeOf(a.hero), upkeep: this.upkeepOf(a) })),
+      armies: this.armies.map(({ token, ...a }) => ({ ...a, human: !!token, income: this.incomeOf(a.hero), wage: this.wageOf(a) })),
+      payIn: daysToPay(this.day),
       owners: this.owners, battles: this.battles, log: this.log.slice(-60),
     };
   }

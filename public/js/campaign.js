@@ -328,7 +328,8 @@ function renderSide() {
       : '<div class="c-status">Marcia conclusa per oggi: premi <b>Fine giornata</b>.</div>';
     $('#c-me').innerHTML = `<h3>Il tuo esercito</h3><div class="c-hero">${portrait(me.hero)}<div><div class="name">${h.name}</div>
       <div class="sub">${h.company} · ${owned(me.hero)} città</div><div class="sub">${me.wins} vittorie · ${me.losses} sconfitte</div></div></div>
-      <div class="c-gold" title="Entrate dalle città meno la paga delle truppe">💰 <b>${me.gold}</b> fiorini <span>${me.income - me.upkeep >= 0 ? '+' : '−'}${Math.abs(me.income - me.upkeep)} al giorno (città +${me.income}, paga −${me.upkeep})</span></div>
+      <div class="c-gold">💰 <b>${me.gold}</b> fiorini <span>+${me.income} al giorno dalle tue città</span></div>
+      ${payHTML(me, s)}
       <div class="c-mp"><small><span>Marcia di oggi</span><span>${(+me.mp.toFixed(1))} / ${max}</span></small><div class="bar"><i style="width:${100 * me.mp / max}%"></i></div></div>${st}`;
     renderTroops(me);
   } else $('#c-me').innerHTML = '<h3>Spettatore</h3><p class="muted">Tutti i condottieri sono già guidati da qualcuno.</p>';
@@ -339,6 +340,16 @@ function renderSide() {
   $('#c-log').innerHTML = [...s.log].reverse().map(l => `<li class="${l.kind}">${l.text}</li>`).join('');
   $('#c-endday').disabled = !me || me.done || me.status === 'battle';
 }
+// giorno di paga: conto alla rovescia e avviso se l'oro non basterà
+function payHTML(me, s) {
+  const n = s.payIn, when = n === 0 ? 'stasera, a fine giornata' : n === 1 ? 'domani sera' : `fra ${n} giorni`;
+  const expected = me.gold + me.income * n, short = me.wage - expected;
+  const perMan = Math.max(1, Math.round(me.wage / Math.max(1, me.units.reduce((k, u) => k + (u.type === 'comandante' ? 0 : u.men.length), 0))));
+  return `<div class="c-pay ${short > 0 ? 'warn' : ''}" title="Ogni ${ECONOMY.payEvery} giorni i soldati pretendono il soldo: chi non viene pagato se ne va.">
+    <span>⚖ Paga delle truppe <b>${when}</b>: ${me.wage} fiorini</span>
+    ${short > 0 ? `<small>Mancano ${short} fiorini: circa ${Math.ceil(short / perMan)} soldati se ne andranno! Conquista città o fermati con meno truppe.</small>` : ''}</div>`;
+}
+
 // truppe dell'esercito: forza, feriti, reintegro e nuovi plotoni (solo in una propria città)
 function renderTroops(me) {
   const city = map.cities.find(c => c.col === me.col && c.row === me.row && app.state.owners[c.id] === me.hero);
@@ -355,10 +366,18 @@ function renderTroops(me) {
   const shop = canBuy ? `<div class="c-shop"><small>Assolda un nuovo plotone a ${city.name} (${me.units.length}/${ECONOMY.maxPlatoons}):</small>
       <div class="c-shop-grid">${RECRUITABLE.map(t => `<button data-raise="${t}" ${newPlatoonCost(t) <= me.gold && me.units.length < ECONOMY.maxPlatoons ? '' : 'disabled'} title="${typeName(t)}: ${fullMen(t)} uomini">
         ${typeInfo(t).icon} ${typeInfo(t).name.replace('Fanteria pesante — ', '')}<b>${newPlatoonCost(t)}💰</b></button>`).join('')}</div></div>`
-    : '<p class="muted c-shop-note">Si arruola e si reintegra solo dentro una tua città o un tuo castello. I feriti guariscono in 3 giorni (2 fermi in una tua città).</p>';
-  $('#c-troops').innerHTML = `<h3>Truppe · ${me.units.reduce((n, u) => n + u.men.length, 0)} uomini</h3>${rows}${shop}`;
+    : (() => {
+      const mine = map.cities.filter(c => app.state.owners[c.id] === me.hero).sort((x, y) => distance(x, me) - distance(y, me));
+      const near = mine[0];
+      return `<div class="c-shop-note"><b>Per arruolare</b> porta l'esercito dentro una tua città o un tuo castello (quelli con la tua bandiera).
+        ${near ? `<button data-goto="${near.id}">⚑ La più vicina: ${near.name}</button>` : 'Non hai più città: conquistane una (basta entrarci).'}
+        <small>I feriti guariscono in 3 giorni (2 fermi in una tua città).</small></div>`;
+    })();
+  $('#c-troops').innerHTML = `<h3>Truppe e arruolamento · ${me.units.reduce((n, u) => n + u.men.length, 0)} uomini</h3>${rows}${shop}`;
 }
 $('#c-troops').addEventListener('click', e => {
+  const go = e.target.closest('[data-goto]');
+  if (go) { const c = map.cities.find(x => x.id === go.dataset.goto); centerOn(c.col, c.row, Math.max(cam.zoom, 1.1)); return; }
   const r = e.target.closest('[data-refill]'), n = e.target.closest('[data-raise]');
   if (!r && !n) return;
   socket.emit(r ? 'campaign:recruit' : 'campaign:raise', r ? { unitId: r.dataset.refill } : { type: n.dataset.raise }, res => {
@@ -400,10 +419,23 @@ socket.on('campaign', s => {
     const old = prev?.armies.find(x => x.hero === a.hero);
     if (old && (old.col !== a.col || old.row !== a.row) && a.lastPath?.length > 1) app.anim.set(a.hero, { path: a.lastPath, start: performance.now(), dur: 250 * a.lastPath.length });
   }
-  if (prev && s.day !== prev.day) toast(`Nuovo giorno: ${s.date}`);
+  if (prev && s.day !== prev.day) dayBanner(prev, s);
   renderSide();
   checkBattle();
 });
+
+// annuncio del nuovo giorno: cosa è successo nella notte (marce del computer, paga)
+function dayBanner(prev, s) {
+  const seen = new Set(prev.log.map(l => l.t + l.text));
+  const news = s.log.filter(l => !seen.has(l.t + l.text) && l.kind !== 'day').slice(-4);
+  const el = $('#c-banner');
+  el.innerHTML = `<div class="cbn-date">${s.date}</div><div class="cbn-day">Giorno ${s.day} · tocca a te</div>
+    ${news.length ? `<ul>${news.map(l => `<li class="${l.kind}">${l.text}</li>`).join('')}</ul>` : ''}`;
+  el.hidden = false; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  clearTimeout(dayBanner.h); dayBanner.h = setTimeout(() => (el.hidden = true), news.length ? 5000 : 2600);
+  sound.play('yourTurn');
+}
+$('#c-banner')?.addEventListener('click', () => ($('#c-banner').hidden = true));
 
 function enter() {
   const name = localStorage.getItem('bs-name') || '';

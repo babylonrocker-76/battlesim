@@ -109,7 +109,17 @@ test('campagna: perdite tra battaglie, feriti che guariscono, oro e reclutamento
   c.raise('tok', 'cavalleria_pesante');
   assert.equal(me.units.at(-1).type, 'cavalleria_pesante');
   // entrate e paga giornaliera
-  const before = me.gold, inc = c.incomeOf('sforza'), up = c.upkeepOf(me);
+  c.day = 2;
+  const before = me.gold, inc = c.incomeOf('sforza');
   c.dailyUpkeep(me);
-  assert.equal(me.gold, before + inc - up);
+  assert.equal(me.gold, before + inc, 'nei giorni normali solo entrate');
+  // giorno di paga con le casse vuote: chi non è pagato se ne va (mai l'eroe)
+  c.day = ECONOMY.payEvery; me.gold = 10;
+  const men0 = c.menOf(me), cmdMen = me.units.find(x => x.type === 'comandante').men.length;
+  const r = c.payday(me);
+  assert.equal(r.paid, 10); assert.ok(r.gone > 0);
+  assert.equal(c.menOf(me), men0 - r.gone);
+  assert.equal(me.units.find(x => x.type === 'comandante').men.length, cmdMen);
+  me.gold = 1000; const w = c.wageOf(me);
+  c.payday(me); assert.equal(me.gold, 1000 - w);
 });

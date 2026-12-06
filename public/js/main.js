@@ -99,7 +99,7 @@ socket.on('lobby', renderLobby);
 socket.on('state', s => {
   const prev = app.state;
   app.state = s;
-  if (prev && prev.phase === 'playing' && s.phase === 'playing' && prev.active !== s.active && s.active === app.side) sound.play('yourTurn');
+  if (prev && prev.phase === 'playing' && s.phase === 'playing' && prev.active !== s.active) turnFlash(s);
   refresh();
 });
 socket.on('combat', r => {
@@ -122,6 +122,17 @@ socket.on('combat', r => {
   if (currentTab !== 'log') $('#log-badge').hidden = false;
 });
 
+// annuncio grande al cambio di turno: chiarisce di chi è la mossa
+function turnFlash(s) {
+  let el = document.querySelector('#turn-flash');
+  if (!el) { el = document.createElement('div'); el.id = 'turn-flash'; document.querySelector('#mapwrap').appendChild(el); }
+  const mine = s.active === app.side;
+  el.className = mine ? 'mine' : 'theirs';
+  el.innerHTML = mine ? `<b>Turno ${s.turn}</b><span>Tocca a te!</span>` : `<b>${app.side === 'red' || app.side === 'blue' ? 'Fine del tuo turno' : `Turno ${s.turn}`}</b><span>Muove ${SIDE_NAME[s.active]}${s.bot === s.active ? ' (computer)' : ''}…</span>`;
+  el.hidden = false; void el.offsetWidth; el.classList.add('show');
+  clearTimeout(turnFlash.h); turnFlash.h = setTimeout(() => (el.hidden = true), 1600);
+  if (mine) sound.play('yourTurn');
+}
 window.bsApp = app; window.bsSound = sound; // utile per debug e test end-to-end
 const unit = id => app.state?.units.find(u => u.id === id);
 const alive = u => u.men.filter(h => h > 0).length;
@@ -475,7 +486,7 @@ function renderMapHud() {
   } else {
     const fresh = s.units.filter(u => u.side === app.side && alive(u) > 0 && !(u.moved && u.attacked)).length;
     st.className = 'mine';
-    st.innerHTML = `<span class="ms-ico">⚔</span><span><b>Tocca a te!</b> ${g.length ? 'Scegli un ordine qui sotto per i plotoni selezionati.'
+    st.innerHTML = `<span class="ms-ico">⚔</span><span><b>Turno ${s.turn}: tocca a te!</b> ${g.length ? 'Scegli un ordine qui sotto per i plotoni selezionati.'
       : fresh ? 'Seleziona i tuoi plotoni (clic su una pedina o trascina un riquadro), oppure premi <b>Attacca</b> per tutto l\'esercito.'
       : 'Tutti i plotoni hanno agito: premi <b>Fine turno</b>.'}</span>`;
   }

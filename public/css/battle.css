@@ -314,3 +314,13 @@ i.dead, .pip.dead { background: linear-gradient(#e0483f, #7d1a1f); } i.gone, .pi
 .au-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 14px; cursor: pointer; }
 .au-row input[type=checkbox] { width: auto; accent-color: #c9962e; }
 .au-row input[type=range] { flex: 1; accent-color: #c9962e; padding: 0; }
+
+/* annuncio del cambio di turno */
+#turn-flash { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 8; pointer-events: none; text-align: center;
+  padding: 14px 34px; border-radius: 14px; border: 2px solid #c9962e; background: linear-gradient(#3b2414f0, #1c1510f0); box-shadow: 0 10px 40px #000d; }
+#turn-flash[hidden] { display: none; }
+#turn-flash.show { animation: tflash 1.6s ease-out forwards; }
+@keyframes tflash { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.9); } 15%, 75% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; } }
+#turn-flash b { display: block; font-family: 'Cinzel', serif; font-size: 28px; color: #f7e08a; letter-spacing: .08em; }
+#turn-flash span { font-size: 18px; font-style: italic; color: #e8d9b0; }
+#turn-flash.theirs b { color: #c8d6ff; }
