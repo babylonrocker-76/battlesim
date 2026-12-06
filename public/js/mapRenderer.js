@@ -3,6 +3,7 @@
 import { center, corners, mapPixelSize, neighbors, rng, key } from '/shared/hex.js';
 import { typeInfo } from '/shared/troops.js';
 import { tokenImage } from './tokens.js';
+import { drawSettlements } from './settlements.js';
 
 export const HEX = 30;   // raggio esagono in pixel logici
 export const SCALE = 2;  // super-sampling per nitidezza
@@ -167,82 +168,8 @@ export function renderTerrain(map) {
     ctx.restore();
   });
 
-  // 8. abitato: case
-  const house = (x, y, ww, hh, ang, roof) => {
-    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
-    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(-ww / 2 + 2, -hh / 2 + 2, ww, hh);
-    ctx.fillStyle = roof; ctx.fillRect(-ww / 2, -hh / 2, ww, hh);
-    ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(-ww / 2, 0, ww, hh / 2);
-    ctx.strokeStyle = 'rgba(40,20,10,0.6)'; ctx.lineWidth = 0.7; ctx.strokeRect(-ww / 2, -hh / 2, ww, hh);
-    ctx.beginPath(); ctx.moveTo(-ww / 2, 0); ctx.lineTo(ww / 2, 0); ctx.stroke();
-    ctx.restore();
-  };
-  const roofs = ['#9c4a2e', '#a85a35', '#8a3e26', '#7d6a55', '#b0653d'];
-  each((c, r, t, p) => {
-    if (t !== 'city') return;
-    const n = 2 + Math.floor(rand() * 3);
-    for (let i = 0; i < n; i++) {
-      const ang = ((c + r) % 3 === 0 ? Math.PI / 3 : 0) + (rand() - .5) * 0.15;
-      house(p.x + (rand() - .5) * S * 1.0, p.y + (i - n / 2) * S * 0.45 + (rand() - .5) * 3, 9 + rand() * 6, 6 + rand() * 3,
-        ang, roofs[Math.floor(rand() * roofs.length)]);
-    }
-  });
-  if (map.scenario === 'citta_murata') { // chiesa al centro
-    const p = center(Math.floor(map.cols / 2), Math.floor(map.rows / 2) - 2, S);
-    house(p.x, p.y, 26, 12, 0, '#6e6a62'); house(p.x + 11, p.y, 8, 8, 0, '#5e5a52');
-  }
-
-  // 9. mura, torri, porte
-  const walled = t => t === 'wall' || t === 'gate';
-  ctx.lineCap = 'round';
-  for (const [col, width] of [['rgba(0,0,0,0.35)', S * 0.62], ['#77736a', S * 0.5], ['#a29d90', S * 0.3]]) {
-    ctx.strokeStyle = col; ctx.lineWidth = width;
-    each((c, r, t, p) => {
-      if (!walled(t)) return;
-      for (const n of neighbors(c, r, map.cols, map.rows)) {
-        if (!walled(T(n.col, n.row))) continue;
-        const q = center(n.col, n.row, S);
-        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
-      }
-    });
-  }
-  // merli
-  ctx.fillStyle = '#5e5a52';
-  each((c, r, t, p) => {
-    if (t !== 'wall') return;
-    if ((c + r) % 2 === 0) {
-      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(p.x + 2, p.y + 3, S * 0.42, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#8d887c'; ctx.beginPath(); ctx.arc(p.x, p.y, S * 0.42, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#5e5a52'; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = '#6f6a60'; ctx.beginPath(); ctx.arc(p.x, p.y, S * 0.22, 0, Math.PI * 2); ctx.fill();
-    }
-  });
-  each((c, r, t, p) => {
-    if (t !== 'gate') return;
-    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(p.x - S * 0.55 + 3, p.y - S * 0.55 + 3, S * 1.1, S * 1.1);
-    ctx.fillStyle = '#958f82'; ctx.fillRect(p.x - S * 0.55, p.y - S * 0.55, S * 1.1, S * 1.1);
-    ctx.strokeStyle = '#5e5a52'; ctx.lineWidth = 1.5; ctx.strokeRect(p.x - S * 0.55, p.y - S * 0.55, S * 1.1, S * 1.1);
-    ctx.fillStyle = '#3a2a1a'; ctx.fillRect(p.x - S * 0.18, p.y - S * 0.55, S * 0.36, S * 1.1);
-  });
-  // castello: mastio
-  const castleHexes = []; each((c, r, t, p) => { if (t === 'castle') castleHexes.push(p); });
-  if (castleHexes.length) {
-    ctx.fillStyle = 'rgba(160,150,130,0.6)';
-    for (const p of castleHexes) { hexPath(ctx, p.x, p.y, S); ctx.fill(); }
-    const cx = castleHexes.reduce((a, p) => a + p.x, 0) / castleHexes.length;
-    const cy = castleHexes.reduce((a, p) => a + p.y, 0) / castleHexes.length;
-    const k = S * 0.9;
-    ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(cx - k + 5, cy - k + 6, k * 2, k * 2);
-    ctx.fillStyle = '#9d978a'; ctx.fillRect(cx - k, cy - k, k * 2, k * 2);
-    ctx.strokeStyle = '#5a564e'; ctx.lineWidth = 2; ctx.strokeRect(cx - k, cy - k, k * 2, k * 2);
-    ctx.fillStyle = '#7f7a6e'; ctx.fillRect(cx - k * 0.6, cy - k * 0.6, k * 1.2, k * 1.2);
-    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      ctx.fillStyle = '#a8a294'; ctx.beginPath(); ctx.arc(cx + dx * k, cy + dy * k, S * 0.32, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#5a564e'; ctx.lineWidth = 1.5; ctx.stroke();
-    }
-    ctx.fillStyle = '#b02a2a'; ctx.fillRect(cx - 1, cy - k * 0.9, 2, k * 0.6); // stendardo
-    ctx.beginPath(); ctx.moveTo(cx + 1, cy - k * 0.9); ctx.lineTo(cx + 9, cy - k * 0.8); ctx.lineTo(cx + 1, cy - k * 0.7); ctx.fill();
-  }
+  // 8-9. città murate e castelli (set dedicati, vista dall'alto)
+  drawSettlements(ctx, map, rand, S);
 
   // 10. boschi (alberi ordinati per y per la sovrapposizione)
   const trees = [];
