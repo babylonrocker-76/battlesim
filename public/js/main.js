@@ -63,9 +63,9 @@ function onEntered(res) {
     setTimeout(() => toast(`${HEROES[chosenHero].name} è già dell'avversario: guiderai ${HEROES[res.hero].name}.`), 300);
   app.side = res.side; app.map = res.map; app.terrain = renderTerrain(res.map);
   const { w, h } = mapPixelSize(res.map.cols, res.map.rows, HEX);
-  canvas.width = Math.ceil(w * SCALE); canvas.height = Math.ceil(h * SCALE);
-  fitCanvas();
+  mapW = w; mapH = h;
   $('#lobby').hidden = true;
+  fitCanvas('cover');
   history.replaceState(null, '', `?partita=${res.code}`);
 }
 $('#btn-create').onclick = () => socket.emit('game:create', { name: playerName(), scenario: chosenScenario, token, hero: chosenHero }, onEntered);
@@ -117,21 +117,96 @@ function toast(msg) {
 // ------------------------------------------------------------------ mappa
 const canvas = $('#map');
 const ctx = canvas.getContext('2d');
-function fitCanvas() {
-  if (!app.map) return;
+// ---- vista della mappa: riempie tutto il riquadro, zoom con rotellina/pizzico, trascinamento
+const cam = { zoom: 1, ox: 0, oy: 0, dpr: 1, min: 0.3, max: 3 };
+window.bsCam = cam;
+let mapW = 0, mapH = 0;
+function resizeCanvas() {
   const wrap = $('#mapwrap');
-  const ar = canvas.width / canvas.height;
-  let w = wrap.clientWidth - 16, h = w / ar;
-  if (h > wrap.clientHeight - 16) { h = wrap.clientHeight - 16; w = h * ar; }
-  canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
+  cam.dpr = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = Math.round(wrap.clientWidth * cam.dpr); canvas.height = Math.round(wrap.clientHeight * cam.dpr);
+  canvas.style.width = wrap.clientWidth + 'px'; canvas.style.height = wrap.clientHeight + 'px';
 }
-addEventListener('resize', fitCanvas);
+function fitCanvas(mode = 'cover') {
+  if (!app.map) return;
+  resizeCanvas();
+  const W = canvas.width / cam.dpr, H = canvas.height / cam.dpr;
+  const contain = Math.min(W / mapW, H / mapH), cover = Math.max(W / mapW, H / mapH);
+  cam.min = contain * 0.9; cam.max = Math.max(3, cover * 2.5);
+  cam.zoom = mode === 'cover' ? cover : contain;
+  cam.ox = (W - mapW * cam.zoom) / 2; cam.oy = (H - mapH * cam.zoom) / 2;
+  clampCam();
+}
+function clampCam() {
+  const W = canvas.width / cam.dpr, H = canvas.height / cam.dpr;
+  const mw = mapW * cam.zoom, mh = mapH * cam.zoom;
+  cam.ox = mw <= W ? (W - mw) / 2 : Math.min(0, Math.max(W - mw, cam.ox));
+  cam.oy = mh <= H ? (H - mh) / 2 : Math.min(0, Math.max(H - mh, cam.oy));
+}
+function zoomAt(f, sx, sy) {
+  const z = Math.min(cam.max, Math.max(cam.min, cam.zoom * f));
+  cam.ox = sx - (sx - cam.ox) * (z / cam.zoom); cam.oy = sy - (sy - cam.oy) * (z / cam.zoom);
+  cam.zoom = z; clampCam();
+}
+addEventListener('resize', () => {
+  if (!app.map) return;
+  const W0 = canvas.width / cam.dpr, H0 = canvas.height / cam.dpr;
+  const cx = (W0 / 2 - cam.ox) / cam.zoom, cy = (H0 / 2 - cam.oy) / cam.zoom; // centro attuale
+  resizeCanvas();
+  const W = canvas.width / cam.dpr, H = canvas.height / cam.dpr;
+  cam.min = Math.min(W / mapW, H / mapH) * 0.9;
+  cam.zoom = Math.max(cam.zoom, cam.min);
+  cam.ox = W / 2 - cx * cam.zoom; cam.oy = H / 2 - cy * cam.zoom; clampCam();
+});
+const local = e => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const p = local(e); zoomAt(Math.exp(-e.deltaY * 0.0015), p.x, p.y);
+}, { passive: false });
+// trascinamento e pizzico con i pointer events (mouse, touch, penna)
+const pointers = new Map();
+let drag = null, dragged = false, pinch = null;
+canvas.addEventListener('pointerdown', e => {
+  pointers.set(e.pointerId, local(e));
+  if (pointers.size === 1) { drag = { ...local(e), ox: cam.ox, oy: cam.oy }; dragged = false; }
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.zoom }; drag = null;
+  }
+});
+canvas.addEventListener('pointermove', e => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, local(e));
+  if (pinch && pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const f = (pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d) / cam.zoom;
+    zoomAt(f, (a.x + b.x) / 2, (a.y + b.y) / 2); dragged = true; return;
+  }
+  if (drag) {
+    const p = local(e), dx = p.x - drag.x, dy = p.y - drag.y;
+    if (!dragged && Math.hypot(dx, dy) > 5) { dragged = true; canvas.setPointerCapture(e.pointerId); canvas.classList.add('dragging'); }
+    if (dragged) { cam.ox = drag.ox + dx; cam.oy = drag.oy + dy; clampCam(); }
+  }
+});
+const endPointer = e => {
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinch = null;
+  if (!pointers.size) { drag = null; canvas.classList.remove('dragging'); }
+};
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+document.querySelector('#map-controls').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const W = canvas.width / cam.dpr, H = canvas.height / cam.dpr;
+  if (b.dataset.z === 'in') zoomAt(1.25, W / 2, H / 2);
+  if (b.dataset.z === 'out') zoomAt(0.8, W / 2, H / 2);
+  if (b.dataset.z === 'fit') fitCanvas('contain');
+  if (b.dataset.z === 'fill') fitCanvas('cover');
+});
 
 function eventHex(e) {
-  const r = canvas.getBoundingClientRect();
-  const x = (e.clientX - r.left) * (canvas.width / SCALE) / r.width;
-  const y = (e.clientY - r.top) * (canvas.height / SCALE) / r.height;
-  const h = pixelToHex(x, y, HEX);
+  const p = local(e);
+  const h = pixelToHex((p.x - cam.ox) / cam.zoom, (p.y - cam.oy) / cam.zoom, HEX);
   if (h.col < 0 || h.row < 0 || h.col >= app.map.cols || h.row >= app.map.rows) return null;
   return h;
 }
@@ -162,7 +237,7 @@ canvas.addEventListener('mousemove', e => {
 canvas.addEventListener('mouseleave', () => { app.hover = null; $('#map-tooltip').hidden = true; });
 
 canvas.addEventListener('click', e => {
-  if (!app.state) return;
+  if (!app.state || dragged) { dragged = false; return; }
   const h = eventHex(e); if (!h) return;
   const clicked = app.state.units.find(u => u.col === h.col && u.row === h.row && alive(u));
   const { reach, targets } = currentOptions();
@@ -184,7 +259,7 @@ function loop() {
     drawFrame(ctx, app.terrain, {
       map: app.map, units: app.state.units, active: app.state.active, selectedId: app.sel.unitId,
       reach, targets, hover: app.hover, effects: app.effects.filter(f => performance.now() >= f.start),
-      showDeploy: app.state.turn === 1 && app.state.phase !== 'ended',
+      showDeploy: false, cam,
     });
   }
   requestAnimationFrame(loop);

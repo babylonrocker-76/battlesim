@@ -58,8 +58,13 @@ input { background: #1c1510; color: var(--parch); border: 1px solid #6b5338; bor
 
 /* ---------- layout ---------- */
 #layout { display: flex; height: calc(100% - var(--cardbar-h)); }
-#mapwrap { flex: 1; position: relative; overflow: hidden; background: #1a140f; display: flex; align-items: center; justify-content: center; }
-#map { display: block; max-width: 100%; max-height: 100%; box-shadow: 0 0 30px #000; cursor: crosshair; }
+#mapwrap { flex: 1; position: relative; overflow: hidden; background: #15100b; min-width: 0; }
+#map { display: block; position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
+#map.dragging { cursor: grabbing; }
+#map-controls { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 4px; z-index: 5; }
+#map-controls button { width: 34px; height: 34px; padding: 0; font-size: 17px; line-height: 1; border-radius: 7px;
+  background: linear-gradient(#3a2c20, #1c1510); border: 1px solid #c9962e; color: #f7e08a; box-shadow: 0 2px 6px #000a; }
+#map-controls button:hover { background: linear-gradient(#7a2a1d, #4a160f); }
 #map-tooltip { position: absolute; pointer-events: none; background: #1c1510ee; border: 1px solid #6b5338; padding: 4px 8px; border-radius: 4px; font-size: 13px; }
 /* ---------- pannello laterale: stile carta, a schede, un solo scorrimento ---------- */
 #sidepanel {

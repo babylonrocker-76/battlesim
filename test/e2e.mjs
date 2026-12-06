@@ -30,9 +30,9 @@ ok((await A.evaluate(() => bsApp.state.phase)) === 'playing', 'battaglia iniziat
 // clic su un esagono della mappa
 const clickHex = async (P, col, row) => {
   const pt = await P.evaluate(async ([c, r]) => {
-    const { center } = await import('/shared/hex.js'); const { HEX, SCALE } = await import('/js/mapRenderer.js');
-    const cv = document.getElementById('map'), rect = cv.getBoundingClientRect(), p = center(c, r, HEX);
-    return { x: rect.left + p.x * rect.width / (cv.width / SCALE), y: rect.top + p.y * rect.height / (cv.height / SCALE) };
+    const { center } = await import('/shared/hex.js'); const { HEX } = await import('/js/mapRenderer.js');
+    const rect = document.getElementById('map').getBoundingClientRect(), p = center(c, r, HEX), k = bsCam;
+    return { x: rect.left + k.ox + p.x * k.zoom, y: rect.top + k.oy + p.y * k.zoom };
   }, [col, row]);
   await P.mouse.click(pt.x, pt.y); await P.waitForTimeout(120);
 };
@@ -75,6 +75,7 @@ const playTurn = async P => {
   return attacks;
 };
 
+for (const P of [A, B]) await P.click('#map-controls [data-z=fit]');
 // turno 1 rosso: carta speciale + abilità eroe
 const cardBefore = await A.locator('#special-slots .special-row[data-special]').count();
 await A.click('.troop-mini >> nth=2'); // un plotone qualsiasi

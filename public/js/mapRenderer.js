@@ -275,11 +275,17 @@ export function renderTerrain(map) {
 // ------------------------------------------------------------------ dinamico
 export const SIDE_COLOR = { red: '#a3242a', blue: '#23488f' };
 
+// view.cam = { zoom, ox, oy, dpr }: trasformazione mondo (pixel logici della mappa) -> schermo
 export function drawFrame(ctx, terrainCanvas, view) {
-  const S = HEX;
+  const S = HEX, cam = view.cam;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(terrainCanvas, 0, 0);
-  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  ctx.fillStyle = '#15100b'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  const k = cam.dpr * cam.zoom;
+  ctx.setTransform(k, 0, 0, k, cam.dpr * cam.ox, cam.dpr * cam.oy);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.shadowColor = '#000'; ctx.shadowBlur = 30;
+  ctx.drawImage(terrainCanvas, 0, 0, terrainCanvas.width / SCALE, terrainCanvas.height / SCALE);
+  ctx.shadowBlur = 0;
 
   // zone di schieramento all'inizio
   if (view.showDeploy) for (const side of ['red', 'blue']) {
