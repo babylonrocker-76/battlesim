@@ -7,6 +7,7 @@ import { DEPLOYMENTS } from '../shared/deployments.js';
 import { TACTICS, pickTarget, advanceHex, retreatHex } from '../shared/tactics.js';
 import { SPECIAL_CARDS, HAND_SIZE } from '../shared/specialCards.js';
 import { resolveAttack, aliveMen, rollDice } from '../shared/combat.js';
+import { resolveLineBattle } from '../shared/battle.js';
 import { reachable, attackTargets, unitAt } from '../shared/rules.js';
 import { distance } from '../shared/hex.js';
 
@@ -30,6 +31,8 @@ export class Game {
     this.heroes = { red: null, blue: null };
     this.heroUsed = { red: false, blue: false };
     this.sideEffects = { red: {}, blue: {} };
+    this.battleTurn = { red: 0, blue: 0 };
+    this.lastBattle = null;
     this.createdAt = Date.now();
     this.setupArmies();
   }
@@ -110,6 +113,7 @@ export class Game {
       case 'endTurn': return this.endTurn(side);
       case 'hero': return this.useHero(side);
       case 'order': return this.order(side, a.tactic, a.unitId);
+      case 'battle': return this.battle(side);
       default: throw new Error('Azione sconosciuta');
     }
   }
@@ -152,6 +156,42 @@ export class Game {
     return { attackerId: u.id, defenderId: def.id, ...result };
   }
 
+  combatCtx(att, def) {
+    const terr = x => this.map.terrain[x.row * this.map.cols + x.col];
+    const base = { heroes: this.heroes, units: this.units };
+    return {
+      attackerTerrain: terr(att), defenderTerrain: terr(def),
+      aura: auraFor(att, this.units, this.heroes),
+      hooks: {
+        attackMods: (unit, c) => heroAttackMods(unit, { ...base, ...c }, this.sideEffects[unit.side]),
+        defenseMods: (unit, c) => heroDefenseMods(unit, { ...base, ...c }, this.sideEffects[unit.side]),
+      },
+    };
+  }
+
+  // Battaglia campale: gli eserciti schierati in linea si scontrano (3 scontri)
+  battle(side, rand = Math.random) {
+    this.check(side);
+    if (this.deployment !== 'linea') throw new Error('La battaglia campale richiede lo schieramento in linea');
+    if (this.battleTurn[side] === this.turn) throw new Error('Hai già dato battaglia in questo turno');
+    this.battleTurn[side] = this.turn;
+    const r = resolveLineBattle(this.units, { attackerSide: side, heroes: this.heroes, ctxFor: (a, d) => this.combatCtx(a, d), rand });
+    for (const u of this.units) if (u.side === side) { u.moved = true; u.attacked = true; delete u.effects.attackBonus; delete u.effects.rangeBonus; }
+    const I = r.initiative;
+    this.addLog(`${SIDE_NAME[side]} dà battaglia su tutta la linea!`, 'combat');
+    this.addLog(`Iniziativa: Rosso ${I.red.roll}${I.red.bonus ? `+${I.red.bonus}` : ''}=${I.red.total}, Blu ${I.blue.roll}${I.blue.bonus ? `+${I.blue.bonus}` : ''}=${I.blue.total}` +
+      `${I.rerolls ? ` (${I.rerolls} spareggi)` : ''} — colpisce per primo ${SIDE_NAME[I.first]}.`, 'combat');
+    for (const c of r.clashes) {
+      const L = c.losses;
+      this.addLog(`Scontro ${c.n}: Rosso ${L.red.dead} morti, ${L.red.wounded} feriti · Blu ${L.blue.dead} morti, ${L.blue.wounded} feriti.`, 'combat');
+    }
+    const lost = s => r.end[s].dead - r.start[s].dead;
+    this.addLog(`Esito: Rosso perde ${lost('red')} uomini, Blu ${lost('blue')}` + (r.winner ? ` — giornata favorevole a ${SIDE_NAME[r.winner]}.` : ' — esito incerto.'), 'combat');
+    this.lastBattle = { ...r, turn: this.turn, clashes: r.clashes.map(({ phases, ...c }) => ({ ...c, phases: phases.map(({ rolls, ...p }) => p) })) };
+    this.checkVictory();
+    return r;
+  }
+
   playCard(side, cardUid, unitId) {
     const u = this.check(side, unitId);
     const hand = this.hands[side];
@@ -189,6 +229,7 @@ export class Game {
   order(side, tactic, unitId) {
     this.check(side);
     if (!TACTICS[tactic]) throw new Error('Tattica sconosciuta');
+    if (tactic === 'battaglia') return this.battle(side);
     const list = unitId ? [this.check(side, unitId)] : this.units.filter(u => u.side === side && aliveMen(u) > 0);
     const results = [];
     let acted = 0;
@@ -296,7 +337,8 @@ export class Game {
       phase: this.phase, turn: this.turn, active: this.active, winner: this.winner,
       players: Object.fromEntries(SIDES.map(s => [s, this.players[s] && { name: this.players[s].name, connected: this.players[s].connected }])),
       units: this.units, hands: this.hands,
-      heroes: this.heroes, heroUsed: this.heroUsed, sideEffects: this.sideEffects, log: this.log.slice(-80),
+      heroes: this.heroes, heroUsed: this.heroUsed, sideEffects: this.sideEffects,
+      battleTurn: this.battleTurn, lastBattle: this.lastBattle, log: this.log.slice(-80),
     };
   }
 }

@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/style.css">
   <link rel="stylesheet" href="/css/heroes.css">
+  <link rel="stylesheet" href="/css/battle.css">
 </head>
 <body>
   <!-- PANNELLO CARTE (alto) -->
@@ -44,6 +45,7 @@
         <section class="pane active" data-pane="battle">
           <div class="panel" id="game-info"></div>
           <div class="panel" id="army-stats"></div>
+          <div class="panel" id="battle-last" hidden></div>
         </section>
         <section class="pane" data-pane="tactics">
           <div class="panel" id="deploy-panel"></div>
@@ -100,6 +102,7 @@
 
   <div id="hero-modal" class="hero-modal" hidden></div>
   <div id="card-preview" hidden></div>
+  <div id="battle-report" hidden><div class="br-panel"></div></div>
   <div id="toast" hidden></div>
 
   <script src="/socket.io/socket.io.js"></script>

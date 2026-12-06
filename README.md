@@ -90,13 +90,24 @@ Licenza storica: i condottieri sono del XIV–XVI secolo. Lo stemma del Gattamel
 
 Pedine della mappa: `/pedine.html`. Passando il mouse su una carta in alto se ne vede l'ingrandimento.
 
-## Combattimento — SEGNAPOSTO (`shared/combat.js`)
+## Combattimento (`shared/combat.js`, `shared/battle.js`)
 
-Regola provvisoria, isolata in un solo file e sostituibile con `setCombatResolver()`:
-ogni uomo vivo tira 1d20 + modificatori contro la CA (+ terreno) del bersaglio;
-ogni colpo infligge il dado di danno al primo uomo vivo. Modificatori: +2 se il
-bersaglio è nei "bonus" dell'attaccante, +2 se l'attaccante è nei "malus contro"
-del bersaglio, +1 aura del comandante, +1 collina, carte. In mischia il difensore risponde.
+**Battaglia campale** (scheda *Tattiche* → *Battaglia campale*, una volta per turno):
+quando i due eserciti schierati in linea si scontrano,
+
+1. **Iniziativa**: ogni schieramento tira 1d10 + bonus (provvisori: +1 comandante in campo,
+   +1 Giovanni dalle Bande Nere); chi vince colpisce per primo, in caso di parità si ritira.
+2. **Tre scontri**. In ogni scontro ogni soldato vivo sceglie un bersaglio: un soldato di una
+   truppa contro cui ha bonus, altrimenti un nemico a caso. Tira 1d20 + modificatori contro la
+   CA; se colpisce tira il danno della sua truppa, sottratto ai PV di quel singolo soldato.
+   Poi risponde l'avversario con la stessa logica (solo i superstiti).
+3. A fine scontro si contano **morti e feriti**; il **rapporto di battaglia** mostra iniziativa,
+   i tre scontri, le perdite per esercito e per plotone e ogni singolo tiro.
+
+Bonus/malus (valori provvisori in `COMBAT_CONFIG`): *bonus vs X* = +2 al colpire e +1 al danno
+contro X; *malus vs X* = −2 e −1 contro X. Un colpo fa almeno 1 danno; 20 colpisce sempre,
+1 manca sempre. Altri modificatori: aura del comandante, collina, eroi, carte.
+L'attacco del singolo plotone (clic sulla mappa, tattica *Attacca*) usa le stesse regole.
 
 ## Struttura
 

@@ -1,0 +1,132 @@
+/* ---------- rapporto di battaglia ---------- */
+#battle-report { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at center, #0008, #000c); backdrop-filter: blur(2px); }
+#battle-report[hidden] { display: none; }
+.br-panel { width: min(1240px, 96vw); max-height: 94vh; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden;
+  background: linear-gradient(#f3e6c6, #e4d1a4); color: var(--ink); border: 2px solid #8a6a40;
+  box-shadow: 0 0 0 4px #2b2119, 0 0 0 6px var(--gold), 0 20px 60px #000; animation: br-in .35s ease-out; }
+@keyframes br-in { from { transform: scale(.94) translateY(14px); opacity: 0; } }
+.br-head { display: flex; align-items: center; gap: 16px; padding: 12px 18px; color: var(--parch);
+  background: linear-gradient(90deg, #3a1410, #2b2119 40%, #14203a); border-bottom: 2px solid var(--gold); }
+.br-title { display: flex; align-items: center; gap: 12px; flex: 1; }
+.br-title h2 { margin: 0; font-size: 24px; color: #f7e08a; letter-spacing: .05em; }
+.br-title p { margin: 0; font-size: 14px; color: #d8c8a4; }
+.br-crest { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-size: 24px;
+  background: radial-gradient(#7a2a1d, #3a1410); border: 2px solid var(--gold); }
+.br-verdict { font-family: 'Cinzel', serif; font-size: 16px; text-align: right; }
+.br-verdict small { display: block; font-family: 'EB Garamond', serif; font-size: 13px; color: #d8c8a4; }
+.br-close { font-size: 18px; padding: 4px 11px; }
+.br-head .side-red { color: #ff8f86; } .br-head .side-blue { color: #8fb4ff; }
+.br-body { overflow-y: auto; padding: 14px 18px 18px; }
+.br-sec { margin-bottom: 14px; }
+.br-sec h4 { font-family: 'Cinzel', serif; margin: 0 0 8px; font-size: 14px; color: #6a3a14; letter-spacing: .06em; text-transform: uppercase;
+  border-bottom: 1px solid #b89a62; padding-bottom: 3px; }
+.br-sec h4 small { text-transform: none; letter-spacing: 0; font-family: 'EB Garamond', serif; color: #8b7b62; font-size: 13px; margin-left: 6px; }
+.br-top { display: grid; grid-template-columns: 1fr 1.2fr; gap: 18px; }
+.chip { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 10px; background: #0001; border: 1px solid #0002; margin: 1px; }
+.chip.plus { background: #2e6b2e22; border-color: #2e6b2e66; color: #1f4d1f; }
+.k-dead { color: #a3242a; font-weight: 600; } .k-hurt { color: #a8730c; font-weight: 600; } .k-ok { color: #2e6b2e; }
+.br-body .side-red { color: var(--red); font-weight: 600; } .br-body .side-blue { color: var(--blue); font-weight: 600; }
+
+/* iniziativa */
+.br-init-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+.br-vs { font-family: 'Cinzel', serif; font-size: 22px; color: #8a6a40; }
+.br-init-side { text-align: center; padding: 8px; border-radius: 8px; border: 1px solid #0002; background: #fff3; transition: .2s; }
+.br-init-side.win { background: #fff8; box-shadow: 0 0 0 2px var(--gold), 0 4px 14px #0003; }
+.br-side-name { font-family: 'Cinzel', serif; font-weight: 700; }
+.br-init-side.red .br-side-name { color: var(--red); } .br-init-side.blue .br-side-name { color: var(--blue); }
+.die { width: 64px; height: 64px; margin: 4px auto; display: block; }
+.die .face { stroke: #1a1008; stroke-width: 3; } .die .edge { fill: none; stroke: #0005; stroke-width: 2; }
+.die.red .face { fill: #a3242a; } .die.blue .face { fill: #23488f; }
+.die text { fill: #fff; font: 700 30px 'Cinzel', serif; }
+.die.win { filter: drop-shadow(0 0 6px #f7d04a); animation: roll .6s ease-out; }
+@keyframes roll { 0% { transform: rotate(-200deg) scale(.6); } 70% { transform: rotate(12deg) scale(1.08); } }
+.br-total { font-size: 14px; } .br-total b { font-family: 'Cinzel', serif; font-size: 20px; }
+.br-first { font-family: 'Cinzel', serif; color: #7a2a1d; font-weight: 700; font-size: 13px; }
+.br-second { color: #8b7b62; font-size: 13px; }
+.br-note { font-size: 13px; color: #6a5a40; margin: 6px 0 0; }
+
+/* forze */
+.br-force { margin-bottom: 9px; }
+.br-force-head { display: flex; justify-content: space-between; font-size: 14px; }
+.br-force.red .br-force-head b:first-child { color: var(--red); } .br-force.blue .br-force-head b:first-child { color: var(--blue); }
+.br-bar { display: flex; height: 16px; border-radius: 8px; overflow: hidden; background: #0002; border: 1px solid #0003; margin: 3px 0; }
+.br-bar i, .br-legend i { display: block; height: 100%; transition: width .8s ease-out; }
+i.ok { background: linear-gradient(#6fae4f, #4a8a33); } i.hurt { background: linear-gradient(#e7b84a, #c48b1a); }
+i.dead { background: repeating-linear-gradient(45deg, #a3242a 0 5px, #7d1a1f 5px 10px); } i.gone { background: #8d8576; }
+.br-force-nums { display: flex; gap: 14px; font-size: 13px; flex-wrap: wrap; }
+.br-legend { display: flex; gap: 12px; font-size: 12px; color: #6a5a40; flex-wrap: wrap; align-items: center; }
+.br-legend i { display: inline-block; width: 14px; height: 10px; border-radius: 3px; vertical-align: middle; margin-right: 4px; }
+
+/* scontri */
+.br-clashes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.br-clash { border-radius: 10px; overflow: hidden; background: #fff4; border: 1px solid #8a6a40; box-shadow: 0 3px 10px #0002;
+  animation: br-up .5s ease-out both; animation-delay: var(--d, 0s); }
+@keyframes br-up { from { transform: translateY(16px); opacity: 0; } }
+.br-clash header { font-family: 'Cinzel', serif; font-size: 24px; text-align: center; padding: 4px; color: #f7e08a;
+  background: linear-gradient(#3a2c20, #2b2119); }
+.br-clash header span { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: #d8c8a4; }
+.br-clash.over p { padding: 10px; font-size: 14px; }
+.br-phase { padding: 6px 10px; border-left: 5px solid; }
+.br-phase.red { border-color: var(--red); background: linear-gradient(90deg, #a3242a14, transparent); }
+.br-phase.blue { border-color: var(--blue); background: linear-gradient(90deg, #23488f14, transparent); }
+.br-phase + .br-phase { border-top: 1px dashed #b89a62; }
+.br-phase-head { font-size: 14px; margin-bottom: 2px; }
+.br-phase.red .br-phase-head b { color: var(--red); } .br-phase.blue .br-phase-head b { color: var(--blue); }
+.br-phase dl { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; text-align: center; }
+.br-phase dt { font-size: 11px; color: #8b7b62; text-transform: uppercase; letter-spacing: .04em; grid-row: 1; }
+.br-phase dd { margin: 0; font-family: 'Cinzel', serif; font-size: 17px; grid-row: 2; }
+.br-phase dd small { font-family: 'EB Garamond', serif; font-size: 11px; color: #8b7b62; }
+.br-hitbar { height: 4px; background: #0002; border-radius: 2px; margin-top: 3px; }
+.br-hitbar i { display: block; height: 100%; background: #7a2a1d; border-radius: 2px; }
+.br-phase.blue .br-hitbar i { background: var(--blue); }
+.br-clash footer { padding: 6px 10px 8px; background: #0000000d; border-top: 1px solid #b89a62; font-size: 14px; }
+.br-loss-title { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #8b7b62; }
+.br-loss { display: flex; gap: 12px; align-items: baseline; }
+.br-loss b { width: 44px; } .br-loss.red b { color: var(--red); } .br-loss.blue b { color: var(--blue); }
+.br-loss .muted { margin-left: auto; font-size: 12px; }
+
+/* tabelle plotoni */
+.br-tables { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.br-table-title { font-family: 'Cinzel', serif; font-weight: 700; padding: 3px 8px; color: #fff; border-radius: 6px 6px 0 0; }
+.br-table-wrap.red .br-table-title { background: var(--red); } .br-table-wrap.blue .br-table-title { background: var(--blue); }
+.br-table { width: 100%; border-collapse: collapse; font-size: 13px; background: #fff4; }
+.br-table th { font-size: 11px; text-transform: uppercase; color: #6a5a40; font-weight: 600; text-align: center; padding: 3px 2px; border-bottom: 1px solid #b89a62; }
+.br-table td { text-align: center; padding: 3px 3px; border-bottom: 1px solid #0001; white-space: nowrap; }
+.br-table td small { color: #8b7b62; font-size: 11px; }
+.br-table td.who { text-align: left; display: flex; align-items: center; gap: 6px; }
+.br-table td.who > span { display: flex; flex-direction: column; line-height: 1.1; }
+.br-table td.tg { font-size: 12px; text-align: left; }
+.br-table tr.wiped { opacity: .55; text-decoration: line-through; }
+.pips { display: flex; gap: 2px; margin-top: 2px; }
+.pips i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+
+/* tiri */
+.br-rolls { border: 1px solid #b89a62; border-radius: 8px; margin-bottom: 6px; background: #fff3; }
+.br-rolls summary { cursor: pointer; padding: 5px 10px; font-family: 'Cinzel', serif; font-size: 13px; }
+.br-rolls-phase { padding: 4px 10px 8px; }
+.br-rolls-phase.red > b { color: var(--red); } .br-rolls-phase.blue > b { color: var(--blue); }
+.br-rolls-unit { display: flex; align-items: flex-start; gap: 6px; margin: 3px 0; }
+.br-rolls-unit .nm { width: 120px; font-size: 13px; flex: none; }
+.br-rolls-unit .dice { display: flex; flex-wrap: wrap; gap: 3px; }
+.d { font-family: 'Cinzel', serif; font-size: 12px; min-width: 24px; text-align: center; padding: 1px 4px; border-radius: 4px; cursor: help; border: 1px solid #0003; }
+.d sub { font-size: 9px; margin-left: 1px; }
+.d.miss { background: #d8ccb0; color: #8b7b62; }
+.d.hit { background: #e7b84a; color: #3a2a08; }
+.d.kill { background: #a3242a; color: #fff; }
+.d.crit { box-shadow: 0 0 0 2px #f7d04a; font-weight: 700; }
+.d.fumble { background: #b8a888; color: #5a1a14; font-style: italic; }
+.dice-legend { margin-bottom: 6px; } .dice-legend .d { cursor: default; }
+.br-rules { font-size: 12px; color: #8b7b62; margin: 6px 0 0; }
+
+/* riepilogo nel pannello laterale */
+.br-mini { font-size: 14px; }
+.br-mini-row { display: grid; grid-template-columns: 50px 50px 50px 1fr; gap: 4px; }
+.br-mini-row b { color: #ff9a90; }
+.battle-cta { width: 100%; margin-top: 6px; }
+.tactic-tile.featured { border-color: var(--gold); background: linear-gradient(135deg, #5a1c14, #2b2119); }
+
+@media (max-width: 1000px) {
+  .br-top, .br-tables { grid-template-columns: 1fr; }
+  .br-clashes { grid-template-columns: 1fr; }
+}

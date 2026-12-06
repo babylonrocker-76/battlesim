@@ -35,7 +35,8 @@ export function retreatHex(map, units, u, opts) {
 }
 
 export const TACTICS = {
-  attacca:  { id: 'attacca',  name: 'Attacca',  icon: '⚔', text: 'Il plotone avanza verso il nemico più vicino e lo attacca appena è a portata.' },
+  battaglia: { id: 'battaglia', name: 'Battaglia campale', icon: '⚔', army: true, text: 'Le due linee si scontrano: iniziativa 1d10, poi 3 scontri in cui ogni soldato colpisce e l\'avversario risponde. Una volta per turno, coinvolge tutto l\'esercito.' },
+  attacca:  { id: 'attacca',  name: 'Attacca',  icon: '➶', text: 'Il plotone avanza verso il nemico più vicino e lo attacca appena è a portata.' },
   muovi:    { id: 'muovi',    name: 'Muovi',    icon: '➜', text: 'Il plotone avanza verso il nemico senza attaccare, mantenendo la formazione.' },
   ritirati: { id: 'ritirati', name: 'Ritirati', icon: '↩', text: 'Il plotone si allontana il più possibile dal nemico. Non potrà attaccare in questo turno.' },
 };

@@ -11,6 +11,7 @@ import { TACTICS } from '/shared/tactics.js';
 import { reachable, attackTargets, movePoints, attackRange } from '/shared/rules.js';
 import { renderTerrain, drawFrame, HEX, SCALE } from './mapRenderer.js';
 import { renderCardbar } from './cards.js';
+import { battleReportHTML, battleSummaryHTML } from './battleReport.js';
 
 const $ = s => document.querySelector(s);
 const socket = io();
@@ -88,6 +89,7 @@ socket.on('lobby', renderLobby);
 // ------------------------------------------------------------------ stato
 socket.on('state', s => { app.state = s; refresh(); });
 socket.on('combat', r => {
+  if (r.kind === 'battle') { onBattle(r); return; }
   app.lastCombat = r;
   const A = unit(r.attackerId), D = unit(r.defenderId);
   if (A && D) {
@@ -312,6 +314,45 @@ $('#cardbar').addEventListener('click', e => {
   if (s) { app.sel.cardUid = app.sel.cardUid === s.dataset.special ? null : s.dataset.special; refresh(); }
 });
 
+// ------------------------------------------------------------------ battaglia campale
+function onBattle(r) {
+  app.lastBattle = r;
+  const now = performance.now();
+  const byId = id => unit(id);
+  // linee di scontro verso il bersaglio preferito e perdite sopra ogni plotone
+  r.platoons.forEach((p, i) => {
+    const u = byId(p.id); if (!u) return;
+    const fav = Object.entries(p.targets).sort((a, b) => b[1] - a[1])[0];
+    if (fav) {
+      const t = app.state.units.filter(e => e.side !== u.side && e.type === fav[0]).sort((a, b) => distance(a, u) - distance(b, u))[0];
+      if (t) app.effects.push({ from: u, to: t, ranged: u.type === 'arciere', text: '', start: now + i * 60, dur: 1800 });
+    }
+    const lost = p.before.filter(h => h > 0).length - p.after.filter(h => h > 0).length;
+    if (lost) app.effects.push({ from: u, to: u, ranged: false, text: `-${lost}`, start: now + 700 + i * 60, dur: 2200 });
+  });
+  openBattleReport(r);
+  renderBattleLast();
+}
+function openBattleReport(r = app.lastBattle) {
+  if (!r) return;
+  const s = app.state;
+  const el = $('#battle-report');
+  el.querySelector('.br-panel').innerHTML = battleReportHTML(r, { units: s?.units, turn: r.turn ?? s?.turn, mySide: app.side, ended: s?.phase === 'ended', winner: s?.winner });
+  el.hidden = false;
+}
+$('#battle-report').addEventListener('click', e => {
+  if (e.target.id === 'battle-report' || e.target.closest('.br-close')) $('#battle-report').hidden = true;
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#battle-report').hidden = true; });
+function renderBattleLast() {
+  const r = app.lastBattle ?? app.state?.lastBattle;
+  const el = $('#battle-last');
+  el.hidden = !r;
+  if (!r) return;
+  el.innerHTML = `<h3>Ultima battaglia</h3>${battleSummaryHTML(r)}<button class="battle-cta primary" id="btn-open-report">Apri il rapporto di battaglia</button>`;
+  $('#btn-open-report').onclick = () => openBattleReport(app.lastBattle ?? app.state.lastBattle);
+}
+
 // ------------------------------------------------------------------ pannello
 let currentTab = 'battle';
 function showTab(t) {
@@ -330,7 +371,7 @@ function refresh() {
   renderCardbar({ commander: $('#commander-slot'), troops: $('#troop-cards'), special: $('#special-slots') }, s, app.side, app.sel);
   $('#special-panel').hidden = app.side === 'spectator';
   if (app.sel.cardUid && !s.hands[app.side]?.some(c => c.uid === app.sel.cardUid)) app.sel.cardUid = null;
-  renderGameInfo(); renderTactics(); renderSelection(); renderArmy(); renderLog(); renderHexInfo();
+  renderGameInfo(); renderTactics(); renderSelection(); renderArmy(); renderLog(); renderHexInfo(); renderBattleLast();
   $('#btn-endturn').disabled = !myTurn();
 }
 
@@ -348,7 +389,7 @@ function renderTactics() {
   $('#tactics-panel').innerHTML = `<h3>Tattiche di battaglia</h3>
     <div class="seg"><button data-target="army" class="${orderTarget === 'army' ? 'on' : ''}">Tutto l'esercito</button>
       <button data-target="unit" class="${orderTarget === 'unit' ? 'on' : ''}" ${own ? '' : 'disabled'}>${own ? typeName(u.type).replace('Fanteria pesante — ', '') : 'Plotone selezionato'}</button></div>
-    ${Object.values(TACTICS).map(t => `<button class="tactic-tile btn" data-tactic="${t.id}" ${can ? '' : 'disabled'}>
+    ${Object.values(TACTICS).map(t => `<button class="tactic-tile btn ${t.army ? 'featured' : ''}" data-tactic="${t.id}" ${can && !(t.army && (orderTarget === 'unit' || s.battleTurn?.[app.side] === s.turn)) ? '' : 'disabled'}>
       <span class="ti">${t.icon}</span><span><b>${t.name}</b><small>${t.text}</small></span></button>`).join('')}
     ${can ? '' : '<p class="muted">Gli ordini si danno nel proprio turno.</p>'}`;
 }
@@ -358,6 +399,7 @@ $('#tactics-panel').addEventListener('click', e => {
   const b = e.target.closest('[data-tactic]');
   if (b && !b.disabled) {
     const u = selUnit();
+    if (TACTICS[b.dataset.tactic].army) { send({ type: 'battle' }); return; }
     send({ type: 'order', tactic: b.dataset.tactic, ...(orderTarget === 'unit' && u ? { unitId: u.id } : {}) });
   }
 });

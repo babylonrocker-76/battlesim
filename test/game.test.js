@@ -124,3 +124,47 @@ test('tattiche: attacca, muovi, ritirati', () => {
   g.action('blue', { type: 'order', tactic: 'attacca' });
   assert.ok(g.log.some(l => l.kind === 'combat'), 'attacca produce combattimenti');
 });
+
+test('battaglia campale: iniziativa, 3 scontri, colpi soldato per soldato', async () => {
+  const { resolveLineBattle, rollInitiative } = await import('../shared/battle.js');
+  const { strike } = await import('../shared/combat.js');
+  // il bersaglio preferito è una truppa contro cui si ha bonus
+  const arc = { id: 'a', side: 'red', type: 'arciere', men: Array(10).fill(8), effects: {} };
+  const units = [arc,
+    { id: 'b1', side: 'blue', type: 'spadaccino', men: Array(10).fill(10), effects: {} },
+    { id: 'b2', side: 'blue', type: 'fanteria_leggera', men: Array(10).fill(8), effects: {} }];
+  let seed = 7; const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const r = resolveLineBattle(units, { attackerSide: 'red', heroes: {}, ctxFor: () => ({}), rand });
+  assert.ok(r.clashes.length >= 1 && r.clashes.length <= 3);
+  const redRolls = r.clashes.flatMap(c => c.phases.filter(p => p.side === 'red').flatMap(p => p.rolls));
+  assert.ok(redRolls.every(x => x.t === 'b2'), 'gli arcieri tirano sulla fanteria leggera (bonus)');
+  const blueRolls = r.clashes.flatMap(c => c.phases.filter(p => p.side === 'blue').flatMap(p => p.rolls));
+  assert.ok(blueRolls.every(x => x.t === 'a'));
+  // chi ha l'iniziativa attacca per primo in ogni scontro
+  assert.ok(r.clashes.every(c => c.phases[0].side === r.initiative.first));
+  assert.ok(r.initiative[r.initiative.first].total > r.initiative[r.initiative.first === 'red' ? 'blue' : 'red'].total);
+  // i danni sono sui singoli soldati e i conti tornano
+  for (const s of ['red', 'blue']) assert.equal(r.end[s].alive + r.end[s].dead, r.end[s].men);
+  const dealtToB2 = redRolls.reduce((a, x) => a + x.dmg, 0);
+  assert.ok(80 - units[2].men.reduce((a, h) => a + h, 0) <= dealtToB2);
+  // bonus: +2 colpire, +1 danno; malus: −2 / −1
+  const h = strike({ id: 'x', type: 'arciere', men: [8], effects: {} }, { id: 'y', type: 'milizia', men: [6], effects: {} }, 0, {}, () => 0.5);
+  assert.equal(h.mod, 2); assert.equal(h.dmgMod, 1);
+  const m = strike({ id: 'x', type: 'fanteria_leggera', men: [8], effects: {} }, { id: 'y', type: 'arciere', men: [8], effects: {} }, 0, {}, () => 0.5);
+  assert.equal(m.mod, -2); assert.equal(m.dmgMod, -1);
+  assert.ok(['red', 'blue'].includes(rollInitiative(units, {}).first));
+});
+
+test('battaglia campale nel gioco: una volta per turno, cronaca e rapporto', () => {
+  const g = new Game('T', 'radura', 3);
+  g.join('A', 'a', 'bande_nere'); g.join('B', 'b', 'colleoni');
+  const r = g.action('red', { type: 'battle' });
+  assert.equal(r.kind, 'battle');
+  assert.ok(r.initiative.red.parts.some(p => p.label === 'Il Gran Diavolo'));
+  assert.ok(g.units.filter(u => u.side === 'red').every(u => u.attacked));
+  assert.throws(() => g.action('red', { type: 'battle' }), /già dato battaglia/);
+  assert.ok(g.log.some(l => /Scontro 1:/.test(l.text)));
+  const st = g.publicState();
+  assert.ok(st.lastBattle && !st.lastBattle.clashes[0].phases[0].rolls, 'nello stato il rapporto è senza tiri');
+  if (g.phase === 'playing') { g.action('red', { type: 'endTurn' }); g.action('blue', { type: 'order', tactic: 'battaglia' }); }
+});
