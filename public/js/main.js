@@ -6,6 +6,8 @@ import { heroCardHTML, enableTilt } from './heroCard.js';
 import { troopCardHTML } from './troopCard.js';
 import { TERRAIN, terrainInfo } from '/shared/terrain.js';
 import { SPECIAL_CARDS } from '/shared/specialCards.js';
+import { DEPLOYMENTS } from '/shared/deployments.js';
+import { TACTICS } from '/shared/tactics.js';
 import { reachable, attackTargets, movePoints, attackRange } from '/shared/rules.js';
 import { renderTerrain, drawFrame, HEX, SCALE } from './mapRenderer.js';
 import { renderCardbar } from './cards.js';
@@ -168,7 +170,7 @@ canvas.addEventListener('click', e => {
   if (clicked && u && clicked.side !== u.side && targets?.some(t => t.id === clicked.id)) {
     send({ type: 'attack', unitId: u.id, targetId: clicked.id }); return;
   }
-  if (clicked) { app.sel.unitId = clicked.id; if (currentTab !== 'cards') showTab('unit'); refresh(); return; }
+  if (clicked) { app.sel.unitId = clicked.id; if (currentTab !== 'cards' && currentTab !== 'tactics') showTab('unit'); refresh(); return; }
   if (u && reach?.some(r => r.col === h.col && r.row === h.row)) {
     send({ type: 'move', unitId: u.id, col: h.col, row: h.row }); return;
   }
@@ -196,6 +198,26 @@ function showHero(id) {
   m.hidden = false;
 }
 $('#hero-modal').addEventListener('click', () => ($('#hero-modal').hidden = true));
+
+// ingrandimento della carta al passaggio del mouse
+const preview = $('#card-preview');
+$('#cardbar').addEventListener('mouseover', e => {
+  const c = e.target.closest('.troop-mini, .hero-mini');
+  if (!c) return;
+  if (preview.dataset.for === c.dataset.unit && !preview.hidden) return;
+  const u = unit(c.dataset.unit); if (!u) return;
+  preview.innerHTML = u.type === 'comandante' && u.heroId ? heroCardHTML(u.heroId) : troopCardHTML(u.type);
+  preview.dataset.for = c.dataset.unit;
+  const r = c.getBoundingClientRect();
+  const Z = 0.86, w = 300 * Z; // #card-preview usa zoom: le coordinate vanno divise per Z
+  preview.style.left = `${Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) / Z}px`;
+  preview.style.top = `${(r.bottom + 6) / Z}px`;
+  preview.hidden = false;
+});
+$('#cardbar').addEventListener('mouseleave', () => { preview.hidden = true; });
+$('#cardbar').addEventListener('mouseout', e => {
+  if (!e.relatedTarget?.closest?.('.troop-mini, .hero-mini')) preview.hidden = true;
+});
 $('#special-slots').addEventListener('click', e => {
   const s = e.target.closest('[data-special]');
   if (s) { app.sel.cardUid = app.sel.cardUid === s.dataset.special ? null : s.dataset.special; refresh(); }
@@ -210,7 +232,7 @@ $('#cardbar').addEventListener('click', e => {
     send({ type: 'hero' }); toast(`${h.name}: «${h.active.name}»!`); return;
   }
   const c = e.target.closest('[data-unit]');
-  if (c) { app.sel.unitId = c.dataset.unit; if (currentTab !== 'cards') showTab('unit'); refresh(); return; }
+  if (c) { app.sel.unitId = c.dataset.unit; if (currentTab !== 'cards' && currentTab !== 'tactics') showTab('unit'); refresh(); return; }
   const s = e.target.closest('[data-special]');
   if (s) { app.sel.cardUid = app.sel.cardUid === s.dataset.special ? null : s.dataset.special; refresh(); }
 });
@@ -233,9 +255,37 @@ function refresh() {
   renderCardbar({ commander: $('#commander-slot'), troops: $('#troop-cards'), special: $('#special-slots') }, s, app.side, app.sel);
   $('#special-panel').hidden = app.side === 'spectator';
   if (app.sel.cardUid && !s.hands[app.side]?.some(c => c.uid === app.sel.cardUid)) app.sel.cardUid = null;
-  renderGameInfo(); renderSelection(); renderArmy(); renderLog(); renderHexInfo();
+  renderGameInfo(); renderTactics(); renderSelection(); renderArmy(); renderLog(); renderHexInfo();
   $('#btn-endturn').disabled = !myTurn();
 }
+
+// ------------------------------------------------------------------ tattiche
+let orderTarget = 'army'; // 'army' | 'unit'
+function renderTactics() {
+  const s = app.state;
+  $('#deploy-panel').innerHTML = `<h3>Schieramento</h3>` + Object.values(DEPLOYMENTS).map(d =>
+    `<div class="tactic-tile ${s.deployment === d.id ? 'active' : ''}"><span class="ti">${d.icon}</span>
+      <span><b>${d.name}</b>${s.deployment === d.id ? ' <em class="in-use">in uso</em>' : ''}<small>${d.description}</small></span></div>`).join('');
+  const u = selUnit();
+  const own = u && u.side === app.side && alive(u) > 0;
+  if (orderTarget === 'unit' && !own) orderTarget = 'army';
+  const can = myTurn() && app.side !== 'spectator';
+  $('#tactics-panel').innerHTML = `<h3>Tattiche di battaglia</h3>
+    <div class="seg"><button data-target="army" class="${orderTarget === 'army' ? 'on' : ''}">Tutto l'esercito</button>
+      <button data-target="unit" class="${orderTarget === 'unit' ? 'on' : ''}" ${own ? '' : 'disabled'}>${own ? typeName(u.type).replace('Fanteria pesante — ', '') : 'Plotone selezionato'}</button></div>
+    ${Object.values(TACTICS).map(t => `<button class="tactic-tile btn" data-tactic="${t.id}" ${can ? '' : 'disabled'}>
+      <span class="ti">${t.icon}</span><span><b>${t.name}</b><small>${t.text}</small></span></button>`).join('')}
+    ${can ? '' : '<p class="muted">Gli ordini si danno nel proprio turno.</p>'}`;
+}
+$('#tactics-panel').addEventListener('click', e => {
+  const t = e.target.closest('[data-target]');
+  if (t && !t.disabled) { orderTarget = t.dataset.target; renderTactics(); return; }
+  const b = e.target.closest('[data-tactic]');
+  if (b && !b.disabled) {
+    const u = selUnit();
+    send({ type: 'order', tactic: b.dataset.tactic, ...(orderTarget === 'unit' && u ? { unitId: u.id } : {}) });
+  }
+});
 
 function renderGameInfo() {
   const s = app.state;

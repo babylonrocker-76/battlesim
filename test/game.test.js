@@ -90,3 +90,37 @@ test('eroi: passivi e abilità attive', () => {
     assert.ok(h.log.some(l => l.text.includes(HEROES[id].active.name)));
   }
 });
+
+import { distance as hexDist } from '../shared/hex.js';
+
+test('schieramento in linea: un\'unica linea, eserciti a distanza di scontro', () => {
+  const g = new Game('T', 'radura', 11);
+  for (const side of ['red', 'blue']) {
+    const cols = new Set(g.units.filter(u => u.side === side).map(u => u.col));
+    assert.ok(cols.size <= 2, `${side}: linea su una colonna (${[...cols]})`);
+  }
+  const gap = Math.min(...g.units.filter(u => u.side === 'red').flatMap(r => g.units.filter(b => b.side === 'blue').map(b => hexDist(r, b))));
+  assert.ok(gap >= 4 && gap <= 7, `distanza tra le linee: ${gap}`);
+  for (const s of Object.keys(SCENARIOS)) {
+    const h = new Game('T', s, 5);
+    assert.ok(h.units.every(u => !['river', 'wall', 'gate', 'city', 'castle'].includes(h.map.terrain[u.row * h.map.cols + u.col])), s);
+  }
+});
+
+test('tattiche: attacca, muovi, ritirati', () => {
+  const g = new Game('T', 'radura', 11);
+  g.join('A', 'a'); g.join('B', 'b');
+  const red = () => g.units.filter(u => u.side === 'red');
+  const minGap = () => Math.min(...red().flatMap(r => g.units.filter(b => b.side === 'blue').map(b => hexDist(r, b))));
+  const before = minGap();
+  g.action('red', { type: 'order', tactic: 'muovi' });
+  assert.ok(minGap() < before, 'muovi avvicina');
+  assert.ok(red().every(u => !u.attacked || u.type === 'arciere'), 'muovi non attacca');
+  g.action('red', { type: 'endTurn' });
+  const f = g.units.find(u => u.side === 'blue' && u.type === 'fanteria_leggera');
+  const d0 = Math.min(...red().map(r => hexDist(r, f)));
+  g.action('blue', { type: 'order', tactic: 'ritirati', unitId: f.id });
+  assert.ok(Math.min(...red().map(r => hexDist(r, f))) >= d0 && f.attacked, 'ritirata');
+  g.action('blue', { type: 'order', tactic: 'attacca' });
+  assert.ok(g.log.some(l => l.kind === 'combat'), 'attacca produce combattimenti');
+});

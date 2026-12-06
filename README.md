@@ -79,6 +79,17 @@ Galleria: `http://localhost:5000/eroi.html`.
 
 Licenza storica: i condottieri sono del XIV–XVI secolo. Lo stemma del Gattamelata è di fantasia.
 
+## Schieramento e tattiche (`shared/deployments.js`, `shared/tactics.js`)
+
+- **Schieramento in linea** (unico per ora): tutte le truppe su una linea, comandante al centro,
+  fanteria ai lati, arcieri alle ali; i due eserciti si fronteggiano a 5 esagoni (distanza di scontro).
+  Se il terreno lo impedisce (fiume, mura, abitato) la linea arretra fino a trovare spazio.
+- **Tattiche di battaglia** (scheda *Tattiche*): **Attacca**, **Muovi**, **Ritirati**, come ordine
+  a un plotone selezionato o a tutto l'esercito.
+- Per aggiungerne altre basta una nuova voce in `DEPLOYMENTS` / `TACTICS`.
+
+Pedine della mappa: `/pedine.html`. Passando il mouse su una carta in alto se ne vede l'ingrandimento.
+
 ## Combattimento — SEGNAPOSTO (`shared/combat.js`)
 
 Regola provvisoria, isolata in un solo file e sostituibile con `setCombatResolver()`:

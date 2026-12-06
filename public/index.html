@@ -29,6 +29,7 @@
       <div id="turn-plaque"></div>
       <nav class="tabs" role="tablist">
         <button class="tab active" data-tab="battle">⚑ Battaglia</button>
+        <button class="tab" data-tab="tactics">♞ Tattiche</button>
         <button class="tab" data-tab="unit">⚔ Unità</button>
         <button class="tab" data-tab="cards">✦ Carte<span class="badge" id="cards-badge"></span></button>
         <button class="tab" data-tab="log">☰ Cronaca<span class="badge dot" id="log-badge" hidden></span></button>
@@ -37,6 +38,10 @@
         <section class="pane active" data-pane="battle">
           <div class="panel" id="game-info"></div>
           <div class="panel" id="army-stats"></div>
+        </section>
+        <section class="pane" data-pane="tactics">
+          <div class="panel" id="deploy-panel"></div>
+          <div class="panel" id="tactics-panel"></div>
         </section>
         <section class="pane" data-pane="unit">
           <div class="panel" id="selection-info"><h3>Selezione</h3><p class="muted">Seleziona un plotone sulla mappa o una carta.</p></div>
@@ -88,6 +93,7 @@
   </div>
 
   <div id="hero-modal" class="hero-modal" hidden></div>
+  <div id="card-preview" hidden></div>
   <div id="toast" hidden></div>
 
   <script src="/socket.io/socket.io.js"></script>

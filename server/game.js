@@ -3,6 +3,8 @@ import { generateMap, SCENARIOS } from '../shared/scenarios.js';
 import { DEFAULT_ARMY, typeInfo, typeName, unitInfo } from '../shared/troops.js';
 import { HEROES, HERO_IDS, auraFor, heroAttackMods, heroDefenseMods } from '../shared/heroes.js';
 import { terrainInfo } from '../shared/terrain.js';
+import { DEPLOYMENTS } from '../shared/deployments.js';
+import { TACTICS, pickTarget, advanceHex, retreatHex } from '../shared/tactics.js';
 import { SPECIAL_CARDS, HAND_SIZE } from '../shared/specialCards.js';
 import { resolveAttack, aliveMen, rollDice } from '../shared/combat.js';
 import { reachable, attackTargets, unitAt } from '../shared/rules.js';
@@ -12,8 +14,9 @@ const SIDES = ['red', 'blue'];
 export const SIDE_NAME = { red: 'Rosso', blue: 'Blu' };
 
 export class Game {
-  constructor(code, scenario, seed = Math.floor(Math.random() * 1e9)) {
+  constructor(code, scenario, seed = Math.floor(Math.random() * 1e9), deployment = 'linea') {
     if (!SCENARIOS[scenario]) throw new Error('Scenario sconosciuto');
+    this.deployment = DEPLOYMENTS[deployment] ? deployment : 'linea';
     this.code = code;
     this.scenario = scenario;
     this.seed = seed;
@@ -40,30 +43,13 @@ export class Game {
     this.units = [];
     this.hands = {};
     let n = 0;
+    const placement = DEPLOYMENTS[this.deployment].place(this.map, DEFAULT_ARMY);
     for (const side of SIDES) {
-      const zone = this.map.deploy[side];
-      const used = new Set();
-      const rows = this.map.rows;
-      const front = side === 'red' ? 2 : this.map.cols - 3;
-      const back = side === 'red' ? 0 : this.map.cols - 1;
-      const troops = DEFAULT_ARMY.filter(t => t !== 'comandante');
-      // linea compatta al centro: fanteria davanti, tiratori dietro
-      const mid = Math.floor(rows / 2);
-      const line = (list, col) => list.map((t, i) => ({ type: t, col, row: mid + Math.round((i - (list.length - 1) / 2) * 2.5) }));
-      const plan = [
-        ...line(troops.filter(t => t !== 'arciere'), front),
-        ...line(troops.filter(t => t === 'arciere'), back),
-      ];
-      plan.push({ type: 'comandante', col: side === 'red' ? 1 : this.map.cols - 2, row: Math.floor(rows / 2) });
-      for (const p of plan) {
-        // esagono di schieramento libero più vicino a quello pianificato
-        const spot = zone.filter(h => !used.has(`${h.col},${h.row}`))
-          .sort((a, b) => distance(a, p) - distance(b, p))[0];
-        used.add(`${spot.col},${spot.row}`);
+      for (const p of placement[side]) {
         const info = typeInfo(p.type);
         this.units.push({
           id: `${side[0]}${++n}`, side, type: p.type,
-          col: spot.col, row: spot.row,
+          col: p.col, row: p.row,
           men: Array(info.men).fill(info.hp),
           moved: false, attacked: false, effects: {},
         });
@@ -123,6 +109,7 @@ export class Game {
       case 'card': return this.playCard(side, a.cardUid, a.unitId);
       case 'endTurn': return this.endTurn(side);
       case 'hero': return this.useHero(side);
+      case 'order': return this.order(side, a.tactic, a.unitId);
       default: throw new Error('Azione sconosciuta');
     }
   }
@@ -196,6 +183,37 @@ export class Game {
     hand.splice(i, 1);
     this.addLog(`${SIDE_NAME[side]} gioca «${card.name}» su ${typeName(u.type)}${extra}.`, 'card');
     return null;
+  }
+
+  // Tattiche di battaglia: ordine a un plotone (unitId) o a tutto l'esercito (unitId omesso)
+  order(side, tactic, unitId) {
+    this.check(side);
+    if (!TACTICS[tactic]) throw new Error('Tattica sconosciuta');
+    const list = unitId ? [this.check(side, unitId)] : this.units.filter(u => u.side === side && aliveMen(u) > 0);
+    const results = [];
+    let acted = 0;
+    for (const u of list) {
+      if (this.phase !== 'playing' || aliveMen(u) === 0) continue;
+      const o = this.opts();
+      if (tactic === 'ritirati') {
+        if (u.moved) continue;
+        const h = retreatHex(this.map, this.units, u, o);
+        if (h) { u.col = h.col; u.row = h.row; }
+        u.moved = true; u.attacked = true; acted++;
+        continue;
+      }
+      if (!u.moved && !(tactic === 'attacca' && !u.attacked && pickTarget(this.units, u, o))) {
+        const h = advanceHex(this.map, this.units, u, o);
+        if (h) { u.col = h.col; u.row = h.row; u.moved = true; acted++; }
+      }
+      if (tactic === 'attacca' && !u.attacked) {
+        const t = pickTarget(this.units, u, o);
+        if (t) { results.push(this.attack(side, u.id, t.id)); acted++; }
+      }
+    }
+    const who = unitId ? typeName(list[0].type) : 'tutto l\'esercito';
+    this.addLog(`${SIDE_NAME[side]} ordina «${TACTICS[tactic].name}» a ${who}${acted ? '' : ' (nessuna azione possibile)'}.`, 'order');
+    return results.at(-1) ?? null;
   }
 
   useHero(side) {
@@ -274,7 +292,7 @@ export class Game {
 
   publicState() {
     return {
-      code: this.code, scenario: this.scenario, seed: this.seed,
+      code: this.code, scenario: this.scenario, seed: this.seed, deployment: this.deployment,
       phase: this.phase, turn: this.turn, active: this.active, winner: this.winner,
       players: Object.fromEntries(SIDES.map(s => [s, this.players[s] && { name: this.players[s].name, connected: this.players[s].connected }])),
       units: this.units, hands: this.hands,

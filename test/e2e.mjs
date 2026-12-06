@@ -49,10 +49,11 @@ const playTurn = async P => {
       const { reachable, attackTargets } = await import('/shared/rules.js');
       const s = bsApp.state, u = s.units.find(x => x.id === i), o = { heroes: s.heroes, sideEffects: s.sideEffects };
       const t = attackTargets(s.units, u, o);
-      if (t.length) return { attack: t[0].id };
+      if (t.length && !u.attacked) return { attack: t[0].id };
+      if (u.attacked) return {};
       const en = s.units.filter(e => e.side !== u.side && e.men.some(h => h > 0));
       const d = h => Math.min(...en.map(e => Math.hypot(e.col - h.col, e.row - h.row)));
-      const r = reachable(bsApp.map, s.units, u, o).sort((a, b) => d(a) - d(b));
+      const r = (u.moved ? [] : reachable(bsApp.map, s.units, u, o)).sort((a, b) => d(a) - d(b));
       return r[0] ? { move: r[0] } : {};
     }, id);
     if (plan.move) {
@@ -87,6 +88,10 @@ await A.click('[data-hero-use]'); await A.waitForTimeout(300);
 ok(await A.evaluate(() => bsApp.state.heroUsed.red), 'abilità eroe usata dal pulsante');
 ok(await A.locator('[data-hero-use]').isDisabled(), 'pulsante abilità disattivato dopo l\'uso');
 
+// tattiche: ordine a tutto l'esercito dalla scheda Tattiche
+await A.click('.tab[data-tab=tactics]');
+await A.click('[data-tactic=muovi]'); await A.waitForTimeout(400);
+ok(await A.evaluate(() => bsApp.state.log.some(l => l.kind === 'order')), 'tattica «Muovi» eseguita da tutto l\'esercito');
 // turno sbagliato
 await B.click('#btn-endturn').catch(() => {});
 ok(await B.locator('#btn-endturn').isDisabled(), 'B non può agire nel turno di A');

@@ -169,3 +169,10 @@
 .card.hero-mini .men { margin-top: auto; padding-bottom: 2px; }
 .card.hero-mini .hm-info { top: 4px; bottom: auto; }
 .card.hero-mini .tm-status { top: 4px; bottom: auto; }
+
+/* ingrandimento al passaggio del mouse */
+#card-preview { position: fixed; z-index: 40; pointer-events: none; zoom: .86; animation: pv-in .14s ease-out; }
+#card-preview[hidden] { display: none; }
+#card-preview .hero-card { margin: 0; }
+#card-preview .hc-inner { margin: 0; }
+@keyframes pv-in { from { opacity: 0; transform: translateY(-6px) scale(.96); } to { opacity: 1; transform: none; } }
