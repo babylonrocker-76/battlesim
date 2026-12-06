@@ -103,13 +103,20 @@ Regole della battaglia:
 quando i due eserciti schierati in linea si scontrano,
 
 1. **Iniziativa**: ogni schieramento tira 1d10 + bonus (provvisori: +1 comandante in campo,
-   +1 Giovanni dalle Bande Nere); chi vince colpisce per primo, in caso di parità si ritira.
-2. **Tre scontri**. In ogni scontro ogni soldato vivo sceglie un bersaglio: un soldato di una
-   truppa contro cui ha bonus, altrimenti un nemico a caso. Tira 1d20 + modificatori contro la
-   CA; se colpisce tira il danno della sua truppa, sottratto ai PV di quel singolo soldato.
-   Poi risponde l'avversario con la stessa logica (solo i superstiti).
+   +1 Giovanni dalle Bande Nere); chi vince ha +1 al colpire nel primo scontro.
+2. **Tre scontri simultanei**. In ogni scontro ogni soldato vivo di entrambi gli schieramenti sceglie
+   un bersaglio: un soldato di una truppa contro cui ha bonus, altrimenti un nemico a caso. Tira 1d20 +
+   modificatori contro la CA; se colpisce tira il danno della sua truppa. I danni si applicano tutti
+   insieme a fine scontro, sui PV dei singoli soldati.
 3. A fine scontro si contano **morti e feriti**; il **rapporto di battaglia** mostra iniziativa,
    i tre scontri, le perdite per esercito e per plotone e ogni singolo tiro.
+4. **Comandante in seconda linea**: il comandante e la scorta si possono colpire solo quando è caduta
+   almeno metà dei plotoni del loro schieramento.
+5. **Cavalleria e arcieri** (bonus e malus reciproci): gli arcieri usano il bonus a distanza (1° scontro
+   o tiro da lontano) e il malus in mischia; la cavalleria subisce il malus a distanza e usa il bonus in
+   mischia (scontri 2 e 3).
+
+Simulazioni: `node tools/simulate.mjs 2000` (duelli tra truppe, partite complete, eroi).
 
 Bonus/malus (valori provvisori in `COMBAT_CONFIG`): *bonus vs X* = +2 al colpire e +1 al danno
 contro X; *malus vs X* = −2 e −1 contro X. Un colpo fa almeno 1 danno; 20 colpisce sempre,

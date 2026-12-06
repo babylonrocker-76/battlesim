@@ -35,7 +35,7 @@ export function retreatHex(map, units, u, opts) {
 }
 
 export const TACTICS = {
-  attacca:  { id: 'attacca',  name: 'Attacca', icon: '⚔', text: 'Assalto all\'esercito nemico: iniziativa 1d10, poi 3 scontri in cui ogni soldato colpisce (preferendo i nemici contro cui ha bonus) e l\'avversario risponde.' },
+  attacca:  { id: 'attacca',  name: 'Attacca', icon: '⚔', text: 'Assalto all\'esercito nemico: iniziativa 1d10, poi 3 scontri simultanei in cui ogni soldato colpisce, preferendo i nemici contro cui ha bonus.' },
   muovi:    { id: 'muovi',    name: 'Muovi',    icon: '➜', text: 'Avanza verso il nemico senza attaccare, mantenendo la formazione.' },
   ritirati: { id: 'ritirati', name: 'Ritirati', icon: '↩', text: 'Si allontana il più possibile dal nemico. Non potrà attaccare in questo turno.' },
 };

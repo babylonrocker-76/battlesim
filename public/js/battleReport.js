@@ -78,7 +78,7 @@ function initiative(Ini) {
       ${heater(s, x.roll, { win })}
       <div class="br-ini-calc">d10 <b>${x.roll}</b>${x.parts.map(p => ` <span class="br-seal" title="${p.label}">+${p.value} ${p.label}</span>`).join('')}</div>
       <div class="br-ini-total">= <b>${x.total}</b></div>
-      <div class="br-ini-tag">${win ? 'Colpisce per primo' : 'Risponde'}</div></div>`;
+      <div class="br-ini-tag">${win ? '+1 nel 1° scontro' : 'Senza vantaggio'}</div></div>`;
   };
   return `<div class="br-initiative">${side('red')}
     <div class="br-ini-mid">${crossedSwords}<div class="br-ini-label">Iniziativa</div><small>1d10 + bonus</small>
@@ -90,7 +90,7 @@ function clashCard(c, Ini) {
   const ph = p => {
     const first = p.side === Ini.first;
     return `<div class="br-phase ${p.side}">
-      <div class="br-phase-head"><span class="br-phase-dot"></span><b>${SIDE[p.side]}</b> ${first ? 'attacca' : 'risponde'}</div>
+      <div class="br-phase-head"><span class="br-phase-dot"></span><b>${SIDE[p.side]}</b> colpisce${first && c.n === 1 ? ' <span class="br-seal">+1 iniziativa</span>' : ''}</div>
       <div class="br-medals">
         <div class="br-medal" title="Attacchi">${ico('sword')}<b>${p.attacks}</b><small>attacchi</small></div>
         <div class="br-medal" title="Colpi a segno">${ico('target')}<b>${p.hits}</b><small>${pct(p.hits, p.attacks)}% a segno</small></div>
@@ -104,7 +104,7 @@ function clashCard(c, Ini) {
   return `<article class="br-clash" style="--d:${0.15 + c.n * 0.2}s">
     <div class="br-clash-num"><span>${ROMAN[c.n]}</span></div>
     <div class="br-clash-title">${['', 'Primo', 'Secondo', 'Terzo'][c.n] ?? ''} scontro</div>
-    ${c.phases.map(ph).join('<div class="br-clash-sep">✠</div>')}
+    ${c.phases.map(ph).join('<div class="br-clash-sep">⚔</div>')}
     <div class="br-scroll"><div class="br-scroll-title">Conta dei caduti</div>${loss('red')}${loss('blue')}</div>
   </article>`;
 }
@@ -159,7 +159,7 @@ export function battleReportHTML(r, { units = [], heroes = {}, turn, mySide, end
     </header>
       <section class="br-front">${banner(r, 'red', heroes, me)}${initiative(r.initiative)}${banner(r, 'blue', heroes, me)}</section>
       <section class="br-sec"><div class="br-sec-title"><span>I tre scontri</span></div>
-        <p class="br-hint">Ogni soldato colpisce un nemico, preferendo le truppe contro cui ha bonus; poi l'avversario risponde con i superstiti.</p>
+        <p class="br-hint">Scontri simultanei: in ogni scontro tutti i soldati colpiscono insieme, preferendo i nemici contro cui hanno bonus. Il comandante resta in seconda linea finché non cade metà dei suoi plotoni.</p>
         <div class="br-clashes">${r.clashes.map(c => clashCard(c, r.initiative)).join('')}
           ${r.clashes.length < 3 ? `<article class="br-clash over"><div class="br-clash-num"><span>✠</span></div><div class="br-clash-title">Campo sgombro</div>
             <p>La battaglia è finita dopo ${r.clashes.length} ${r.clashes.length === 1 ? 'scontro' : 'scontri'}: uno schieramento è stato annientato.</p></article>` : ''}</div></section>
@@ -167,7 +167,7 @@ export function battleReportHTML(r, { units = [], heroes = {}, turn, mySide, end
         <p class="br-hint">Un pallino per soldato: <i class="pip ok"></i> illeso <i class="pip hurt"></i> ferito <i class="pip dead"></i> caduto in battaglia <i class="pip gone"></i> già caduto</p>
         <div class="br-rosters">${platoons(r, 'red')}${platoons(r, 'blue')}</div></section>
       ${rollsBlock(r, units)}
-      <p class="br-rules">1d20 + modificatori contro la CA · bonus vs: +2 al colpire e +1 al danno · malus vs: −2 e −1 (provvisori) · il 20 colpisce sempre, l'1 manca sempre</p>
+      <p class="br-rules">1d20 + modificatori contro la CA · bonus vs: +2 al colpire e +1 al danno · malus vs: −2 e −1 (provvisori) · cavalleria e arcieri: bonus degli arcieri a distanza (1° scontro), della cavalleria in mischia · il 20 colpisce sempre, l'1 manca sempre</p>
     </div>`;
 }
 

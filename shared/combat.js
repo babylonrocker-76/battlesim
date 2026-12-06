@@ -11,6 +11,7 @@
 //   - "malus vs X": attaccando un X il soldato ha −2 al colpire e −1 al danno
 //   - un colpo andato a segno infligge sempre almeno 1 danno
 //   - 20 naturale colpisce sempre, 1 naturale manca sempre
+//   - se una truppa ha bonus E malus contro lo stesso tipo vale activeEdge()
 //  Altri modificatori: aura del comandante, collina, eroi, carte speciali.
 //
 //  Usato da:
@@ -37,17 +38,42 @@ export function rollDice(expr, rand = Math.random) {
 export const aliveMen = u => u.men.filter(h => h > 0).length;
 export const livingIdx = u => u.men.flatMap((h, i) => (h > 0 ? [i] : []));
 
+// Comandante in seconda linea: si può colpire solo quando è caduta almeno
+// metà dei plotoni del suo schieramento (comandante escluso).
+export function commanderProtected(u, units) {
+  if (u.type !== 'comandante') return false;
+  const own = units.filter(x => x.side === u.side && x.type !== 'comandante');
+  if (!own.length) return false;
+  return own.filter(x => aliveMen(x) === 0).length < own.length / 2;
+}
+
+// Bonus o malus che valgono in questo momento.
+// Se una truppa ha bonus E malus contro lo stesso tipo (cavalleria/arcieri):
+//  - i tiratori (gittata > 1) usano il bonus a distanza (1° scontro o tiro) e il malus in mischia;
+//  - le truppe da mischia subiscono il malus a distanza e usano il bonus in mischia (la carica).
+export function activeEdge(att, def, ctx = {}) {
+  const A = typeInfo(att.type);
+  const b = A.bonusVs.includes(def.type), m = A.malusVs.includes(def.type);
+  if (!(b && m)) return { bonus: b, malus: m };
+  const atRange = !!ctx.ranged || ctx.clash === 1;
+  const shooter = A.range > 1;
+  const useBonus = shooter ? atRange : !atRange;
+  return { bonus: useBonus, malus: !useBonus, phase: atRange ? 'a distanza' : 'in mischia' };
+}
+
 // Modificatori al colpire e al danno di un soldato di `att` contro `def`.
 export function attackModifiers(att, def, ctx = {}) {
-  const A = typeInfo(att.type);
+  const edge = activeEdge(att, def, ctx);
   const hit = [], dmg = [];
-  if (A.bonusVs.includes(def.type)) {
-    hit.push({ label: `bonus vs ${typeName(def.type)}`, value: COMBAT_CONFIG.bonusHit });
-    dmg.push({ label: `bonus vs ${typeName(def.type)}`, value: COMBAT_CONFIG.bonusDamage });
+  const tag = edge.phase ? ` (${edge.phase})` : '';
+  if (edge.bonus) {
+    hit.push({ label: `bonus vs ${typeName(def.type)}${tag}`, value: COMBAT_CONFIG.bonusHit });
+    dmg.push({ label: `bonus vs ${typeName(def.type)}${tag}`, value: COMBAT_CONFIG.bonusDamage });
   }
-  if (A.malusVs.includes(def.type)) {
-    hit.push({ label: `malus vs ${typeName(def.type)}`, value: COMBAT_CONFIG.malusHit });
-    dmg.push({ label: `malus vs ${typeName(def.type)}`, value: COMBAT_CONFIG.malusDamage });
+  if (ctx.initiative) hit.push({ label: 'iniziativa', value: ctx.initiative });
+  if (edge.malus) {
+    hit.push({ label: `malus vs ${typeName(def.type)}${tag}`, value: COMBAT_CONFIG.malusHit });
+    dmg.push({ label: `malus vs ${typeName(def.type)}${tag}`, value: COMBAT_CONFIG.malusDamage });
   }
   if (ctx.aura) hit.push({ label: 'aura comandante', value: ctx.aura });
   for (const m of ctx.hooks?.attackMods?.(att, ctx) ?? []) hit.push(m);
@@ -70,7 +96,8 @@ export function defenseParts(def, ctx = {}) {
 const sum = a => a.reduce((s, m) => s + m.value, 0);
 
 // Un singolo colpo: il soldato di `att` attacca il soldato `man` di `def`.
-export function strike(att, def, man, ctx, rand = Math.random) {
+// apply=false: il danno non viene applicato subito (scontri simultanei).
+export function strike(att, def, man, ctx, rand = Math.random, apply = true) {
   const mods = attackModifiers(att, def, ctx);
   const hitMod = sum(mods.hit), dmgMod = sum(mods.dmg);
   const ac = sum(defenseParts(def, ctx));
@@ -80,9 +107,11 @@ export function strike(att, def, man, ctx, rand = Math.random) {
   let dmg = 0, kill = false;
   if (hit) {
     dmg = Math.max(1, rollDice(unitInfo(att).damage, rand) + dmgMod);
-    const before = def.men[man];
-    def.men[man] = Math.max(0, before - dmg);
-    kill = before > 0 && def.men[man] === 0;
+    if (apply) {
+      const before = def.men[man];
+      def.men[man] = Math.max(0, before - dmg);
+      kill = before > 0 && def.men[man] === 0;
+    }
   }
   return { a: att.id, t: def.id, man, d20, mod: hitMod, total, ac, hit, dmg, dmgMod, kill };
 }

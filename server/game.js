@@ -6,7 +6,7 @@ import { terrainInfo } from '../shared/terrain.js';
 import { DEPLOYMENTS } from '../shared/deployments.js';
 import { TACTICS, pickTarget, advanceHex, retreatHex } from '../shared/tactics.js';
 import { SPECIAL_CARDS, HAND_SIZE } from '../shared/specialCards.js';
-import { resolveAttack, aliveMen, rollDice } from '../shared/combat.js';
+import { resolveAttack, aliveMen, rollDice, commanderProtected } from '../shared/combat.js';
 import { resolveLineBattle } from '../shared/battle.js';
 import { reachable, attackTargets, unitAt } from '../shared/rules.js';
 import { distance } from '../shared/hex.js';
@@ -209,7 +209,8 @@ export class Game {
     // un gruppo affronta solo i plotoni nemici che ha di fronte (il più vicino a ciascuno)
     let defenderIds = null;
     if (!whole) {
-      const foes = this.units.filter(u => u.side !== side && aliveMen(u) > 0);
+      const foes = this.units.filter(u => u.side !== side && aliveMen(u) > 0 && !commanderProtected(u, this.units));
+      if (!foes.length) throw new Error('Nessun nemico attaccabile');
       defenderIds = [...new Set(list.map(a => foes.slice().sort((x, y) => distance(a, x) - distance(a, y) || Math.abs(a.row - x.row) - Math.abs(a.row - y.row))[0].id))];
     }
     const r = resolveLineBattle(this.units, {
@@ -221,7 +222,7 @@ export class Game {
     const who = whole ? 'tutto l\'esercito' : list.length === 1 ? typeName(list[0].type) : `${list.length} plotoni`;
     this.addLog(`${SIDE_NAME[side]} attacca l'esercito nemico con ${who}!` + (defenderIds ? ` Rispondono ${defenderIds.length} plotoni nemici.` : ''), 'combat');
     this.addLog(`Iniziativa: Rosso ${I.red.roll}${I.red.bonus ? `+${I.red.bonus}` : ''}=${I.red.total}, Blu ${I.blue.roll}${I.blue.bonus ? `+${I.blue.bonus}` : ''}=${I.blue.total}` +
-      `${I.rerolls ? ` (${I.rerolls} spareggi)` : ''} — colpisce per primo ${SIDE_NAME[I.first]}.`, 'combat');
+      `${I.rerolls ? ` (${I.rerolls} spareggi)` : ''} — ${SIDE_NAME[I.first]} ha +1 al colpire nel primo scontro.`, 'combat');
     for (const c of r.clashes) {
       const L = c.losses;
       this.addLog(`Scontro ${c.n}: Rosso ${L.red.dead} morti, ${L.red.wounded} feriti · Blu ${L.blue.dead} morti, ${L.blue.wounded} feriti.`, 'combat');

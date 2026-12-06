@@ -4,20 +4,22 @@
 //  1. Iniziativa: ogni schieramento tira 1d10 + bonus; chi vince colpisce per
 //     primo (in caso di parità si ritira). Bonus PROVVISORI: +1 se il
 //     comandante è vivo, +1 ulteriore per Giovanni dalle Bande Nere.
-//  2. La battaglia si risolve in 3 scontri. In ogni scontro:
-//     - attacca per primo chi ha l'iniziativa: OGNI soldato vivo sceglie un
-//       bersaglio (un soldato di una truppa contro cui ha bonus, altrimenti un
-//       nemico a caso), tira per colpire (1d20 vs CA) e, se colpisce, per il
-//       danno, che toglie PV a quel singolo soldato;
-//     - poi risponde l'avversario con la stessa logica (solo i superstiti);
-//     - a fine scontro si contano morti e feriti.
+//  2. La battaglia si risolve in 3 scontri SIMULTANEI. In ogni scontro OGNI
+//     soldato vivo di entrambi gli schieramenti sceglie un bersaglio (un soldato
+//     di una truppa contro cui ha bonus, altrimenti un nemico a caso), tira per
+//     colpire (1d20 vs CA) e, se colpisce, per il danno; i danni si applicano
+//     tutti insieme a fine scontro, poi si contano morti e feriti.
+//     Chi vince l'iniziativa ha +1 al colpire nel primo scontro.
+//  3. Il comandante è in seconda linea: si può colpire solo quando è caduta
+//     almeno metà dei plotoni del suo schieramento.
 //  La battaglia termina prima se uno schieramento non ha più uomini.
 // ============================================================================
 import { typeInfo, unitInfo } from './troops.js';
-import { aliveMen, livingIdx, strike } from './combat.js';
+import { aliveMen, livingIdx, strike, commanderProtected } from './combat.js';
 
 export const BATTLE_CONFIG = {
   clashes: 3,
+  initiativeHit: 1, // +1 al colpire nel primo scontro per chi vince l'iniziativa
   initiativeDie: 10,
   // bonus PROVVISORI all'iniziativa
   initiativeBonus(side, units, heroes) {
@@ -60,10 +62,10 @@ function chooseTarget(att, enemies, rand) {
 
 // Una fase: tutti i soldati vivi di `side` attaccano
 // engaged: id dei plotoni impegnati dalla parte che attacca (null = tutti)
-function phase(side, units, ctxFor, rand, engaged) {
+function phase(side, units, ctxFor, rand, engaged, extra = {}) {
   const isEngaged = u => !engaged || engaged.has(u.id);
   const own = units.filter(u => u.side === side && aliveMen(u) > 0 && isEngaged(u));
-  const enemies = units.filter(u => u.side !== side && isEngaged(u));
+  const enemies = units.filter(u => u.side !== side && isEngaged(u) && !commanderProtected(u, units));
   const rolls = [];
   const byUnit = {};
   // gli attaccanti sono contati all'inizio della fase
@@ -73,20 +75,34 @@ function phase(side, units, ctxFor, rand, engaged) {
     for (let k = 0; k < n; k++) {
       const tg = chooseTarget(u, enemies, rand);
       if (!tg) break;
-      const r = strike(u, tg.unit, tg.man, ctxFor(u, tg.unit), rand);
+      const r = strike(u, tg.unit, tg.man, { ...ctxFor(u, tg.unit), ...extra }, rand, false);
       r.pref = tg.preferred;
+      r.unit = tg.unit;
       rolls.push(r);
       s.attacks++; if (tg.preferred) s.preferred++;
       s.targets[tg.unit.type] = (s.targets[tg.unit.type] ?? 0) + 1;
       if (r.hit) { s.hits++; s.dmg += r.dmg; }
-      if (r.kill) s.kills++;
     }
   }
-  return {
-    side, rolls, byUnit: Object.values(byUnit),
-    attacks: rolls.length, hits: rolls.filter(r => r.hit).length,
-    dmg: rolls.reduce((a, r) => a + r.dmg, 0), kills: rolls.filter(r => r.kill).length,
-  };
+  return { side, rolls, byUnit };
+}
+
+// applica insieme i danni di tutte le fasi dello scontro, poi conta gli uccisi
+function applyClash(phases) {
+  for (const p of phases) for (const r of p.rolls) {
+    if (r.hit) {
+      const before = r.unit.men[r.man];
+      r.unit.men[r.man] = Math.max(0, before - r.dmg);
+      r.kill = before > 0 && r.unit.men[r.man] === 0;
+      if (r.kill) p.byUnit[r.a].kills++;
+    }
+    delete r.unit;
+  }
+  return phases.map(p => ({
+    side: p.side, rolls: p.rolls, byUnit: Object.values(p.byUnit),
+    attacks: p.rolls.length, hits: p.rolls.filter(r => r.hit).length,
+    dmg: p.rolls.reduce((a, r) => a + r.dmg, 0), kills: p.rolls.filter(r => r.kill).length,
+  }));
 }
 
 export function rollInitiative(units, heroes, rand = Math.random) {
@@ -123,7 +139,7 @@ export function resolveLineBattle(units, { attackerSide, heroes, ctxFor, rand = 
   for (let n = 1; n <= BATTLE_CONFIG.clashes; n++) {
     if (order.some(s => !units.some(u => u.side === s && aliveMen(u) > 0 && inFight(u)))) break;
     const before = { red: census(units, 'red'), blue: census(units, 'blue') };
-    const phases = order.map(side => phase(side, units, ctxFor, rand, engaged));
+    const phases = applyClash(order.map(side => phase(side, units, ctxFor, rand, engaged, { clash: n, initiative: n === 1 && side === initiative.first ? BATTLE_CONFIG.initiativeHit : 0 })));
     const after = { red: census(units, 'red'), blue: census(units, 'blue') };
     const delta = s => ({
       dead: after[s].dead - before[s].dead,

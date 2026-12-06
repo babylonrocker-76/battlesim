@@ -192,3 +192,29 @@ test('attacco di un gruppo selezionato e avversario computer', () => {
     assert.ok(!res || res.kind === 'battle');
   }
 });
+
+test('regole 1, 3, 4: scontri simultanei, comandante in seconda linea, cavalleria contro arcieri', async () => {
+  const { resolveLineBattle } = await import('../shared/battle.js');
+  const { activeEdge, commanderProtected } = await import('../shared/combat.js');
+  const mk = (id, side, type, n, hp) => ({ id, side, type, men: Array(n).fill(hp), effects: {} });
+  // 1) simultanei: nel 1° scontro entrambi attaccano con tutti gli uomini di inizio scontro
+  const units = [mk('a', 'red', 'fanteria_leggera', 10, 8), mk('b', 'blue', 'fanteria_leggera', 10, 8)];
+  const r = resolveLineBattle(units, { attackerSide: 'red', heroes: {}, ctxFor: () => ({}) });
+  assert.equal(r.clashes[0].phases[0].attacks, 10); assert.equal(r.clashes[0].phases[1].attacks, 10);
+  const first = r.clashes[0].phases[0].rolls, second = r.clashes[1]?.phases[0].rolls ?? [];
+  assert.ok(first.every(x => x.mod === 1), 'iniziativa +1 nel primo scontro');
+  assert.ok(second.every(x => x.mod === 0), 'nessun bonus di iniziativa dopo il primo scontro');
+  // 3) comandante protetto finché non cade metà dei plotoni
+  const cmd = mk('c', 'blue', 'comandante', 5, 12);
+  const inf = [1, 2, 3, 4].map(i => mk('f' + i, 'blue', 'fanteria_leggera', 10, 8));
+  assert.ok(commanderProtected(cmd, [cmd, ...inf]));
+  inf[0].men.fill(0); assert.ok(commanderProtected(cmd, [cmd, ...inf]));
+  inf[1].men.fill(0); assert.ok(!commanderProtected(cmd, [cmd, ...inf]), 'esposto dopo la caduta di metà dei plotoni');
+  const r2 = resolveLineBattle([mk('x', 'red', 'spadaccino', 10, 10), cmd, ...inf.map(u => ({ ...u, men: Array(10).fill(8) }))], { attackerSide: 'red', heroes: {}, ctxFor: () => ({}) });
+  assert.ok(r2.clashes.flatMap(c => c.phases[0].side === 'red' ? c.phases[0].rolls : c.phases[1].rolls).every(x => x.t !== 'c'), 'comandante mai colpito mentre è protetto');
+  // 4) cavalleria contro arcieri
+  const cav = { type: 'cavalleria_leggera' }, arc = { type: 'arciere' };
+  assert.deepEqual([activeEdge(arc, cav, { clash: 1 }).bonus, activeEdge(arc, cav, { clash: 2 }).malus], [true, true]);
+  assert.deepEqual([activeEdge(cav, arc, { clash: 1 }).malus, activeEdge(cav, arc, { clash: 3 }).bonus], [true, true]);
+  assert.ok(activeEdge(arc, cav, { ranged: true }).bonus && activeEdge(cav, arc, {}).bonus);
+});

@@ -3,7 +3,7 @@ import { neighbors, distance, key } from './hex.js';
 import { terrainInfo } from './terrain.js';
 import { unitInfo } from './troops.js';
 import { heroMoveBonus, heroRangeBonus, heroTerrainCost } from './heroes.js';
-import { aliveMen } from './combat.js';
+import { aliveMen, commanderProtected } from './combat.js';
 
 export const unitAt = (units, col, row) => units.find(u => aliveMen(u) > 0 && u.col === col && u.row === row);
 
@@ -53,7 +53,7 @@ export function reachable(map, units, unit, opts = {}) {
 
 export function attackTargets(units, unit, opts = {}) {
   const range = attackRange(unit, opts);
-  return units.filter(u => u.side !== unit.side && aliveMen(u) > 0)
+  return units.filter(u => u.side !== unit.side && aliveMen(u) > 0 && !commanderProtected(u, units))
     .map(u => ({ unit: u, dist: distance(u, unit) }))
     .filter(t => t.dist <= range)
     .map(t => ({ id: t.unit.id, ranged: t.dist > 1, dist: t.dist }));
