@@ -13,6 +13,7 @@ import { renderTerrain, drawFrame, HEX, SCALE } from './mapRenderer.js';
 import { renderCardbar } from './cards.js';
 import { battleReportHTML, battleSummaryHTML } from './battleReport.js';
 import { heroArtSVG } from './heroArt.js';
+import { victoryHTML } from './victory.js';
 import { troopIconSVG } from './troopArt.js';
 
 const $ = s => document.querySelector(s);
@@ -487,12 +488,33 @@ function showHelp() { $('#help-modal').hidden = false; localStorage.setItem('bs-
 $('#btn-help').onclick = showHelp;
 $('#help-modal').addEventListener('click', e => { if (e.target.id === 'help-modal' || e.target.closest('.help-close')) $('#help-modal').hidden = true; });
 
+// pannello di vittoria/sconfitta (una volta per partita)
+function maybeShowVictory() {
+  const s = app.state;
+  if (s.phase !== 'ended' || app.victoryShownFor === s.code) return;
+  app.victoryShownFor = s.code;
+  setTimeout(() => {
+    const m = $('#victory-modal');
+    const defeat = (app.side === 'red' || app.side === 'blue') && app.side !== s.winner;
+    m.className = defeat ? 'defeat' : 'win';
+    m.querySelector('.vp-panel').innerHTML = victoryHTML(app.state, app.side);
+    m.hidden = false;
+  }, app.lastBattle ? 900 : 200);
+}
+$('#victory-modal').addEventListener('click', e => {
+  const b = e.target.closest('[data-vp]');
+  if (!b) return;
+  $('#victory-modal').hidden = true;
+  if (b.dataset.vp === 'report') openBattleReport(app.lastBattle ?? app.state.lastBattle);
+  if (b.dataset.vp === 'lobby') location.href = '/';
+});
+
 function refresh() {
   const s = app.state; if (!s) return;
   renderCardbar({ commander: $('#commander-slot'), troops: $('#troop-cards'), special: $('#special-slots') }, s, app.side, app.sel);
   $('#special-panel').hidden = app.side === 'spectator';
   if (app.sel.cardUid && !s.hands[app.side]?.some(c => c.uid === app.sel.cardUid)) app.sel.cardUid = null;
-  renderGameInfo(); renderEnemy(); renderTactics(); renderSelection(); renderArmy(); renderLog(); renderHexInfo(); renderBattleLast(); renderMapHud();
+  renderGameInfo(); renderEnemy(); renderTactics(); renderSelection(); renderArmy(); renderLog(); renderHexInfo(); renderBattleLast(); renderMapHud(); maybeShowVictory();
   $('#btn-endturn').disabled = !myTurn();
   if (!localStorage.getItem('bs-help-seen') && !app.helpShown) { app.helpShown = true; showHelp(); }
 }

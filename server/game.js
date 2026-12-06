@@ -32,6 +32,8 @@ export class Game {
     this.heroUsed = { red: false, blue: false };
     this.sideEffects = { red: {}, blue: {} };
     this.lastBattle = null;
+    this.battles = { red: 0, blue: 0 };
+    this.endReason = null;
     this.createdAt = Date.now();
     this.setupArmies();
   }
@@ -227,6 +229,7 @@ export class Game {
     const lost = s => r.end[s].dead - r.start[s].dead;
     this.addLog(`Esito: Rosso perde ${lost('red')} uomini, Blu ${lost('blue')}` + (r.winner ? ` — giornata favorevole a ${SIDE_NAME[r.winner]}.` : ' — esito incerto.'), 'combat');
     r.turn = this.turn;
+    this.battles[side]++;
     this.lastBattle = { ...r, clashes: r.clashes.map(({ phases, ...c }) => ({ ...c, phases: phases.map(({ rolls, ...p }) => p) })) };
     this.checkVictory();
     return r;
@@ -354,6 +357,7 @@ export class Game {
       if ((cmd && aliveMen(cmd) === 0) || own.every(u => aliveMen(u) === 0)) {
         this.winner = side === 'red' ? 'blue' : 'red';
         this.phase = 'ended';
+        this.endReason = cmd && aliveMen(cmd) === 0 ? 'commander' : 'army';
         this.addLog(`Vittoria dell'esercito ${SIDE_NAME[this.winner]}!`, 'victory');
         return;
       }
@@ -367,7 +371,7 @@ export class Game {
       players: Object.fromEntries(SIDES.map(s => [s, this.players[s] && { name: this.players[s].name, connected: this.players[s].connected }])),
       units: this.units, hands: this.hands,
       heroes: this.heroes, heroUsed: this.heroUsed, sideEffects: this.sideEffects,
-      lastBattle: this.lastBattle, bot: this.bot ?? null, log: this.log.slice(-80),
+      lastBattle: this.lastBattle, bot: this.bot ?? null, battles: this.battles, endReason: this.endReason, log: this.log.slice(-80),
     };
   }
 }

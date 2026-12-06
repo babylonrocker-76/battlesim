@@ -261,3 +261,49 @@ i.dead, .pip.dead { background: linear-gradient(#e0483f, #7d1a1f); } i.gone, .pi
 .help-steps b { color: #f7e08a; }
 .help-keys { text-align: center; font-size: 13.5px; color: #a8987a; font-style: italic; margin: 10px 0 0; }
 .help-close { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; padding: 0; border-radius: 50%; }
+
+/* ---------- pannello di vittoria / sconfitta ---------- */
+#victory-modal { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at center, #3a2a0a99, #000e); }
+#victory-modal[hidden] { display: none; }
+#victory-modal.defeat { background: radial-gradient(ellipse at center, #2a0a0a99, #000e); }
+.vp-panel { position: relative; width: min(900px, 95vw); max-height: 94vh; overflow-y: auto; padding: 22px 34px 22px; border-radius: 16px; color: #f6ecd2; text-align: center;
+  background: radial-gradient(90% 55% at 50% 0%, #6a4a12, transparent 65%), repeating-linear-gradient(115deg, #ffffff05 0 2px, transparent 2px 7px), linear-gradient(#24180f, #140d08);
+  box-shadow: 0 0 0 2px #2a1a08, 0 0 0 5px #c9962e, 0 0 0 6px #fff2b0, 0 0 0 9px #8a5f12, 0 0 0 10px #2a1a08, 0 30px 90px #000, 0 0 120px #f7d04a44;
+  animation: vp-in .7s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes vp-in { from { transform: scale(.7); opacity: 0; } }
+.defeat .vp-panel { background: radial-gradient(90% 55% at 50% 0%, #4a1010, transparent 65%), linear-gradient(#1c1410, #0e0a08);
+  box-shadow: 0 0 0 2px #2a1a08, 0 0 0 5px #8a7a5a, 0 0 0 6px #c8b48c, 0 0 0 9px #5a4c3c, 0 0 0 10px #2a1a08, 0 30px 90px #000; }
+.vp-portrait { position: relative; width: 190px; height: 190px; margin: 0 auto; }
+.vp-laurel { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 3px 4px #000); animation: vp-spin 1.2s ease-out; }
+@keyframes vp-spin { from { transform: rotate(-40deg) scale(.6); opacity: 0; } }
+.vp-medal { position: absolute; inset: 26px; border-radius: 50%; overflow: hidden; line-height: 0;
+  box-shadow: 0 0 0 3px #2a1a08, 0 0 0 6px #c9962e, 0 0 0 7px #2a1a08, 0 0 40px #f7d04a88; }
+.vp-medal svg { width: 200%; height: auto; margin-left: -50%; margin-top: -8%; }
+.defeat .vp-medal { filter: grayscale(.85) brightness(.75); box-shadow: 0 0 0 3px #2a1a08, 0 0 0 6px #8a7a5a, 0 0 0 7px #2a1a08; }
+.vp-title { margin: 6px 0 0; font-family: 'Cinzel', serif; font-size: 58px; letter-spacing: .14em; text-transform: uppercase; line-height: 1;
+  background: linear-gradient(#fff6c8, #f7d04a 45%, #a8740e); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 3px 0 #3a2608) drop-shadow(0 6px 14px #000); }
+.defeat .vp-title { background: linear-gradient(#e8c8b8, #b0503a 50%, #5a1a12); -webkit-background-clip: text; background-clip: text; }
+.vp-sub { margin: 6px 0 0; font-size: 17px; color: #e8d9b0; }
+.vp-quote { margin: 8px 0 0; font-style: italic; color: #c8b48c; font-size: 15px; }
+.vp-top .br-ribbon { margin-top: 12px; padding: 6px 54px; }
+.vp-top .br-ribbon b { font-size: 15px; letter-spacing: .03em; }
+.vp-ledgers { display: grid; grid-template-columns: 1fr 40px 1fr; gap: 10px; align-items: center; margin-top: 18px; text-align: left; }
+.vp-vs { font-size: 28px; color: #c9962e; text-align: center; }
+.vp-ledger { border-radius: 10px; overflow: hidden; background: linear-gradient(#2b2119e6, #1c1510e6); box-shadow: 0 0 0 1px #2a1a08, 0 0 0 2px #8a5f12, 0 6px 14px #0009; padding-bottom: 6px; }
+.vp-ledger.win { box-shadow: 0 0 0 1px #2a1a08, 0 0 0 3px #e2b955, 0 0 24px #f7d04a55; }
+.vp-ledger-head { padding: 6px 12px; border-bottom: 1px solid #c9962e; }
+.vp-ledger.red .vp-ledger-head { background: linear-gradient(90deg, #8a1a1a, #3a0d0d); } .vp-ledger.blue .vp-ledger-head { background: linear-gradient(90deg, #1f3f80, #0f1d3a); }
+.vp-ledger-head span { font-family: 'Cinzel', serif; font-size: 17px; letter-spacing: .12em; text-transform: uppercase; color: #f7e08a; }
+.vp-ledger.win .vp-ledger-head span::after { content: ' ♛'; } 
+.vp-ledger-head small { display: block; font-style: italic; color: #f0dcc0; font-size: 13px; }
+.vp-bar { height: 8px; margin: 8px 12px 4px; border-radius: 4px; background: #0008; box-shadow: 0 0 0 1px #8a5f12; overflow: hidden; }
+.vp-bar i { display: block; height: 100%; background: linear-gradient(#8fcf6a, #4a8a33); animation: br-grow 1.2s ease-out both; transform-origin: left; }
+.vp-row { display: flex; justify-content: space-between; padding: 2px 12px; font-size: 15px; color: #d8c8a4; }
+.vp-row b { font-family: 'Cinzel', serif; color: #f6ecd2; }
+.vp-row.dead b { color: #ff7a6e; } .vp-row.hurt b { color: #f0bf55; } .vp-row.kill b { color: #f7e08a; }
+.vp-actions { display: flex; justify-content: center; gap: 10px; margin-top: 18px; }
+.vp-actions button { padding: 9px 16px; font-size: 14px; }
+.vp-actions .vp-main { background: radial-gradient(120% 140% at 50% 0%, #fff2b0, #d9a93a 45%, #8a5f12); color: #2a1a08; border: 1px solid #2a1a08; font-weight: 700; }
+.vp-panel .br-corner { width: 50px; height: 50px; }
