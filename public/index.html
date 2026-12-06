@@ -25,12 +25,15 @@
       <canvas id="map"></canvas>
       <div id="map-tooltip" hidden></div>
       <div id="select-box" hidden></div>
+      <div id="map-status"></div>
+      <div id="map-orders" hidden></div>
       <div id="map-help">Sinistro + trascina: seleziona un gruppo · Maiusc + clic: aggiungi · Destro (o spazio) + trascina: sposta la mappa · Rotellina: zoom</div>
       <div id="map-controls">
         <button data-z="in" title="Ingrandisci (anche con la rotellina)">＋</button>
         <button data-z="out" title="Riduci">－</button>
         <button data-z="fill" title="Riempi lo schermo">⛶</button>
         <button data-z="fit" title="Mostra tutta la mappa">▣</button>
+        <button id="btn-help" title="Come si gioca">?</button>
       </div>
     </section>
 
@@ -106,6 +109,19 @@
 
   <div id="hero-modal" class="hero-modal" hidden></div>
   <div id="card-preview" hidden></div>
+  <div id="help-modal" hidden><div class="help-box">
+    <button class="help-close" title="Chiudi">✕</button>
+    <h2>Come si gioca</h2>
+    <ol class="help-steps">
+      <li><b>Due eserciti, un turno a testa.</b> Ti serve un avversario: condividi il codice della partita, oppure premi <i>Gioca contro il computer</i>. Finché non c'è, gli ordini sono bloccati.</li>
+      <li><b>Seleziona.</b> Clic su una tua pedina (o sulla sua carta in alto). Per un gruppo trascina un riquadro col tasto sinistro, oppure Maiusc + clic.</li>
+      <li><b>Dai un ordine</b> dalla barra che compare sotto la mappa: <b>⚔ Attacca</b> l'esercito nemico, <b>➜ Avanza</b>, <b>↩ Ritirati</b>. Il pulsante dorato <b>Attacca</b> a destra fa attaccare tutti i plotoni pronti.</li>
+      <li><b>La battaglia</b>: iniziativa 1d10 + bonus, poi 3 scontri. Ogni soldato tira 1d20 contro la CA del nemico (preferendo quelli contro cui ha bonus) e il danno toglie PV al singolo soldato; poi l'avversario risponde. Il rapporto mostra morti, feriti e ogni tiro.</li>
+      <li><b>Ogni plotone</b> può muovere e combattere una volta per turno. Poi premi <b>Fine turno</b>.</li>
+      <li><b>Vittoria</b>: cade il comandante nemico (l'eroe e la sua scorta) o tutto il suo esercito.</li>
+    </ol>
+    <p class="help-keys">Mappa: rotellina = zoom · tasto destro o spazio + trascina = sposta · <b>?</b> riapre questa guida</p>
+  </div></div>
   <div id="battle-report" hidden><div class="br-panel"></div></div>
   <div id="toast" hidden></div>
 

@@ -3,7 +3,7 @@
 import { chromium } from 'playwright';
 const URL = process.argv[2];
 const b = await chromium.launch({ args: ['--no-proxy-server'] });
-const mk = async () => { const c = await b.newContext({ viewport: { width: 1600, height: 950 } }); const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); return { c, p }; };
+const mk = async () => { const c = await b.newContext({ viewport: { width: 1600, height: 950 } }); await c.addInitScript(() => localStorage.setItem('bs-help-seen', '1')); const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); return { c, p }; };
 const errs = [];
 const { p: A } = await mk(), { c: cB, p: B } = await mk();
 const ok = (cond, msg) => { console.log(cond ? 'OK  ' : 'FAIL', msg); if (!cond) process.exitCode = 1; };

@@ -226,3 +226,38 @@ i.dead, .pip.dead { background: linear-gradient(#e0483f, #7d1a1f); } i.gone, .pi
 .es-types b { font-family: 'Cinzel', serif; font-size: 13px; } .es-types small { color: #a8987a; }
 .es-types small::before { content: '· '; }
 .es-types .gone { opacity: .4; filter: grayscale(1); }
+
+/* ---------- avviso di stato e barra degli ordini sulla mappa ---------- */
+#map-status { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 10px;
+  max-width: min(760px, 92%); padding: 7px 14px; border-radius: 10px; font-size: 15px; color: #f6ecd2;
+  background: linear-gradient(#2b2119f2, #1c1510f2); box-shadow: 0 0 0 1px #2a1a08, 0 0 0 2px #c9962e, 0 6px 16px #000a; }
+#map-status.blocked { box-shadow: 0 0 0 1px #2a1a08, 0 0 0 2px #b0503a, 0 6px 16px #000a; }
+#map-status b { color: #f7e08a; }
+.ms-ico { font-size: 20px; }
+.ms-bot { flex: none; background: radial-gradient(120% 140% at 50% 0%, #fff2b0, #d9a93a 45%, #8a5f12); color: #2a1a08; border: 1px solid #2a1a08; font-weight: 700; }
+#map-orders { position: absolute; bottom: 44px; left: 50%; transform: translateX(-50%); z-index: 5; padding: 8px 12px 10px; border-radius: 12px; text-align: center;
+  background: radial-gradient(120% 80% at 50% 0%, #3a2c20f5, #1c1510f5); box-shadow: 0 0 0 1px #2a1a08, 0 0 0 3px #c9962e, 0 0 0 4px #2a1a08, 0 10px 24px #000c;
+  animation: br-up .25s ease-out; }
+#map-orders[hidden] { display: none; }
+.mo-title { font-family: 'Cinzel', serif; color: #f7e08a; font-size: 14px; letter-spacing: .05em; margin-bottom: 6px; }
+.mo-btns { display: flex; gap: 6px; justify-content: center; }
+.mo-btns button { display: flex; flex-direction: column; align-items: center; min-width: 92px; padding: 6px 10px; font-size: 14px; }
+.mo-btns button small { font-family: 'EB Garamond', serif; font-size: 11.5px; opacity: .8; text-transform: none; letter-spacing: 0; }
+.mo-btns .mo-attack:not(:disabled) { background: radial-gradient(120% 140% at 50% 0%, #fff2b0, #d9a93a 45%, #8a5f12); color: #2a1a08; border-color: #2a1a08; font-weight: 700; }
+.mo-note { margin-top: 6px; font-size: 13px; font-style: italic; color: #c8b48c; }
+#btn-help { font-family: 'Cinzel', serif; font-weight: 700; background: radial-gradient(circle at 35% 30%, #fff2b0, #c9962e 45%, #7a5410); color: #2a1a08; }
+
+/* ---------- guida "Come si gioca" ---------- */
+#help-modal { position: fixed; inset: 0; z-index: 35; display: flex; align-items: center; justify-content: center; background: #000b; }
+#help-modal[hidden] { display: none; }
+.help-box { position: relative; width: min(680px, 94vw); max-height: 90vh; overflow-y: auto; padding: 20px 28px 18px; border-radius: 14px; color: #f6ecd2;
+  background: radial-gradient(120% 60% at 50% 0%, #4a1c12, transparent 60%), linear-gradient(#24180f, #140d08);
+  box-shadow: 0 0 0 2px #2a1a08, 0 0 0 5px #c9962e, 0 0 0 6px #fff2b0, 0 0 0 9px #8a5f12, 0 0 0 10px #2a1a08, 0 30px 80px #000; animation: br-in .3s ease-out; }
+.help-box h2 { margin: 0 0 10px; text-align: center; color: #f7e08a; letter-spacing: .12em; text-transform: uppercase; }
+.help-steps { margin: 0; padding-left: 0; list-style: none; counter-reset: s; }
+.help-steps li { counter-increment: s; position: relative; padding: 6px 0 6px 44px; font-size: 15.5px; line-height: 1.35; border-bottom: 1px solid #c9962e22; }
+.help-steps li::before { content: counter(s); position: absolute; left: 0; top: 6px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+  font-family: 'Cinzel', serif; font-weight: 700; color: #2a1a08; background: radial-gradient(circle at 35% 30%, #fff2b0, #c9962e 50%, #7a5410); }
+.help-steps b { color: #f7e08a; }
+.help-keys { text-align: center; font-size: 13.5px; color: #a8987a; font-style: italic; margin: 10px 0 0; }
+.help-close { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; padding: 0; border-radius: 50%; }

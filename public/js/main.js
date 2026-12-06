@@ -400,7 +400,7 @@ function openBattleReport(r = app.lastBattle) {
 $('#battle-report').addEventListener('click', e => {
   if (e.target.id === 'battle-report' || e.target.closest('.br-close')) $('#battle-report').hidden = true;
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#battle-report').hidden = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#battle-report').hidden = true; $('#help-modal').hidden = true; } });
 function renderBattleLast() {
   const r = app.lastBattle ?? app.state?.lastBattle;
   const el = $('#battle-last');
@@ -423,13 +423,78 @@ $('#btn-endturn').onclick = () => { send({ type: 'endTurn' }); app.sel.unitId = 
 $('#btn-lobby').onclick = () => { location.href = '/'; };
 $('#btn-deselect').onclick = () => { app.sel.unitId = null; app.sel.cardUid = null; app.sel.group = []; refresh(); };
 
+// perché ora non si possono dare ordini (null = si può)
+function blockReason() {
+  const s = app.state;
+  if (app.side === 'spectator') return { text: 'Sei spettatore: puoi solo guardare la battaglia.' };
+  if (s.phase === 'waiting') return { text: `Gli ordini sono bloccati finché non arriva l'avversario. Condividi il codice <b>${s.code}</b> oppure gioca contro il computer.`, bot: true };
+  if (s.phase === 'ended') return { text: `La battaglia è finita: vince l'esercito <b>${SIDE_NAME[s.winner]}</b>.` };
+  if (s.active !== app.side) return { text: `Turno di <b>${SIDE_NAME[s.active]}</b>${s.bot === s.active ? ' (il computer sta giocando…)' : ''}: attendi che finisca.` };
+  return null;
+}
+
+// avviso in alto sulla mappa + barra degli ordini in basso
+function renderMapHud() {
+  const s = app.state;
+  const st = $('#map-status'), bar = $('#map-orders');
+  const block = blockReason();
+  const g = groupUnits();
+  if (block) {
+    st.className = 'blocked';
+    st.innerHTML = `<span class="ms-ico">⏳</span><span>${block.text}</span>${block.bot ? '<button class="ms-bot" id="ms-bot">♞ Gioca contro il computer</button>' : ''}`;
+    const b = $('#ms-bot'); if (b) b.onclick = () => socket.emit('game:addBot', res => { if (!res.ok) toast(res.error); });
+  } else {
+    const fresh = s.units.filter(u => u.side === app.side && alive(u) > 0 && !(u.moved && u.attacked)).length;
+    st.className = 'mine';
+    st.innerHTML = `<span class="ms-ico">⚔</span><span><b>Tocca a te!</b> ${g.length ? 'Scegli un ordine qui sotto per i plotoni selezionati.'
+      : fresh ? 'Seleziona i tuoi plotoni (clic su una pedina o trascina un riquadro), oppure premi <b>Attacca</b> per tutto l\'esercito.'
+      : 'Tutti i plotoni hanno agito: premi <b>Fine turno</b>.'}</span>`;
+  }
+  const foe = !g.length && selUnit() && selUnit().side !== app.side ? selUnit() : null;
+  if (!g.length && !foe) { bar.hidden = true; return; }
+  bar.hidden = false;
+  if (foe) {
+    bar.innerHTML = `<div class="mo-title"><span class="es-side ${foe.side}">${SIDE_NAME[foe.side]}</span> ${typeName(foe.type)} · ${alive(foe)}/${foe.men.length} uomini</div>
+      <div class="mo-note">Plotone nemico. Per attaccarlo seleziona i tuoi plotoni e premi Attacca${selUnit() ? '' : ''}.</div>
+      <div class="mo-btns"><button data-mo="clear">✕ Chiudi</button></div>`;
+    return;
+  }
+  const ready = g.filter(u => !u.attacked), movable = g.filter(u => !u.moved);
+  const why = (n, verb) => (block ? 'non ora' : n ? '' : `hanno già ${verb}`);
+  const hasCmd = g.some(u => u.type === 'comandante');
+  const hero = HEROES[s.heroes?.[app.side]];
+  const btn = (id, icon, label, n, verb, cls = '') => `<button data-mo="${id}" class="${cls}" ${!block && n ? '' : 'disabled'}><span>${icon} ${label}</span><small>${why(n, verb) || `${n} ${n === 1 ? 'plotone' : 'plotoni'}`}</small></button>`;
+  bar.innerHTML = `<div class="mo-title">${g.length === 1 ? `${unitInfo(g[0]).name} · ${alive(g[0])}/${g[0].men.length} uomini` : `${g.length} plotoni selezionati · ${g.reduce((a, u) => a + alive(u), 0)} uomini`}</div>
+    <div class="mo-btns">
+      ${btn('attacca', '⚔', 'Attacca', ready.length, 'combattuto', 'mo-attack')}
+      ${btn('muovi', '➜', 'Avanza', movable.length, 'mosso')}
+      ${btn('ritirati', '↩', 'Ritirati', movable.length, 'mosso')}
+      ${hasCmd && hero ? `<button data-mo="hero" ${!block && !s.heroUsed[app.side] ? '' : 'disabled'} title="${hero.active.text}"><span>✦ ${hero.active.name}</span><small>${s.heroUsed[app.side] ? 'già usata' : 'abilità dell\'eroe'}</small></button>` : ''}
+      <button data-mo="clear"><span>✕</span><small>deseleziona</small></button>
+    </div>
+    ${g.length === 1 && !block && !g[0].moved ? '<div class="mo-note">Puoi anche cliccare un esagono illuminato per spostarlo, o un nemico cerchiato per attaccarlo da vicino.</div>' : ''}`;
+}
+$('#map-orders').addEventListener('click', e => {
+  const b = e.target.closest('[data-mo]'); if (!b || b.disabled) return;
+  const k = b.dataset.mo;
+  if (k === 'clear') { app.sel.group = []; app.sel.unitId = null; refresh(); return; }
+  if (k === 'hero') { send({ type: 'hero' }); return; }
+  orderTarget = 'group'; giveOrder(k);
+});
+
+// guida "Come si gioca"
+function showHelp() { $('#help-modal').hidden = false; localStorage.setItem('bs-help-seen', '1'); }
+$('#btn-help').onclick = showHelp;
+$('#help-modal').addEventListener('click', e => { if (e.target.id === 'help-modal' || e.target.closest('.help-close')) $('#help-modal').hidden = true; });
+
 function refresh() {
   const s = app.state; if (!s) return;
   renderCardbar({ commander: $('#commander-slot'), troops: $('#troop-cards'), special: $('#special-slots') }, s, app.side, app.sel);
   $('#special-panel').hidden = app.side === 'spectator';
   if (app.sel.cardUid && !s.hands[app.side]?.some(c => c.uid === app.sel.cardUid)) app.sel.cardUid = null;
-  renderGameInfo(); renderEnemy(); renderTactics(); renderSelection(); renderArmy(); renderLog(); renderHexInfo(); renderBattleLast();
+  renderGameInfo(); renderEnemy(); renderTactics(); renderSelection(); renderArmy(); renderLog(); renderHexInfo(); renderBattleLast(); renderMapHud();
   $('#btn-endturn').disabled = !myTurn();
+  if (!localStorage.getItem('bs-help-seen') && !app.helpShown) { app.helpShown = true; showHelp(); }
 }
 
 // ------------------------------------------------------------------ tattiche
