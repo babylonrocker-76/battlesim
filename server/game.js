@@ -31,7 +31,6 @@ export class Game {
     this.heroes = { red: null, blue: null };
     this.heroUsed = { red: false, blue: false };
     this.sideEffects = { red: {}, blue: {} };
-    this.battleTurn = { red: 0, blue: 0 };
     this.lastBattle = null;
     this.createdAt = Date.now();
     this.setupArmies();
@@ -90,6 +89,27 @@ export class Game {
     return free;
   }
 
+  // Avversario computer: occupa il posto libero; gioca con playBot()
+  addBot(heroId) {
+    if (this.phase !== 'waiting') throw new Error('La partita è già iniziata');
+    const free = SIDES.find(s => !this.players[s]);
+    this.bot = free;
+    const taken = Object.values(this.heroes).filter(Boolean);
+    const hero = heroId && !taken.includes(heroId) ? heroId : HERO_IDS.find(h => !taken.includes(h));
+    this.join('Computer', `bot-${this.code}`, hero);
+    return free;
+  }
+
+  // turno del computer: attacca con tutto l'esercito, poi passa
+  playBot() {
+    const side = this.bot;
+    if (!side || this.phase !== 'playing' || this.active !== side) return null;
+    let result = null;
+    try { result = this.battle(side); } catch { /* nessun plotone disponibile */ }
+    if (this.phase === 'playing') this.endTurn(side);
+    return result;
+  }
+
   disconnect(token) {
     for (const s of SIDES) if (this.players[s]?.token === token) this.players[s].connected = false;
   }
@@ -112,8 +132,8 @@ export class Game {
       case 'card': return this.playCard(side, a.cardUid, a.unitId);
       case 'endTurn': return this.endTurn(side);
       case 'hero': return this.useHero(side);
-      case 'order': return this.order(side, a.tactic, a.unitId);
-      case 'battle': return this.battle(side);
+      case 'order': return this.order(side, a.tactic, a.unitIds ?? (a.unitId ? [a.unitId] : null));
+      case 'battle': return this.battle(side, a.unitIds);
       default: throw new Error('Azione sconosciuta');
     }
   }
@@ -169,16 +189,35 @@ export class Game {
     };
   }
 
-  // Battaglia campale: gli eserciti schierati in linea si scontrano (3 scontri)
-  battle(side, rand = Math.random) {
+  // Attacco all'esercito nemico (battaglia campale, regole in shared/battle.js).
+  // unitIds: plotoni che attaccano (gruppo selezionato); omesso = tutto l'esercito.
+  battle(side, unitIds, rand = Math.random) {
     this.check(side);
-    if (this.deployment !== 'linea') throw new Error('La battaglia campale richiede lo schieramento in linea');
-    if (this.battleTurn[side] === this.turn) throw new Error('Hai già dato battaglia in questo turno');
-    this.battleTurn[side] = this.turn;
-    const r = resolveLineBattle(this.units, { attackerSide: side, heroes: this.heroes, ctxFor: (a, d) => this.combatCtx(a, d), rand });
-    for (const u of this.units) if (u.side === side) { u.moved = true; u.attacked = true; delete u.effects.attackBonus; delete u.effects.rangeBonus; }
+    let list = this.units.filter(u => u.side === side && aliveMen(u) > 0 && !u.attacked);
+    if (unitIds?.length) list = list.filter(u => unitIds.includes(u.id));
+    if (!list.length) throw new Error('Nessun plotone può attaccare: hanno già combattuto in questo turno');
+    if (!this.units.some(u => u.side !== side && aliveMen(u) > 0)) throw new Error('Nessun nemico in campo');
+    const whole = list.length === this.units.filter(u => u.side === side && aliveMen(u) > 0).length;
+    // i fanti e i cavalieri avanzano verso il nemico; gli arcieri tirano da dove sono
+    for (const u of list) {
+      if (u.moved || u.type === 'arciere') continue;
+      const h = advanceHex(this.map, this.units, u, this.opts());
+      if (h) { u.col = h.col; u.row = h.row; }
+    }
+    // un gruppo affronta solo i plotoni nemici che ha di fronte (il più vicino a ciascuno)
+    let defenderIds = null;
+    if (!whole) {
+      const foes = this.units.filter(u => u.side !== side && aliveMen(u) > 0);
+      defenderIds = [...new Set(list.map(a => foes.slice().sort((x, y) => distance(a, x) - distance(a, y) || Math.abs(a.row - x.row) - Math.abs(a.row - y.row))[0].id))];
+    }
+    const r = resolveLineBattle(this.units, {
+      attackerSide: side, attackerIds: whole ? null : list.map(u => u.id), defenderIds, heroes: this.heroes,
+      ctxFor: (a, d) => this.combatCtx(a, d), rand,
+    });
+    for (const u of list) { u.moved = true; u.attacked = true; delete u.effects.attackBonus; delete u.effects.rangeBonus; }
     const I = r.initiative;
-    this.addLog(`${SIDE_NAME[side]} dà battaglia su tutta la linea!`, 'combat');
+    const who = whole ? 'tutto l\'esercito' : list.length === 1 ? typeName(list[0].type) : `${list.length} plotoni`;
+    this.addLog(`${SIDE_NAME[side]} attacca l'esercito nemico con ${who}!` + (defenderIds ? ` Rispondono ${defenderIds.length} plotoni nemici.` : ''), 'combat');
     this.addLog(`Iniziativa: Rosso ${I.red.roll}${I.red.bonus ? `+${I.red.bonus}` : ''}=${I.red.total}, Blu ${I.blue.roll}${I.blue.bonus ? `+${I.blue.bonus}` : ''}=${I.blue.total}` +
       `${I.rerolls ? ` (${I.rerolls} spareggi)` : ''} — colpisce per primo ${SIDE_NAME[I.first]}.`, 'combat');
     for (const c of r.clashes) {
@@ -187,7 +226,8 @@ export class Game {
     }
     const lost = s => r.end[s].dead - r.start[s].dead;
     this.addLog(`Esito: Rosso perde ${lost('red')} uomini, Blu ${lost('blue')}` + (r.winner ? ` — giornata favorevole a ${SIDE_NAME[r.winner]}.` : ' — esito incerto.'), 'combat');
-    this.lastBattle = { ...r, turn: this.turn, clashes: r.clashes.map(({ phases, ...c }) => ({ ...c, phases: phases.map(({ rolls, ...p }) => p) })) };
+    r.turn = this.turn;
+    this.lastBattle = { ...r, clashes: r.clashes.map(({ phases, ...c }) => ({ ...c, phases: phases.map(({ rolls, ...p }) => p) })) };
     this.checkVictory();
     return r;
   }
@@ -226,35 +266,24 @@ export class Game {
   }
 
   // Tattiche di battaglia: ordine a un plotone (unitId) o a tutto l'esercito (unitId omesso)
-  order(side, tactic, unitId) {
+  // Tattiche: ordine a un gruppo di plotoni (unitIds) o a tutto l'esercito (null).
+  // «Attacca» = attacco all'esercito nemico con le regole della battaglia campale.
+  order(side, tactic, unitIds) {
     this.check(side);
+    if (tactic === 'attacca' || tactic === 'battaglia') return this.battle(side, unitIds);
     if (!TACTICS[tactic]) throw new Error('Tattica sconosciuta');
-    if (tactic === 'battaglia') return this.battle(side);
-    const list = unitId ? [this.check(side, unitId)] : this.units.filter(u => u.side === side && aliveMen(u) > 0);
-    const results = [];
+    const list = unitIds?.length ? unitIds.map(id => this.check(side, id)) : this.units.filter(u => u.side === side && aliveMen(u) > 0);
     let acted = 0;
     for (const u of list) {
-      if (this.phase !== 'playing' || aliveMen(u) === 0) continue;
-      const o = this.opts();
-      if (tactic === 'ritirati') {
-        if (u.moved) continue;
-        const h = retreatHex(this.map, this.units, u, o);
-        if (h) { u.col = h.col; u.row = h.row; }
-        u.moved = true; u.attacked = true; acted++;
-        continue;
-      }
-      if (!u.moved && !(tactic === 'attacca' && !u.attacked && pickTarget(this.units, u, o))) {
-        const h = advanceHex(this.map, this.units, u, o);
-        if (h) { u.col = h.col; u.row = h.row; u.moved = true; acted++; }
-      }
-      if (tactic === 'attacca' && !u.attacked) {
-        const t = pickTarget(this.units, u, o);
-        if (t) { results.push(this.attack(side, u.id, t.id)); acted++; }
-      }
+      if (u.moved) continue;
+      const h = tactic === 'ritirati' ? retreatHex(this.map, this.units, u, this.opts()) : advanceHex(this.map, this.units, u, this.opts());
+      if (h) { u.col = h.col; u.row = h.row; acted++; }
+      u.moved = true;
+      if (tactic === 'ritirati') u.attacked = true;
     }
-    const who = unitId ? typeName(list[0].type) : 'tutto l\'esercito';
+    const who = !unitIds?.length ? 'tutto l\'esercito' : list.length === 1 ? typeName(list[0].type) : `${list.length} plotoni`;
     this.addLog(`${SIDE_NAME[side]} ordina «${TACTICS[tactic].name}» a ${who}${acted ? '' : ' (nessuna azione possibile)'}.`, 'order');
-    return results.at(-1) ?? null;
+    return null;
   }
 
   useHero(side) {
@@ -338,7 +367,7 @@ export class Game {
       players: Object.fromEntries(SIDES.map(s => [s, this.players[s] && { name: this.players[s].name, connected: this.players[s].connected }])),
       units: this.units, hands: this.hands,
       heroes: this.heroes, heroUsed: this.heroUsed, sideEffects: this.sideEffects,
-      battleTurn: this.battleTurn, lastBattle: this.lastBattle, log: this.log.slice(-80),
+      lastBattle: this.lastBattle, bot: this.bot ?? null, log: this.log.slice(-80),
     };
   }
 }

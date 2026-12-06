@@ -16,6 +16,7 @@
   <header id="cardbar">
     <div id="commander-slot" class="card-zone" title="Comandante"></div>
     <div id="troop-cards" class="card-zone scroll"></div>
+    <div id="enemy-summary" title="Avversario"></div>
   </header>
 
   <main id="layout">
@@ -23,6 +24,8 @@
     <section id="mapwrap">
       <canvas id="map"></canvas>
       <div id="map-tooltip" hidden></div>
+      <div id="select-box" hidden></div>
+      <div id="map-help">Sinistro + trascina: seleziona un gruppo · Maiusc + clic: aggiungi · Destro (o spazio) + trascina: sposta la mappa · Rotellina: zoom</div>
       <div id="map-controls">
         <button data-z="in" title="Ingrandisci (anche con la rotellina)">＋</button>
         <button data-z="out" title="Riduci">－</button>
@@ -65,6 +68,7 @@
         </section>
       </div>
       <div class="actions">
+        <button id="btn-attack" class="attack">⚔ Attacca</button>
         <button id="btn-endturn" class="primary">Fine turno</button>
         <button id="btn-deselect" title="Annulla selezione">✕</button>
         <button id="btn-lobby" title="Torna alla schermata iniziale">Lobby</button>

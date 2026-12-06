@@ -12,6 +12,8 @@ import { reachable, attackTargets, movePoints, attackRange } from '/shared/rules
 import { renderTerrain, drawFrame, HEX, SCALE } from './mapRenderer.js';
 import { renderCardbar } from './cards.js';
 import { battleReportHTML, battleSummaryHTML } from './battleReport.js';
+import { heroArtSVG } from './heroArt.js';
+import { troopIconSVG } from './troopArt.js';
 
 const $ = s => document.querySelector(s);
 const socket = io();
@@ -30,7 +32,7 @@ if (!token) { token = newToken(); localStorage.setItem('bs-token', token); }
 
 const app = {
   map: null, terrain: null, state: null, side: null,
-  sel: { unitId: null, cardUid: null }, hover: null, effects: [], lastCombat: null,
+  sel: { unitId: null, cardUid: null, group: [] }, hover: null, effects: [], lastCombat: null,
 };
 
 // ------------------------------------------------------------------ lobby
@@ -106,6 +108,14 @@ const unit = id => app.state?.units.find(u => u.id === id);
 const alive = u => u.men.filter(h => h > 0).length;
 const myTurn = () => app.state?.phase === 'playing' && app.state.active === app.side;
 const selUnit = () => unit(app.sel.unitId);
+// gruppo selezionato: plotoni propri vivi
+const groupUnits = () => app.sel.group.map(unit).filter(u => u && u.side === app.side && alive(u) > 0);
+function setGroup(ids) {
+  app.sel.group = ids;
+  app.sel.unitId = ids[0] ?? null;
+  if (ids.length > 1 && currentTab !== 'tactics') showTab('tactics');
+  refresh();
+}
 const opts = () => ({ heroes: app.state?.heroes, sideEffects: app.state?.sideEffects });
 
 function send(action) {
@@ -168,12 +178,25 @@ canvas.addEventListener('wheel', e => {
 // trascinamento e pizzico con i pointer events (mouse, touch, penna)
 const pointers = new Map();
 let drag = null, dragged = false, pinch = null;
+// Mouse: sinistro + trascina = riquadro di selezione; destro/centrale (o spazio + sinistro) = sposta la mappa.
+// Touch: un dito sposta, due dita zoom.
+let spaceHeld = false;
+addEventListener('keydown', e => { if (e.code === 'Space' && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) { spaceHeld = true; canvas.classList.add('pan-ready'); e.preventDefault(); } });
+addEventListener('keyup', e => { if (e.code === 'Space') { spaceHeld = false; canvas.classList.remove('pan-ready'); } });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+let box = null;
+const boxEl = $('#select-box');
 canvas.addEventListener('pointerdown', e => {
   pointers.set(e.pointerId, local(e));
-  if (pointers.size === 1) { drag = { ...local(e), ox: cam.ox, oy: cam.oy }; dragged = false; }
+  const mouse = e.pointerType === 'mouse';
+  if (pointers.size === 1) {
+    dragged = false;
+    if (mouse && e.button === 0 && !spaceHeld) { box = { ...local(e), add: e.shiftKey || e.ctrlKey }; drag = null; }
+    else { drag = { ...local(e), ox: cam.ox, oy: cam.oy }; box = null; }
+  }
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
-    pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.zoom }; drag = null;
+    pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.zoom }; drag = null; box = null;
   }
 });
 canvas.addEventListener('pointermove', e => {
@@ -184,15 +207,38 @@ canvas.addEventListener('pointermove', e => {
     const f = (pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d) / cam.zoom;
     zoomAt(f, (a.x + b.x) / 2, (a.y + b.y) / 2); dragged = true; return;
   }
+  const p = local(e);
+  if (box) {
+    const dx = p.x - box.x, dy = p.y - box.y;
+    if (!dragged && Math.hypot(dx, dy) > 6) { dragged = true; canvas.setPointerCapture(e.pointerId); boxEl.hidden = false; }
+    if (dragged) {
+      box.x2 = p.x; box.y2 = p.y;
+      Object.assign(boxEl.style, { left: `${Math.min(box.x, p.x)}px`, top: `${Math.min(box.y, p.y)}px`, width: `${Math.abs(dx)}px`, height: `${Math.abs(dy)}px` });
+    }
+    return;
+  }
   if (drag) {
-    const p = local(e), dx = p.x - drag.x, dy = p.y - drag.y;
+    const dx = p.x - drag.x, dy = p.y - drag.y;
     if (!dragged && Math.hypot(dx, dy) > 5) { dragged = true; canvas.setPointerCapture(e.pointerId); canvas.classList.add('dragging'); }
     if (dragged) { cam.ox = drag.ox + dx; cam.oy = drag.oy + dy; clampCam(); }
   }
 });
+// unità proprie dentro il riquadro (in coordinate schermo)
+async function finishBox() {
+  const { center } = await import('/shared/hex.js');
+  const x1 = Math.min(box.x, box.x2), x2 = Math.max(box.x, box.x2), y1 = Math.min(box.y, box.y2), y2 = Math.max(box.y, box.y2);
+  const inside = app.state.units.filter(u => u.side === app.side && alive(u) > 0).filter(u => {
+    const c = center(u.col, u.row, HEX), sx = cam.ox + c.x * cam.zoom, sy = cam.oy + c.y * cam.zoom;
+    return sx >= x1 && sx <= x2 && sy >= y1 && sy <= y2;
+  }).map(u => u.id);
+  setGroup(box.add ? [...new Set([...app.sel.group, ...inside])] : inside);
+}
 const endPointer = e => {
   pointers.delete(e.pointerId);
   if (pointers.size < 2) pinch = null;
+  if (box && dragged && box.x2 !== undefined && app.state) finishBox().then(() => { box = null; });
+  else if (!pointers.size) box = null;
+  boxEl.hidden = true;
   if (!pointers.size) { drag = null; canvas.classList.remove('dragging'); }
 };
 canvas.addEventListener('pointerup', endPointer);
@@ -247,11 +293,18 @@ canvas.addEventListener('click', e => {
   if (clicked && u && clicked.side !== u.side && targets?.some(t => t.id === clicked.id)) {
     send({ type: 'attack', unitId: u.id, targetId: clicked.id }); return;
   }
-  if (clicked) { app.sel.unitId = clicked.id; if (currentTab !== 'cards' && currentTab !== 'tactics') showTab('unit'); refresh(); return; }
+  if (clicked) {
+    if ((e.shiftKey || e.ctrlKey) && clicked.side === app.side) {
+      const g = app.sel.group.includes(clicked.id) ? app.sel.group.filter(x => x !== clicked.id) : [...app.sel.group, clicked.id];
+      setGroup(g); return;
+    }
+    app.sel.unitId = clicked.id; app.sel.group = clicked.side === app.side ? [clicked.id] : [];
+    if (currentTab !== 'cards' && currentTab !== 'tactics') showTab('unit'); refresh(); return;
+  }
   if (u && reach?.some(r => r.col === h.col && r.row === h.row)) {
     send({ type: 'move', unitId: u.id, col: h.col, row: h.row }); return;
   }
-  app.sel.unitId = null; refresh();
+  app.sel.unitId = null; app.sel.group = []; refresh();
 });
 
 function loop() {
@@ -259,7 +312,7 @@ function loop() {
     const { reach, targets } = currentOptions();
     app.effects = app.effects.filter(f => performance.now() - f.start < f.dur);
     drawFrame(ctx, app.terrain, {
-      map: app.map, units: app.state.units, active: app.state.active, selectedId: app.sel.unitId,
+      map: app.map, units: app.state.units, active: app.state.active, selectedId: app.sel.unitId, selectedIds: new Set(app.sel.group),
       reach, targets, hover: app.hover, effects: app.effects.filter(f => performance.now() >= f.start),
       showDeploy: false, cam,
     });
@@ -309,7 +362,10 @@ $('#cardbar').addEventListener('click', e => {
     send({ type: 'hero' }); toast(`${h.name}: «${h.active.name}»!`); return;
   }
   const c = e.target.closest('[data-unit]');
-  if (c) { app.sel.unitId = c.dataset.unit; if (currentTab !== 'cards' && currentTab !== 'tactics') showTab('unit'); refresh(); return; }
+  if (c) {
+    const own = unit(c.dataset.unit)?.side === app.side;
+    if ((e.shiftKey || e.ctrlKey) && own) { const id = c.dataset.unit; setGroup(app.sel.group.includes(id) ? app.sel.group.filter(x => x !== id) : [...app.sel.group, id]); return; }
+    app.sel.unitId = c.dataset.unit; app.sel.group = own ? [c.dataset.unit] : []; if (currentTab !== 'cards' && currentTab !== 'tactics') showTab('unit'); refresh(); return; }
   const s = e.target.closest('[data-special]');
   if (s) { app.sel.cardUid = app.sel.cardUid === s.dataset.special ? null : s.dataset.special; refresh(); }
 });
@@ -317,6 +373,7 @@ $('#cardbar').addEventListener('click', e => {
 // ------------------------------------------------------------------ battaglia campale
 function onBattle(r) {
   app.lastBattle = r;
+  if (r.attackerSide === app.side) { app.sel.group = []; app.sel.unitId = null; }
   const now = performance.now();
   const byId = id => unit(id);
   // linee di scontro verso il bersaglio preferito e perdite sopra ogni plotone
@@ -364,51 +421,97 @@ function showTab(t) {
 document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) showTab(b.dataset.tab); });
 $('#btn-endturn').onclick = () => { send({ type: 'endTurn' }); app.sel.unitId = null; app.sel.cardUid = null; };
 $('#btn-lobby').onclick = () => { location.href = '/'; };
-$('#btn-deselect').onclick = () => { app.sel.unitId = null; app.sel.cardUid = null; refresh(); };
+$('#btn-deselect').onclick = () => { app.sel.unitId = null; app.sel.cardUid = null; app.sel.group = []; refresh(); };
 
 function refresh() {
   const s = app.state; if (!s) return;
   renderCardbar({ commander: $('#commander-slot'), troops: $('#troop-cards'), special: $('#special-slots') }, s, app.side, app.sel);
   $('#special-panel').hidden = app.side === 'spectator';
   if (app.sel.cardUid && !s.hands[app.side]?.some(c => c.uid === app.sel.cardUid)) app.sel.cardUid = null;
-  renderGameInfo(); renderTactics(); renderSelection(); renderArmy(); renderLog(); renderHexInfo(); renderBattleLast();
+  renderGameInfo(); renderEnemy(); renderTactics(); renderSelection(); renderArmy(); renderLog(); renderHexInfo(); renderBattleLast();
   $('#btn-endturn').disabled = !myTurn();
 }
 
 // ------------------------------------------------------------------ tattiche
-let orderTarget = 'army'; // 'army' | 'unit'
+let orderTarget = 'army'; // 'army' | 'group'
+// plotoni a cui va l'ordine: gruppo selezionato oppure tutto l'esercito
+const orderUnits = () => (orderTarget === 'group' && groupUnits().length ? groupUnits() : null);
+const ready = list => (list ?? app.state.units.filter(u => u.side === app.side && alive(u) > 0)).filter(u => !u.attacked);
 function renderTactics() {
   const s = app.state;
   $('#deploy-panel').innerHTML = `<h3>Schieramento</h3>` + Object.values(DEPLOYMENTS).map(d =>
     `<div class="tactic-tile ${s.deployment === d.id ? 'active' : ''}"><span class="ti">${d.icon}</span>
       <span><b>${d.name}</b>${s.deployment === d.id ? ' <em class="in-use">in uso</em>' : ''}<small>${d.description}</small></span></div>`).join('');
-  const u = selUnit();
-  const own = u && u.side === app.side && alive(u) > 0;
-  if (orderTarget === 'unit' && !own) orderTarget = 'army';
+  const g = groupUnits();
+  orderTarget = g.length ? 'group' : 'army';
   const can = myTurn() && app.side !== 'spectator';
-  $('#tactics-panel').innerHTML = `<h3>Tattiche di battaglia</h3>
+  const label = g.length === 1 ? typeName(g[0].type).replace('Fanteria pesante — ', '') : `${g.length} plotoni selezionati`;
+  $('#tactics-panel').innerHTML = `<h3>Ordini</h3>
     <div class="seg"><button data-target="army" class="${orderTarget === 'army' ? 'on' : ''}">Tutto l'esercito</button>
-      <button data-target="unit" class="${orderTarget === 'unit' ? 'on' : ''}" ${own ? '' : 'disabled'}>${own ? typeName(u.type).replace('Fanteria pesante — ', '') : 'Plotone selezionato'}</button></div>
-    ${Object.values(TACTICS).map(t => `<button class="tactic-tile btn ${t.army ? 'featured' : ''}" data-tactic="${t.id}" ${can && !(t.army && (orderTarget === 'unit' || s.battleTurn?.[app.side] === s.turn)) ? '' : 'disabled'}>
+      <button data-target="group" class="${orderTarget === 'group' ? 'on' : ''}" ${g.length ? '' : 'disabled'}>${g.length ? label : 'Selezione'}</button></div>
+    ${g.length ? '' : '<p class="muted small-tip">Per un gruppo: trascina col tasto sinistro sulla mappa, oppure Maiusc + clic sulle pedine.</p>'}
+    ${Object.values(TACTICS).map(t => `<button class="tactic-tile btn ${t.id === 'attacca' ? 'featured' : ''}" data-tactic="${t.id}" ${can && (t.id !== 'attacca' || ready(orderUnits()).length) ? '' : 'disabled'}>
       <span class="ti">${t.icon}</span><span><b>${t.name}</b><small>${t.text}</small></span></button>`).join('')}
-    ${can ? '' : '<p class="muted">Gli ordini si danno nel proprio turno.</p>'}`;
+    ${can ? '' : `<p class="muted">${s.phase === 'waiting' ? 'Gli ordini si danno quando arriva l\'avversario.' : 'Gli ordini si danno nel proprio turno.'}</p>`}`;
+  renderAttackButton();
 }
 $('#tactics-panel').addEventListener('click', e => {
   const t = e.target.closest('[data-target]');
-  if (t && !t.disabled) { orderTarget = t.dataset.target; renderTactics(); return; }
-  const b = e.target.closest('[data-tactic]');
-  if (b && !b.disabled) {
-    const u = selUnit();
-    if (TACTICS[b.dataset.tactic].army) { send({ type: 'battle' }); return; }
-    send({ type: 'order', tactic: b.dataset.tactic, ...(orderTarget === 'unit' && u ? { unitId: u.id } : {}) });
+  if (t && !t.disabled) {
+    if (t.dataset.target === 'army') { app.sel.group = []; app.sel.unitId = null; }
+    orderTarget = t.dataset.target; refresh(); return;
   }
+  const b = e.target.closest('[data-tactic]');
+  if (b && !b.disabled) giveOrder(b.dataset.tactic);
 });
+function giveOrder(tactic) {
+  const list = orderUnits();
+  send({ type: 'order', tactic, ...(list ? { unitIds: list.map(u => u.id) } : {}) });
+}
+// pulsante principale: attacca l'esercito nemico (con il gruppo selezionato o con tutti)
+function renderAttackButton() {
+  const b = $('#btn-attack');
+  const s = app.state;
+  const list = ready(orderUnits());
+  const g = orderUnits();
+  b.disabled = !myTurn() || !list.length;
+  b.innerHTML = `⚔ Attacca <small>${!myTurn() ? (s.phase === 'waiting' ? 'attendi l\'avversario' : 'non è il tuo turno') : !list.length ? 'hanno già combattuto' : g ? (g.length === 1 ? 'con il plotone' : `con ${list.length} plotoni`) : list.length < app.state.units.filter(u => u.side === app.side && alive(u) > 0).length ? `con i ${list.length} plotoni pronti` : 'con tutto l\'esercito'}</small>`;
+}
+$('#btn-attack').onclick = () => giveOrder('attacca');
+
+// riepilogo dell'eroe avversario e del suo esercito (in alto a destra)
+const enemyArt = {};
+function renderEnemy() {
+  const s = app.state, el = $('#enemy-summary');
+  const foe = app.side === 'blue' ? 'red' : 'blue';
+  const heroId = s.heroes?.[foe];
+  const us = s.units.filter(u => u.side === foe);
+  if (!heroId || !s.players[foe]) { el.innerHTML = `<div class="es-empty">Avversario<br><span>in attesa…</span></div>`; return; }
+  const h = HEROES[heroId], cmd = us.find(u => u.type === 'comandante');
+  const men = us.reduce((a, u) => a + alive(u), 0), tot = us.reduce((a, u) => a + u.men.length, 0);
+  const types = {};
+  for (const u of us) if (u.type !== 'comandante') { const t = (types[u.type] ??= { p: 0, a: 0, m: 0 }); t.m += u.men.length; t.a += alive(u); if (alive(u)) t.p++; }
+  enemyArt[heroId] ??= heroArtSVG(heroId, 'es' + heroId);
+  el.style.setProperty('--hc-bg1', h.palette.bg1); el.style.setProperty('--hc-bg2', h.palette.bg2);
+  el.innerHTML = `<div class="es-portrait" data-show-hero="${heroId}" title="Vedi la carta di ${h.name}">${enemyArt[heroId]}</div>
+    <div class="es-body">
+      <div class="es-who"><span class="es-side ${foe}">${SIDE_NAME[foe]}</span> ${s.players[foe].name}${s.bot === foe ? ' <em>(computer)</em>' : ''}</div>
+      <div class="es-name">${h.name}</div>
+      <div class="es-stats"><span title="Classe armatura">🛡 ${h.stats.armorClass}</span><span title="Danno">⚔ ${h.stats.damage}</span>
+        <span title="Scorta">👥 ${cmd ? alive(cmd) : 0}/${cmd?.men.length ?? 0}</span>
+        <span class="es-ab ${s.heroUsed[foe] ? 'used' : ''}" title="${h.active.name}: ${h.active.text}">✦ ${s.heroUsed[foe] ? 'abilità usata' : h.active.name}</span></div>
+      <div class="es-army"><div class="es-bar"><i style="width:${(100 * men) / tot}%"></i></div><b>${men}</b>/${tot} uomini</div>
+      <div class="es-types">${Object.entries(types).map(([t, x]) => `<span class="${x.p ? '' : 'gone'}" title="${typeName(t)}: ${x.p} plotoni, ${x.a}/${x.m} uomini">${troopIconSVG(t, 20)}<b>${x.p}</b><small>${x.a}</small></span>`).join('')}</div>
+    </div>`;
+  el.querySelector('[data-show-hero]').onclick = () => showHero(heroId);
+}
 
 function renderGameInfo() {
   const s = app.state;
   const p = side => s.players[side] ? `<span class="dot ${s.players[side].connected ? 'on' : ''}"></span>${s.players[side].name}` : '<span class="muted">in attesa…</span>';
   let banner;
-  if (s.phase === 'waiting') banner = `<div class="turn-banner theirs">In attesa dell'avversario — condividi il codice</div>`;
+  if (s.phase === 'waiting') banner = `<div class="turn-banner theirs">In attesa dell'avversario — condividi il codice</div>
+    ${app.side !== 'spectator' ? '<button id="btn-bot" class="bot-cta">♞ Gioca contro il computer</button>' : ''}`;
   else if (s.phase === 'ended') banner = `<div class="turn-banner mine">Vittoria: esercito ${SIDE_NAME[s.winner]}!</div>`;
   else banner = `<div class="turn-banner ${myTurn() ? 'mine' : 'theirs'}">Turno ${s.turn} · ${myTurn() ? 'Tocca a te!' : `Muove ${SIDE_NAME[s.active]}`}</div>`;
   $('#game-info').innerHTML = `<h3>${SCENARIOS[s.scenario].name}</h3>
@@ -418,6 +521,8 @@ function renderGameInfo() {
     ${['red', 'blue'].filter(x => s.heroes?.[x]).map(x => `<dt class="side-${x}">Eroe</dt><dd><a href="#" data-show-hero="${s.heroes[x]}">${HEROES[s.heroes[x]].name}</a>${s.heroUsed[x] ? ' <span class="muted">(abilità usata)</span>' : ''}</dd>`).join('')}
     </dl>`;
   $('#turn-plaque').innerHTML = banner;
+  const bot = $('#btn-bot');
+  if (bot) bot.onclick = () => socket.emit('game:addBot', res => { if (!res.ok) toast(res.error); });
   $('#game-info').querySelectorAll('[data-show-hero]').forEach(a => (a.onclick = ev => { ev.preventDefault(); showHero(a.dataset.showHero); }));
 }
 

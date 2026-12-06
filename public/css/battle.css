@@ -184,3 +184,45 @@ i.dead, .pip.dead { background: linear-gradient(#e0483f, #7d1a1f); } i.gone, .pi
   .br-front { grid-template-columns: 1fr 1fr; } .br-initiative { grid-column: 1 / -1; grid-row: 1; }
   .br-clashes, .br-rosters { grid-template-columns: 1fr; }
 }
+
+/* ---------- selezione a riquadro e guida mappa ---------- */
+#select-box { position: absolute; z-index: 4; pointer-events: none; border: 1.5px dashed #f7e08a; background: #f7e08a1f; box-shadow: 0 0 0 1px #0008; border-radius: 3px; }
+#select-box[hidden] { display: none; }
+#map.pan-ready { cursor: grab; }
+#map-help { position: absolute; left: 10px; bottom: 10px; z-index: 3; pointer-events: none; font-size: 12.5px; color: #e8d9b0; font-style: italic;
+  background: #1c1510cc; border: 1px solid #6b5338; padding: 3px 9px; border-radius: 12px; }
+
+/* ---------- pulsante Attacca e avversario computer ---------- */
+.actions { flex-wrap: wrap; }
+#btn-attack { flex: 1 1 100%; display: flex; flex-direction: column; align-items: center; padding: 8px; font-size: 17px; letter-spacing: .08em; color: #2a1a08;
+  background: radial-gradient(120% 140% at 50% 0%, #fff2b0, #d9a93a 45%, #8a5f12); border: 1px solid #2a1a08; box-shadow: 0 0 0 1px #c9962e, 0 3px 8px #000a, inset 0 -2px 3px #0005; }
+#btn-attack small { font-family: 'EB Garamond', serif; font-size: 12.5px; letter-spacing: 0; text-transform: none; opacity: .85; }
+#btn-attack:not(:disabled):hover { filter: brightness(1.1); }
+#btn-attack:disabled { background: #3a2c20; color: #a8987a; box-shadow: none; }
+.bot-cta { width: 100%; margin-top: 4px; background: linear-gradient(#3a2c20, #2b2119); border-color: #c9962e; color: #f7e08a; }
+.small-tip { font-size: 13px; margin: 0 0 6px; }
+
+/* ---------- riepilogo avversario (in alto a destra) ---------- */
+#enemy-summary { flex: 0 0 330px; display: flex; gap: 0; margin-left: auto; border-radius: 10px; overflow: hidden; color: #f6ecd2;
+  background: linear-gradient(135deg, var(--hc-bg2, #3a2c20), var(--hc-bg1, #1c1510));
+  box-shadow: 0 0 0 1px #2a1a08, 0 0 0 3px #c9962e, 0 0 0 4px #2a1a08, 0 4px 10px #000a; margin: 3px 4px 3px auto; }
+.es-empty { margin: auto; text-align: center; font-family: 'Cinzel', serif; color: #c9962e; } .es-empty span { font-family: 'EB Garamond', serif; color: #a8987a; font-style: italic; }
+.es-portrait { flex: 0 0 104px; line-height: 0; cursor: pointer; border-right: 2px solid #c9962e; overflow: hidden; }
+.es-portrait svg { height: 100%; width: auto; margin-left: -50%; }
+.es-body { flex: 1; padding: 5px 9px 6px; display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 13px; }
+.es-who { font-size: 12px; color: #d8c8a4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.es-who em { color: #a8987a; }
+.es-side { font-family: 'Cinzel', serif; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; padding: 0 6px; border-radius: 3px; color: #fff; }
+.es-side.red { background: #a3242a; } .es-side.blue { background: #23488f; }
+.es-name { font-family: 'Cinzel', serif; font-size: 15px; line-height: 1.1; color: #f7e08a; text-shadow: 0 1px 2px #000; }
+.es-stats { display: flex; flex-wrap: wrap; gap: 3px 9px; font-size: 12.5px; }
+.es-ab { color: #f7e08a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; } .es-ab.used { color: #8b7b62; text-decoration: line-through; }
+.es-army { display: flex; align-items: center; gap: 5px; font-size: 12.5px; }
+.es-army b { font-family: 'Cinzel', serif; color: #f7e08a; }
+.es-bar { flex: 1; height: 7px; border-radius: 4px; background: #0008; box-shadow: 0 0 0 1px #8a5f12; overflow: hidden; }
+.es-bar i { display: block; height: 100%; background: linear-gradient(#8fcf6a, #4a8a33); }
+.es-types { display: flex; gap: 8px; flex-wrap: wrap; }
+.es-types span { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; }
+.es-types b { font-family: 'Cinzel', serif; font-size: 13px; } .es-types small { color: #a8987a; }
+.es-types small::before { content: '· '; }
+.es-types .gone { opacity: .4; filter: grayscale(1); }

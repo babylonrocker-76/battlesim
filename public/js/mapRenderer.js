@@ -238,8 +238,9 @@ export function drawFrame(ctx, terrainCanvas, view) {
     const R = S * 0.7;
     const spent = u.side === view.active && u.moved && u.attacked;
     ctx.globalAlpha = spent ? 0.9 : 1;
-    if (view.selectedId === u.id) {
-      ctx.fillStyle = 'rgba(255,215,100,0.5)'; ctx.beginPath(); ctx.arc(p.x, p.y, S * 1.08, 0, Math.PI * 2); ctx.fill();
+    if (view.selectedId === u.id || view.selectedIds?.has(u.id)) {
+      ctx.fillStyle = 'rgba(255,215,100,0.45)'; ctx.beginPath(); ctx.arc(p.x, p.y, S * 1.12, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 2.5; ctx.setLineDash([5, 3]); ctx.beginPath(); ctx.arc(p.x, p.y, S * 1.12, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
     }
     // pedina illustrata (gettone SVG in cache); ripiego sul disco colorato finché l'immagine non è pronta
     const hero = u.type === 'comandante';

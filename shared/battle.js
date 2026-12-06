@@ -59,9 +59,11 @@ function chooseTarget(att, enemies, rand) {
 }
 
 // Una fase: tutti i soldati vivi di `side` attaccano
-function phase(side, units, ctxFor, rand) {
-  const own = units.filter(u => u.side === side && aliveMen(u) > 0);
-  const enemies = units.filter(u => u.side !== side);
+// engaged: id dei plotoni impegnati dalla parte che attacca (null = tutti)
+function phase(side, units, ctxFor, rand, engaged) {
+  const isEngaged = u => !engaged || engaged.has(u.id);
+  const own = units.filter(u => u.side === side && aliveMen(u) > 0 && isEngaged(u));
+  const enemies = units.filter(u => u.side !== side && isEngaged(u));
   const rolls = [];
   const byUnit = {};
   // gli attaccanti sono contati all'inizio della fase
@@ -106,16 +108,22 @@ export function rollInitiative(units, heroes, rand = Math.random) {
 
 // units: tutti i plotoni (vengono modificati). ctxFor(att, def) -> contesto di
 // combattimento (terreno, aura, eroi). Restituisce il rapporto completo.
-export function resolveLineBattle(units, { attackerSide, heroes, ctxFor, rand = Math.random }) {
+// attackerIds/defenderIds: plotoni impegnati (null = tutto l'esercito)
+export function resolveLineBattle(units, { attackerSide, heroes, ctxFor, rand = Math.random, attackerIds = null, defenderIds = null }) {
+  const engaged = attackerIds || defenderIds ? new Set([
+    ...units.filter(u => u.side === attackerSide && (!attackerIds || attackerIds.includes(u.id))).map(u => u.id),
+    ...units.filter(u => u.side !== attackerSide && (!defenderIds || defenderIds.includes(u.id))).map(u => u.id),
+  ]) : null;
+  const inFight = u => !engaged || engaged.has(u.id);
   const start = { red: census(units, 'red'), blue: census(units, 'blue') };
   const snap = new Map(units.map(u => [u.id, [...u.men]]));
   const initiative = rollInitiative(units, heroes, rand);
   const order = [initiative.first, other(initiative.first)];
   const clashes = [];
   for (let n = 1; n <= BATTLE_CONFIG.clashes; n++) {
-    if (order.some(s => !units.some(u => u.side === s && aliveMen(u) > 0))) break;
+    if (order.some(s => !units.some(u => u.side === s && aliveMen(u) > 0 && inFight(u)))) break;
     const before = { red: census(units, 'red'), blue: census(units, 'blue') };
-    const phases = order.map(side => phase(side, units, ctxFor, rand));
+    const phases = order.map(side => phase(side, units, ctxFor, rand, engaged));
     const after = { red: census(units, 'red'), blue: census(units, 'blue') };
     const delta = s => ({
       dead: after[s].dead - before[s].dead,
@@ -128,7 +136,7 @@ export function resolveLineBattle(units, { attackerSide, heroes, ctxFor, rand = 
   const lost = s => end[s].dead - start[s].dead;
   const winner = lost('red') === lost('blue') ? null : (lost('red') < lost('blue') ? 'red' : 'blue');
   // riepilogo per plotone: uomini prima/dopo e azioni su tutti gli scontri
-  const platoons = units.map(u => {
+  const platoons = units.filter(inFight).map(u => {
     const acts = clashes.flatMap(c => c.phases.flatMap(p => p.byUnit.filter(b => b.unitId === u.id)));
     const targets = {};
     for (const a of acts) for (const [k, v] of Object.entries(a.targets)) targets[k] = (targets[k] ?? 0) + v;
@@ -141,5 +149,5 @@ export function resolveLineBattle(units, { attackerSide, heroes, ctxFor, rand = 
       taken: recv.length, takenHits: recv.filter(r => r.hit).length, takenDmg: recv.reduce((a, r) => a + r.dmg, 0),
     };
   });
-  return { kind: 'battle', attackerSide, initiative, clashes, start, end, winner, platoons };
+  return { kind: 'battle', attackerSide, attackerIds, defenderIds, initiative, clashes, start, end, winner, platoons };
 }

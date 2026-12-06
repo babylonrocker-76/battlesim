@@ -162,9 +162,33 @@ test('battaglia campale nel gioco: una volta per turno, cronaca e rapporto', () 
   assert.equal(r.kind, 'battle');
   assert.ok(r.initiative.red.parts.some(p => p.label === 'Il Gran Diavolo'));
   assert.ok(g.units.filter(u => u.side === 'red').every(u => u.attacked));
-  assert.throws(() => g.action('red', { type: 'battle' }), /già dato battaglia/);
+  assert.throws(() => g.action('red', { type: 'battle' }), /già combattuto/);
   assert.ok(g.log.some(l => /Scontro 1:/.test(l.text)));
   const st = g.publicState();
   assert.ok(st.lastBattle && !st.lastBattle.clashes[0].phases[0].rolls, 'nello stato il rapporto è senza tiri');
   if (g.phase === 'playing') { g.action('red', { type: 'endTurn' }); g.action('blue', { type: 'order', tactic: 'battaglia' }); }
+});
+
+test('attacco di un gruppo selezionato e avversario computer', () => {
+  const g = new Game('T', 'radura', 4);
+  g.join('A', 'a', 'sforza');
+  g.addBot();
+  assert.equal(g.phase, 'playing'); assert.equal(g.bot, 'blue');
+  const grp = g.units.filter(u => u.side === 'red' && u.type === 'fanteria_leggera').slice(0, 2).map(u => u.id);
+  const r = g.action('red', { type: 'order', tactic: 'attacca', unitIds: grp });
+  assert.deepEqual(r.attackerIds, grp);
+  const redAtt = r.clashes.flatMap(c => c.phases.filter(p => p.side === 'red').flatMap(p => p.rolls));
+  assert.ok(redAtt.every(x => grp.includes(x.a)), 'attaccano solo i plotoni del gruppo');
+  const blueAtt = r.clashes.flatMap(c => c.phases.filter(p => p.side === 'blue').flatMap(p => p.rolls));
+  assert.ok(blueAtt.every(x => grp.includes(x.t)), 'il nemico risponde al gruppo impegnato');
+  assert.ok(r.defenderIds.length >= 1 && r.defenderIds.length <= 2, 'rispondono solo i plotoni di fronte');
+  assert.ok(blueAtt.every(x => r.defenderIds.includes(x.a)) && redAtt.every(x => r.defenderIds.includes(x.t)));
+  assert.ok(g.units.filter(u => u.side === 'red' && !grp.includes(u.id)).every(u => !u.attacked), 'gli altri possono ancora attaccare');
+  g.action('red', { type: 'order', tactic: 'attacca' }); // il resto dell'esercito
+  if (g.phase === 'playing') {
+    g.action('red', { type: 'endTurn' });
+    const res = g.playBot();
+    assert.ok(g.phase === 'ended' || g.active === 'red', 'il computer gioca e passa il turno');
+    assert.ok(!res || res.kind === 'battle');
+  }
 });

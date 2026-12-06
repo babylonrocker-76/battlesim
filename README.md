@@ -92,7 +92,14 @@ Pedine della mappa: `/pedine.html`. Passando il mouse su una carta in alto se ne
 
 ## Combattimento (`shared/combat.js`, `shared/battle.js`)
 
-**Battaglia campale** (scheda *Tattiche* → *Battaglia campale*, una volta per turno):
+**Attacca** (pulsante dorato in basso a destra, o scheda *Tattiche*): attacca l'esercito nemico con
+tutto l'esercito oppure con il gruppo selezionato (un gruppo affronta solo i plotoni nemici che ha di
+fronte). Ogni plotone combatte una volta per turno. Per provare da soli: *Gioca contro il computer*.
+
+Comandi mappa: sinistro + trascina = selezione a riquadro, Maiusc + clic = aggiungi/togli dal gruppo,
+destro (o spazio) + trascina = sposta la mappa, rotellina = zoom.
+
+Regole della battaglia:
 quando i due eserciti schierati in linea si scontrano,
 
 1. **Iniziativa**: ogni schieramento tira 1d10 + bonus (provvisori: +1 comandante in campo,

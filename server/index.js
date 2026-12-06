@@ -31,7 +31,20 @@ const lobby = () => [...games.values()].filter(g => g.phase !== 'ended').map(g =
   heroes: g.heroes,
 }));
 
-const broadcast = g => io.to(g.code).emit('state', g.publicState());
+const broadcast = g => { io.to(g.code).emit('state', g.publicState()); scheduleBot(g); };
+
+// turno dell'avversario computer, con una breve pausa per leggibilità
+function scheduleBot(g) {
+  if (!g.bot || g.phase !== 'playing' || g.active !== g.bot || g.botPending) return;
+  g.botPending = true;
+  setTimeout(() => {
+    g.botPending = false;
+    const r = g.playBot();
+    if (r) io.to(g.code).emit('combat', r);
+    broadcast(g);
+    if (g.phase === 'ended') io.emit('lobby', lobby());
+  }, 1800);
+}
 
 io.on('connection', socket => {
   let current = null; // { game, side, token }
@@ -61,6 +74,16 @@ io.on('connection', socket => {
     const g = games.get(String(code || '').toUpperCase());
     if (!g) return ack?.({ ok: false, error: 'Partita non trovata' });
     enter(g, name, token || crypto.randomUUID(), hero, ack);
+  });
+
+  socket.on('game:addBot', ack => {
+    if (!current) return ack?.({ ok: false, error: 'Non sei in una partita' });
+    try {
+      current.game.addBot();
+      broadcast(current.game);
+      io.emit('lobby', lobby());
+      ack?.({ ok: true });
+    } catch (e) { ack?.({ ok: false, error: e.message }); }
   });
 
   socket.on('action', (a = {}, ack) => {

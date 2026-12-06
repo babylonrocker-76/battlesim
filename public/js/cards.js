@@ -48,7 +48,7 @@ export function renderCardbar(els, state, mySide, sel) {
       })
     : troopCardHTML(cmd, { selected: sel.unitId === cmd.id, active: isActive });
   els.troops.innerHTML = own.filter(u => u.type !== 'comandante')
-    .map(u => troopMiniHTML(u, { selected: sel.unitId === u.id, active: isActive, sideColor: SIDE_COLOR[u.side] })).join('');
+    .map(u => troopMiniHTML(u, { selected: sel.unitId === u.id || !!sel.group?.includes(u.id), active: isActive, sideColor: SIDE_COLOR[u.side] })).join('');
   const hand = mySide === 'spectator' ? [] : state.hands[side];
   els.special.innerHTML = Array.from({ length: HAND_SIZE }, (_, i) => specialCardHTML(hand[i], hand[i] && sel.cardUid === hand[i].uid)).join('');
 }
