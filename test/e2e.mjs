@@ -75,12 +75,12 @@ const playTurn = async P => {
 };
 
 // turno 1 rosso: carta speciale + abilità eroe
-const cardBefore = await A.locator('#special-slots .card.special').count();
+const cardBefore = await A.locator('#special-slots .special-row[data-special]').count();
 await A.click('.card:not(.hero-mini)[data-unit] >> nth=6'); // un plotone qualsiasi
-await A.click('#special-slots .card.special >> nth=0');
+await A.click('#special-slots .special-row[data-special] >> nth=0');
 const btn = A.locator('#btn-play-card');
 if (await btn.isEnabled()) { await btn.click(); await A.waitForTimeout(300); }
-const cardAfter = await A.locator('#special-slots .card.special').count();
+const cardAfter = await A.locator('#special-slots .special-row[data-special]').count();
 ok(cardAfter <= cardBefore, `carta speciale giocata o rifiutata con messaggio (slot ${cardBefore}→${cardAfter})`);
 await A.click('[data-hero-use]'); await A.waitForTimeout(300);
 ok(await A.evaluate(() => bsApp.state.heroUsed.red), 'abilità eroe usata dal pulsante');

@@ -3,6 +3,7 @@ import { typeInfo, typeName } from '/shared/troops.js';
 import { SPECIAL_CARDS, HAND_SIZE } from '/shared/specialCards.js';
 import { SIDE_COLOR } from './mapRenderer.js';
 import { heroMiniHTML } from './heroCard.js';
+import { troopMiniHTML } from './troopCard.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -27,11 +28,10 @@ export function troopCardHTML(u, { selected = false, active = false } = {}) {
 }
 
 export function specialCardHTML(c, selected) {
-  if (!c) return `<div class="card slot-empty">slot vuoto</div>`;
+  if (!c) return `<div class="special-row empty">slot vuoto</div>`;
   const s = SPECIAL_CARDS[c.card];
-  return `<div class="card special ${selected ? 'selected' : ''}" data-special="${c.uid}">
-    <div class="head"><span class="icon">${s.icon}</span><span class="name">${esc(s.name)}</span></div>
-    <div class="text">${esc(s.text)}</div>
+  return `<div class="special-row ${selected ? 'selected' : ''}" data-special="${c.uid}" title="${esc(s.text)}">
+    <span class="icon">${s.icon}</span><span><b>${esc(s.name)}</b><small>${esc(s.text)}</small></span>
   </div>`;
 }
 
@@ -48,7 +48,7 @@ export function renderCardbar(els, state, mySide, sel) {
       })
     : troopCardHTML(cmd, { selected: sel.unitId === cmd.id, active: isActive });
   els.troops.innerHTML = own.filter(u => u.type !== 'comandante')
-    .map(u => troopCardHTML(u, { selected: sel.unitId === u.id, active: isActive })).join('');
+    .map(u => troopMiniHTML(u, { selected: sel.unitId === u.id, active: isActive, sideColor: SIDE_COLOR[u.side] })).join('');
   const hand = mySide === 'spectator' ? [] : state.hands[side];
   els.special.innerHTML = Array.from({ length: HAND_SIZE }, (_, i) => specialCardHTML(hand[i], hand[i] && sel.cardUid === hand[i].uid)).join('');
 }

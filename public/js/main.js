@@ -3,6 +3,7 @@ import { SCENARIOS } from '/shared/scenarios.js';
 import { typeInfo, typeName, unitInfo } from '/shared/troops.js';
 import { HEROES, HERO_IDS } from '/shared/heroes.js';
 import { heroCardHTML, enableTilt } from './heroCard.js';
+import { troopCardHTML } from './troopCard.js';
 import { TERRAIN, terrainInfo } from '/shared/terrain.js';
 import { SPECIAL_CARDS } from '/shared/specialCards.js';
 import { reachable, attackTargets, movePoints, attackRange } from '/shared/rules.js';
@@ -194,7 +195,13 @@ function showHero(id) {
   m.hidden = false;
 }
 $('#hero-modal').addEventListener('click', () => ($('#hero-modal').hidden = true));
+$('#special-slots').addEventListener('click', e => {
+  const s = e.target.closest('[data-special]');
+  if (s) { app.sel.cardUid = app.sel.cardUid === s.dataset.special ? null : s.dataset.special; refresh(); }
+});
 $('#cardbar').addEventListener('click', e => {
+  const tinfo = e.target.closest('[data-troop-info]');
+  if (tinfo) { e.stopPropagation(); const m = $('#hero-modal'); m.innerHTML = troopCardHTML(tinfo.dataset.troopInfo); m.hidden = false; return; }
   const info = e.target.closest('[data-hero-info]');
   if (info) { e.stopPropagation(); showHero(info.dataset.heroInfo); return; }
   if (e.target.closest('[data-hero-use]')) {
@@ -215,6 +222,7 @@ $('#btn-deselect').onclick = () => { app.sel.unitId = null; app.sel.cardUid = nu
 function refresh() {
   const s = app.state; if (!s) return;
   renderCardbar({ commander: $('#commander-slot'), troops: $('#troop-cards'), special: $('#special-slots') }, s, app.side, app.sel);
+  $('#special-panel').hidden = app.side === 'spectator';
   if (app.sel.cardUid && !s.hands[app.side]?.some(c => c.uid === app.sel.cardUid)) app.sel.cardUid = null;
   renderGameInfo(); renderSelection(); renderArmy(); renderLog(); renderHexInfo();
   $('#btn-endturn').disabled = !myTurn();

@@ -65,15 +65,16 @@
 .hero-card:hover .hc-shine { opacity: 1; }
 
 /* versione compatta nello slot comandante */
-.card.hero-mini { width: 168px; flex: 0 0 168px; padding: 0; overflow: hidden; color: #f6ecd2;
+.card.hero-mini { width: calc(var(--cw) + 14px); flex: 0 0 calc(var(--cw) + 14px); padding: 0; overflow: hidden; color: #f6ecd2;
   background: linear-gradient(var(--hc-bg2), var(--hc-bg1)); border: 2px solid #d4a637; box-shadow: 0 0 0 1px #2a1a08, 0 0 14px #d4a63766, 0 2px 6px #000a; }
 .card.hero-mini.selected { box-shadow: 0 0 0 2px #fff2b0, 0 0 22px #f7e08a; }
-.hm-art { height: 74px; overflow: hidden; line-height: 0; border-bottom: 1px solid #c9962e; }
-.hm-art svg { width: 100%; margin-top: -24px; }
-.hm-name { font-family: 'Cinzel', serif; font-size: 10.5px; font-weight: 700; color: #f7e08a; padding: 3px 6px 0; line-height: 1.1; }
-.hm-stats { display: flex; justify-content: space-between; padding: 1px 6px; font-size: 12px; }
+.hm-art { height: 36px; overflow: hidden; line-height: 0; border-bottom: 1px solid #c9962e; }
+.hm-art svg { width: 100%; margin-top: -34%; }
+.hm-name { display: flex; justify-content: space-between; align-items: center; gap: 3px; font-family: 'Cinzel', serif; font-size: 9.5px; font-weight: 700; color: #f7e08a; padding: 3px 6px 0; line-height: 1.1; }
+.hm-stats { display: flex; justify-content: space-between; padding: 0 6px; font-size: 11px; }
+.hm-name .hm-info { padding: 0 4px; font-size: 10px; background: #0005; border-color: #c9962e; }
 .card.hero-mini .men { padding: 0 6px; margin-top: 0; }
-.hm-actions { display: flex; gap: 3px; padding: 3px 5px 5px; }
+.hm-actions { display: flex; gap: 3px; padding: 2px 5px 4px; }
 .hm-actions button { padding: 2px 5px; font-size: 10px; border-color: #c9962e; }
 .hm-actions .hm-use { flex: 1; background: linear-gradient(#7a1a1a, #4a0d0d); color: #f7e08a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -81,5 +82,65 @@
 .hero-modal { position: fixed; inset: 0; z-index: 30; background: #000b; display: flex; align-items: center; justify-content: center; }
 .hero-modal[hidden] { display: none; }
 .hero-gallery { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; padding: 10px; }
-#hero-picker { display: flex; gap: 6px; overflow-x: auto; padding: 8px 2px 14px; }
-#hero-picker .hero-card { zoom: .62; }
+#hero-picker { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 4px 0 12px; }
+#hero-picker .hero-card { zoom: .72; }
+@media (max-width: 1250px) { #hero-picker .hero-card { zoom: .6; } }
+
+/* ================= CARTE TRUPPA ================= */
+.troop-card .hc-inner {
+  box-shadow: 0 0 0 2px #1a1008, 0 0 0 5px var(--m2), 0 0 0 6px var(--m1), 0 0 0 9px var(--m3), 0 0 0 10px #1a1008,
+    0 18px 40px #000c, 0 0 40px color-mix(in srgb, var(--hc-glow) 22%, transparent);
+}
+.troop-card .hc-corner { color: var(--m2); }
+.troop-card .hc-ribbon { background: linear-gradient(var(--hc-bg2), var(--hc-bg1)); border-color: var(--m2); color: var(--m1); }
+.troop-card .hc-art { border-bottom-color: var(--m2); }
+.troop-card .hc-title h3 { color: var(--m1); text-shadow: 0 1px 0 var(--m3), 0 2px 6px #000; }
+.tc-men { margin: 6px 14px 0; text-align: center; padding: 6px 4px 5px; border-radius: 8px;
+  background: linear-gradient(#0006, #0003); border: 1px solid color-mix(in srgb, var(--m2) 60%, transparent); }
+.tc-men-row { display: flex; justify-content: center; gap: 3px; }
+.tc-men .man { width: 16px; height: 22px; fill: var(--hc-accent); filter: drop-shadow(0 1px 1px #000); }
+.tc-men .man.rider { width: 30px; height: 26px; }
+.tc-men-label { font-family: 'Cinzel', serif; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #efe2c2; margin-top: 3px; }
+.tc-men-label b { color: var(--m1); font-size: 13px; }
+.tc-stats { list-style: none; display: flex; justify-content: center; gap: 10px; margin: 10px 10px 4px; padding: 0; }
+.tc-stats li { width: 78px; height: 74px; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; }
+.tc-stats li i { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 0; }
+.tc-stats li i svg { width: 64px; height: 64px; filter: drop-shadow(0 3px 4px #000c); }
+.tc-stats li.ca i svg { fill: url(#none); fill: #3b5a86; stroke: var(--m1); stroke-width: 1.4; }
+.tc-stats li.dmg i svg { fill: #6b1a1a; color: var(--m1); stroke: var(--m1); stroke-width: 1.2; }
+.tc-stats li.hp i svg { fill: #b3202a; stroke: var(--m1); stroke-width: 1.2; }
+.tc-stats li b { position: relative; z-index: 1; font-family: 'Cinzel', serif; font-size: 22px; line-height: 1; text-shadow: 0 2px 3px #000; margin-top: -10px; }
+.tc-stats li.dmg b { font-size: 16px; margin-top: -6px; }
+.tc-stats li small { position: absolute; bottom: -9px; font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; color: #e8d9b0; white-space: nowrap; }
+.tc-vs { margin: 10px 12px 0; padding: 5px 8px 6px; border-radius: 6px; }
+.tc-vs h4 { margin: 0 0 4px; font-family: 'Cinzel', serif; font-size: 11.5px; letter-spacing: .05em; }
+.tc-vs > div { display: flex; flex-wrap: wrap; gap: 4px; }
+.tc-vs.bonus { background: linear-gradient(135deg, #16361c, #24512c); border: 1px solid #7fd36b88; } .tc-vs.bonus h4 { color: #b8f0a0; }
+.tc-vs.malus { background: linear-gradient(135deg, #3a0d0d, #5e1717); border: 1px solid #ff8a7a88; } .tc-vs.malus h4 { color: #ffb4a8; }
+.tc-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px 1px 2px; border-radius: 12px; font-size: 12px; background: #0006; color: #f6ecd2; }
+.tc-chip.none { padding: 1px 8px; font-style: italic; opacity: .7; }
+.tc-chip svg { flex: none; }
+.tc-foot { text-align: center; font-size: 10.5px; color: #cbb994; margin-top: 3px; }
+.tc-foot em { opacity: .7; }
+
+/* barra in alto: carta truppa compatta */
+.card.troop-mini { width: var(--cw); flex: 0 0 var(--cw); padding: 3px 5px 4px 8px; font-size: 11px; color: #f6ecd2; gap: 1px;
+  background: linear-gradient(170deg, var(--hc-bg2), var(--hc-bg1) 75%); border: 2px solid var(--m2);
+  box-shadow: 0 0 0 1px #1a1008, inset 0 0 0 1px color-mix(in srgb, var(--m1) 35%, transparent), 0 2px 6px #000a; }
+.card.troop-mini.selected { box-shadow: 0 0 0 2px var(--m1), 0 0 18px var(--hc-glow); }
+.tm-head { display: flex; align-items: center; gap: 5px; border-bottom: 1px solid color-mix(in srgb, var(--m2) 70%, transparent); padding-bottom: 3px; }
+.tm-head svg { flex: none; filter: drop-shadow(0 1px 2px #000); }
+.tm-name { font-family: 'Cinzel', serif; font-size: 9.5px; font-weight: 700; color: var(--m1); line-height: 1.1; flex: 1; }
+.tm-head .hm-info { padding: 0 4px; font-size: 11px; background: #0005; border-color: var(--m2); }
+.tm-stats { display: flex; justify-content: space-between; font-family: 'Cinzel', serif; font-size: 11.5px; font-weight: 700; margin-top: 2px; }
+.tm-stats span { display: inline-flex; align-items: center; gap: 2px; }
+.tm-stats i svg { width: 13px; height: 13px; display: block; }
+.tm-stats span:nth-child(1) svg { fill: #6f95cf; } .tm-stats span:nth-child(2) svg { fill: #b3303a; color: #fff; } .tm-stats span:nth-child(3) svg { fill: #e0464f; }
+.tm-men { font-size: 11px; margin-right: 3px; white-space: nowrap; } .tm-men b { color: var(--m1); }
+.tm-vs { display: flex; align-items: center; gap: 1px; min-height: 15px; flex-wrap: wrap; margin-top: 1px; }
+.tm-vs .lbl { font-size: 10px; width: 10px; } .tm-vs .lbl.b { color: #8fe07a; } .tm-vs .lbl.m { color: #ff8a7a; }
+.tm-vs .none { font-size: 11px; opacity: .5; }
+.card.troop-mini .men { margin-top: auto; }
+
+.hero-card .hc-inner { flex: 1; }
+.troop-card .hc-inner { min-height: 650px; }

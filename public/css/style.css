@@ -1,7 +1,7 @@
 :root {
   --wood: #2b2119; --wood2: #3a2c20; --parch: #efe2c2; --parch2: #e2d0a6; --ink: #2a1f14;
   --gold: #c9a24a; --red: #a3242a; --blue: #23488f; --muted: #8b7b62;
-  --cardbar-h: 196px; --side-w: 340px;
+  --cardbar-h: 124px; --side-w: 340px;
   font-family: 'EB Garamond', Georgia, serif;
 }
 * { box-sizing: border-box; }
@@ -21,12 +21,13 @@ input { background: #1c1510; color: var(--parch); border: 1px solid #6b5338; bor
 
 /* ---------- barra carte ---------- */
 #cardbar {
-  height: var(--cardbar-h); display: flex; gap: 10px; padding: 8px 10px;
+  --cw: max(108px, calc((100vw - 100px) / 10 - 6px)); /* 10 carte visibili */
+  height: var(--cardbar-h); display: flex; gap: 6px; padding: 5px 8px;
   background: linear-gradient(#1d1611, #2b2119); border-bottom: 2px solid #5a4430;
 }
-.card-zone { display: flex; gap: 8px; align-items: stretch; }
+.card-zone { display: flex; gap: 6px; align-items: stretch; }
 .card-zone.scroll { flex: 1; overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; }
-#commander-slot { padding-right: 10px; border-right: 1px dashed #5a4430; }
+#commander-slot { padding-right: 6px; border-right: 1px dashed #5a4430; }
 #special-slots { padding-left: 10px; border-left: 1px dashed #5a4430; }
 .card {
   width: 150px; flex: 0 0 150px; background: linear-gradient(var(--parch), var(--parch2)); color: var(--ink);
@@ -47,8 +48,8 @@ input { background: #1c1510; color: var(--parch); border: 1px solid #6b5338; bor
 .card .stats b { font-family: 'Cinzel', serif; }
 .card .tags { margin-top: 3px; font-size: 10px; line-height: 1.15; }
 .card .tags .b { color: #2d6a1f; } .card .tags .m { color: #9a2316; }
-.card .men { display: flex; flex-wrap: wrap; gap: 2px; margin-top: auto; padding-top: 3px; }
-.card .men i { width: 9px; height: 9px; border-radius: 50%; background: #3d7a2a; border: 1px solid #0004; }
+.card .men { display: flex; flex-wrap: wrap; gap: 2px; margin-top: auto; padding-top: 2px; align-items: center; }
+.card .men i { width: 7px; height: 7px; border-radius: 50%; background: #3d7a2a; border: 1px solid #0004; }
 .card .men i.hurt { background: #c9a227; } .card .men i.down { background: #8a7a66; opacity: .5; }
 .card .status { margin-left: auto; font-size: 11px; line-height: 9px; }
 .card.special { background: linear-gradient(#e8dcc0, #cdb98a); border-style: double; border-width: 4px; }
@@ -83,12 +84,16 @@ input { background: #1c1510; color: var(--parch); border: 1px solid #6b5338; bor
 .provisional { font-size: 11px; color: #d9a55a; font-style: italic; }
 
 /* ---------- lobby ---------- */
-.overlay { position: fixed; inset: 0; background: radial-gradient(#2b2119ee, #0d0907f5); display: flex; align-items: center; justify-content: center; z-index: 10; }
+.overlay { position: fixed; inset: 0; z-index: 10; overflow-y: auto; background: radial-gradient(ellipse at top, #3a2c20, #120d09 75%) fixed, #120d09; }
 .overlay[hidden] { display: none; }
-.lobby-box { width: min(920px, 94vw); max-height: 94vh; overflow-y: auto; background: var(--wood2); border: 2px solid var(--gold); border-radius: 10px; padding: 24px 28px; }
-.lobby-box h1 { margin: 0; font-size: 40px; color: var(--gold); text-align: center; }
+.lobby-box { width: min(1360px, 96vw); margin: 0 auto; padding: 22px 20px 40px; }
+.lobby-box > label { max-width: 420px; margin: 10px auto; text-align: center; }
+.lobby-box .hero-head { text-align: center; }
+.lobby-box h1 { margin: 0; font-size: 46px; color: var(--gold); text-align: center; }
 .subtitle { text-align: center; margin-top: 0; color: var(--muted); font-style: italic; }
-.lobby-cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; margin-top: 14px; }
+.lobby-cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 28px; margin: 10px auto 0; max-width: 1100px;
+  background: #2b2119cc; border: 1px solid #5a4430; border-radius: 10px; padding: 14px 22px 18px; }
+@media (max-width: 800px) { .lobby-cols { grid-template-columns: 1fr; } }
 .lobby-box h2 { font-size: 18px; margin: 8px 0; }
 #scenario-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
 .scenario { border: 1px solid #6b5338; border-radius: 6px; padding: 6px 8px; cursor: pointer; font-size: 13px; }
@@ -99,3 +104,13 @@ input { background: #1c1510; color: var(--parch); border: 1px solid #6b5338; bor
 label { display: block; margin: 6px 0; }
 #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #7a2a1d; border: 1px solid var(--gold); padding: 8px 16px; border-radius: 6px; z-index: 20; }
 #game-info a { color: var(--gold); text-decoration: none; border-bottom: 1px dotted var(--gold); }
+
+/* carte speciali nel pannello destro */
+#special-slots { display: flex; flex-direction: column; gap: 4px; }
+.special-row { display: flex; gap: 8px; align-items: center; padding: 4px 8px; border-radius: 5px; cursor: pointer;
+  background: linear-gradient(90deg, #efe2c2, #d8c391); color: var(--ink); border: 1px solid #8a6a40; font-size: 13px; line-height: 1.15; }
+.special-row:hover { border-color: var(--gold); }
+.special-row.selected { box-shadow: 0 0 0 2px var(--gold); }
+.special-row .icon { font-size: 18px; }
+.special-row small { display: block; font-size: 11.5px; color: #5a4a30; }
+.special-row.empty { background: transparent; border-style: dashed; color: var(--muted); cursor: default; justify-content: center; }

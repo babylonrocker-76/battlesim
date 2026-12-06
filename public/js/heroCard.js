@@ -40,11 +40,10 @@ export function heroMiniHTML(id, u, { selected, used, canUse, active }) {
   return `<div class="card hero-mini ${selected ? 'selected' : ''} ${alive ? '' : 'dead'}" data-unit="${u.id}"
     style="--hc-bg1:${p.bg1};--hc-bg2:${p.bg2};--hc-accent:${p.accent}" title="${h.name} — clicca ⓘ per la carta completa">
     <div class="hm-art">${heroArtSVG(id)}</div>
-    <div class="hm-name">${h.name}</div>
+    <div class="hm-name">${h.name}<button class="hm-info" data-hero-info="${id}" title="Mostra la carta">ⓘ</button></div>
     <div class="hm-stats"><span>🛡 <b>${h.stats.armorClass}</b></span><span>⚔ <b>${h.stats.damage}</b></span><span>👥 <b>${alive}/${u.men.length}</b></span></div>
     <div class="men">${pips}<span class="status">${active ? `${u.moved ? '' : '👣'}${u.attacked ? '' : '⚔'}` : ''}</span></div>
     <div class="hm-actions">
-      <button class="hm-info" data-hero-info="${id}" title="Mostra la carta">ⓘ</button>
       <button class="hm-use" data-hero-use ${canUse ? '' : 'disabled'} title="${h.active.text}">${used ? 'Abilità usata' : '✦ ' + h.active.name}</button>
     </div>
   </div>`;

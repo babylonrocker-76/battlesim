@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/style.css">
   <link rel="stylesheet" href="/css/heroes.css">
   <style>
-    html, body { overflow: auto; }
+    html, body { overflow: auto; height: auto; }
     body { background: radial-gradient(ellipse at top, #3a2c20, #120d09 70%); min-height: 100%; }
     h1 { text-align: center; color: var(--gold); font-size: 34px; margin: 26px 0 4px; letter-spacing: .06em; }
     .sub { text-align: center; color: var(--muted); font-style: italic; margin: 0 0 10px; }
@@ -22,7 +22,7 @@
   <h1>I Capitani di Ventura</h1>
   <p class="sub">Scegli l'eroe che guiderà il tuo esercito: ognuno ha un bonus sempre attivo e un'abilità da usare una volta per battaglia.</p>
   <div class="hero-gallery" id="gallery"></div>
-  <a class="back" href="/">← Torna al gioco</a>
+  <a class="back" href="/">← Torna al gioco</a> <a class="back" href="/truppe.html">Le truppe →</a>
   <script type="module">
     import { HEROES, HERO_IDS } from '/shared/heroes.js';
     import { heroCardHTML, enableTilt } from '/js/heroCard.js';

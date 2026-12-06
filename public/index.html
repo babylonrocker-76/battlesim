@@ -15,7 +15,6 @@
   <header id="cardbar">
     <div id="commander-slot" class="card-zone" title="Comandante"></div>
     <div id="troop-cards" class="card-zone scroll"></div>
-    <div id="special-slots" class="card-zone"></div>
   </header>
 
   <main id="layout">
@@ -28,6 +27,7 @@
     <!-- PANNELLO DESTRO: statistiche e azioni -->
     <aside id="sidepanel">
       <div class="panel" id="game-info"></div>
+      <div class="panel" id="special-panel"><h3>Carte speciali</h3><div id="special-slots"></div></div>
       <div class="panel" id="selection-info"><h3>Selezione</h3><p class="muted">Seleziona un plotone sulla mappa o una carta.</p></div>
       <div class="panel" id="hex-info"></div>
       <div class="panel actions">
@@ -47,7 +47,7 @@
       <h1>BattleSim</h1>
       <p class="subtitle">Battaglie campali del XII secolo</p>
       <label>Il tuo nome <input id="player-name" maxlength="24" placeholder="Es. Guglielmo"></label>
-      <h2>Il tuo eroe <a href="/eroi.html" target="_blank" class="muted" style="font-size:13px">(galleria completa)</a></h2>
+      <h2 class="hero-head">Scegli il tuo eroe <a href="/eroi.html" target="_blank" class="muted" style="font-size:13px">(galleria eroi)</a> <a href="/truppe.html" target="_blank" class="muted" style="font-size:13px">(carte truppa)</a></h2>
       <div id="hero-picker"></div>
       <div class="lobby-cols">
         <div>
