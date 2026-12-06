@@ -2,6 +2,7 @@
 // visibili) + livello dinamico con unità, evidenziazioni e animazioni.
 import { center, corners, mapPixelSize, neighbors, rng, key } from '/shared/hex.js';
 import { typeInfo } from '/shared/troops.js';
+import { tokenImage } from './tokens.js';
 
 export const HEX = 30;   // raggio esagono in pixel logici
 export const SCALE = 2;  // super-sampling per nitidezza
@@ -303,30 +304,41 @@ export function drawFrame(ctx, terrainCanvas, view) {
     const p = center(u.col, u.row, S);
     const R = S * 0.7;
     const spent = u.side === view.active && u.moved && u.attacked;
-    ctx.globalAlpha = spent ? 0.65 : 1;
+    ctx.globalAlpha = spent ? 0.9 : 1;
     if (view.selectedId === u.id) {
-      ctx.fillStyle = 'rgba(255,215,100,0.45)'; ctx.beginPath(); ctx.arc(p.x, p.y, R + 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,215,100,0.5)'; ctx.beginPath(); ctx.arc(p.x, p.y, S * 1.08, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(p.x + 2, p.y + 3, R, 0, Math.PI * 2); ctx.fill();
-    // segnalino: scudo tondo
-    const g = ctx.createRadialGradient(p.x - R * 0.3, p.y - R * 0.3, 2, p.x, p.y, R);
-    g.addColorStop(0, u.side === 'red' ? '#d04a4a' : '#4a76c8'); g.addColorStop(1, SIDE_COLOR[u.side]);
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = u.type === 'comandante' ? '#f2c94c' : '#e8dcc0'; ctx.lineWidth = u.type === 'comandante' ? 3 : 1.8; ctx.stroke();
+    // pedina illustrata (gettone SVG in cache); ripiego sul disco colorato finché l'immagine non è pronta
+    const hero = u.type === 'comandante';
+    const img = tokenImage(u.type, u.side, hero);
+    const D = hero ? S * 2.15 : S * 1.84;
+    if (img) {
+      if (spent) ctx.filter = 'grayscale(.6) brightness(.85)';
+      ctx.drawImage(img, p.x - D / 2, p.y - D / 2 - (hero ? 2 : 0), D, D);
+      ctx.filter = 'none';
+    } else {
+      ctx.fillStyle = SIDE_COLOR[u.side]; ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, Math.PI * 2); ctx.fill();
+      ctx.font = `${S * 0.66}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff'; ctx.fillText(info.icon, p.x, p.y + 1);
+    }
     // anello forza (uomini vivi)
-    ctx.strokeStyle = '#7fd36b'; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(p.x, p.y, R + 2.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * alive / u.men.length); ctx.stroke();
-    ctx.font = `${S * 0.66}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#fff'; ctx.fillText(info.icon, p.x, p.y + 1);
+    const RR = D / 2 + 1.5;
+    ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.arc(p.x, p.y, RR, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = alive / u.men.length > 0.5 ? '#7fd36b' : alive / u.men.length > 0.25 ? '#e8c23a' : '#e2483a'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(p.x, p.y, RR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * alive / u.men.length); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     // numero uomini
     ctx.font = `bold ${S * 0.36}px Georgia`;
-    ctx.fillStyle = '#1c1510'; ctx.beginPath(); ctx.arc(p.x + R * 0.78, p.y + R * 0.72, S * 0.26, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#f5e7bd'; ctx.fillText(String(alive), p.x + R * 0.78, p.y + R * 0.74);
+    const bx = p.x + D * 0.36, by = p.y + D * 0.36;
+    ctx.fillStyle = '#1c1510'; ctx.strokeStyle = '#c9962e'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(bx, by, S * 0.27, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f5e7bd'; ctx.fillText(String(alive), bx, by + 0.5);
     ctx.globalAlpha = 1;
     if (targets.has(u.id)) {
       const t = targets.get(u.id);
       ctx.strokeStyle = t.ranged ? '#ffb347' : '#ff4040'; ctx.lineWidth = 2.5; ctx.setLineDash(t.ranged ? [5, 4] : []);
-      ctx.beginPath(); ctx.arc(p.x, p.y, R + 7, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(p.x, p.y, S * 1.05, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
     }
   }
 

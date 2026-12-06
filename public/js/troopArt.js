@@ -21,7 +21,7 @@ export const METAL = {
 
 // ------------------------------------------------------------------ emblemi (box 100x100)
 const wood = '#7a4a22', woodD = '#4a2a10', steelS = 'url(#tsteel)';
-const EMBLEMS = {
+export const EMBLEMS = {
   milizia: () => `
     <g transform="rotate(-35 50 50)">
       <rect x="47.5" y="18" width="5" height="78" rx="2" fill="${wood}" stroke="${woodD}"/>
@@ -88,7 +88,7 @@ const EMBLEMS = {
   arciere_a_cavallo: () => `<text x="50" y="66" text-anchor="middle" font-size="54" fill="#ddd">?</text>`,
 };
 
-const DEFS = `<linearGradient id="tsteel" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#f2f5f7"/><stop offset=".45" stop-color="#aab4bc"/><stop offset=".55" stop-color="#e3e8ec"/><stop offset="1" stop-color="#5f6870"/></linearGradient>
+export const DEFS = `<linearGradient id="tsteel" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#f2f5f7"/><stop offset=".45" stop-color="#aab4bc"/><stop offset=".55" stop-color="#e3e8ec"/><stop offset="1" stop-color="#5f6870"/></linearGradient>
   <linearGradient id="tgloss" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></linearGradient>
   <linearGradient id="thorse" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#c58a4e"/><stop offset=".6" stop-color="#8a5226"/><stop offset="1" stop-color="#4a2a10"/></linearGradient>
   <pattern id="tplank" width="8" height="100" patternUnits="userSpaceOnUse"><rect width="8" height="100" fill="#a8743c"/><rect width="1" height="100" fill="#3a220c"/></pattern>`;

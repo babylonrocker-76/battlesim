@@ -1,0 +1,9 @@
+<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>BattleSim — Pedine</title>
+<link rel="stylesheet" href="/css/style.css"><style>html,body{overflow:auto;height:auto}body{padding:20px;background:radial-gradient(ellipse at top,#3a2c20,#120d09 70%)}
+.row{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;margin:12px 0}.t{text-align:center;font-size:13px;width:130px}.t img{width:110px;height:110px}h1{text-align:center;color:var(--gold)}</style></head>
+<body><h1>Le pedine</h1><div id="r"></div><p style="text-align:center"><a href="/" style="color:var(--gold)">← Torna al gioco</a></p>
+<script type="module">
+import { tokenSVG } from '/js/tokens.js'; import { TROOP_IDS } from '/js/troopArt.js'; import { typeName } from '/shared/troops.js';
+const img = (t, s, h) => `<div class="t"><img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(tokenSVG(t, s, { hero: h }))}"><br>${h ? 'Eroe — cavaliere d\'oro' : typeName(t).replace('Fanteria pesante — ', '')}</div>`;
+document.getElementById('r').innerHTML = ['red', 'blue'].map(s => `<div class="row">${img('comandante', s, true)}${TROOP_IDS.map(t => img(t, s)).join('')}</div>`).join('');
+</script></body></html>
