@@ -3,11 +3,13 @@
 // campi, selve, villaggi, città e castelli, griglia esagonale appena visibile.
 import { center, corners, neighbors } from '/shared/hex.js';
 import { generateCampaignMap, sampleGeo, forestValue, WORLD_W, WORLD_H, fromGeo, LAKES } from '/shared/campaignMap.js';
-import { makeNoise } from '/shared/noise.js';
+import { computeRelief, reliefSize, BASE_RES } from './reliefCore.js';
 import { pixelToHex } from '/shared/hex.js';
 
-export const CHEX = 26;      // raggio esagono in pixel del mondo
-const BASE_RES = 8;          // pixel per unità nel calcolo del rilievo (poi ingrandito)
+export const CHEX = 26;
+// Versione del disegno: aumentala quando cambiano la geografia o il disegno della mappa,
+// così i browser scartano la copia in cache e ridisegnano.
+export const MAP_VERSION = 2;      // raggio esagono in pixel del mondo
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const mix = (c1, c2, t) => [lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t)];
@@ -28,67 +30,30 @@ function hexPath(ctx, cx, cy, s) {
 }
 
 // ---------------------------------------------------------------- rilievo (pixel)
-function renderRelief(map) {
-  const R = BASE_RES, w = Math.ceil(WORLD_W * R), h = Math.ceil(WORLD_H * R);
-  const E = new Float32Array(w * h), Wt = new Uint8Array(w * h), D = new Float32Array(w * h), A = new Float32Array(w * h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const g = sampleGeo(x / R, y / R), i = y * w + x;
-    E[i] = g.e; D[i] = g.depth; A[i] = g.a;
-    Wt[i] = g.water === 'sea' ? 1 : g.water === 'lake' ? 2 : g.water === 'lagoon' ? 3 : 0;
+// rilievo calcolato in parallelo da più worker (una fascia di righe ciascuno)
+async function renderRelief(map) {
+  const { w, h } = reliefSize();
+  const px = new Uint8ClampedArray(w * h * 4), Wt = new Uint8Array(w * h);
+  const put = (y0, r) => { px.set(r.px, y0 * w * 4); Wt.set(r.wt, y0 * w); };
+  const N = Math.max(2, Math.min(8, navigator.hardwareConcurrency || 4));
+  const bands = Array.from({ length: N }, (_, k) => [Math.floor(h * k / N), Math.floor(h * (k + 1) / N)]);
+  try {
+    await Promise.all(bands.map(([y0, y1]) => new Promise((resolve, reject) => {
+      const wk = new Worker('/js/reliefWorker.js', { type: 'module' });
+      wk.onmessage = e => { put(y0, e.data); wk.terminate(); resolve(); };
+      wk.onerror = e => { wk.terminate(); reject(e); };
+      wk.postMessage({ y0, y1 });
+    })));
+  } catch {
+    for (const [y0, y1] of bands) put(y0, computeRelief(map, y0, y1)); // senza worker: nella pagina
   }
-  const n = makeNoise(99);
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  const ctx = cv.getContext('2d');
-  const img = ctx.createImageData(w, h), px = img.data;
-  const T = (c, r) => (c < 0 || r < 0 || c >= map.cols || r >= map.rows) ? 'plain' : map.terrain[r * map.cols + c];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x, wx = x / R, wy = y / R;
-    let col;
-    if (Wt[i] === 1 || Wt[i] === 2) {
-      const d = Wt[i] === 1 ? clamp01(D[i] / 0.35) : clamp01(D[i] / 0.05);
-      col = Wt[i] === 1 ? (d < 0.15 ? mix(COL.shallow, COL.sea, d / 0.15) : mix(COL.sea, COL.deep, (d - 0.15) / 0.85)) : mix(COL.shallow, COL.lake, d);
-      const ripple = n.noise(wx * 3, wy * 9) * 10 - 5;
-      col = [col[0] + ripple, col[1] + ripple, col[2] + ripple];
-    } else if (Wt[i] === 3) {
-      const k = n.fbm(wx * 1.5, wy * 1.5, 3);
-      col = k > 0.58 ? mix(COL.marsh, COL.beach, 0.3) : COL.lagoon;
-    } else {
-      // bioma dall'esagono più vicino, con bordi irregolari
-      const jx = (n.fbm(wx * 0.9, wy * 0.9, 3) - 0.5) * 1.6, jy = (n.fbm(wx * 0.9 + 50, wy * 0.9, 3) - 0.5) * 1.6;
-      const hx = pixelToHex(wx + jx, wy + jy, 1), t = T(hx.col, hx.row);
-      const e = E[i];
-      const tex = n.fbm(wx * 2.2, wy * 2.2, 4);
-      let base = mix(COL.plain, COL.plainDry, clamp01(n.fbm(wx * 0.25, wy * 0.25, 3) * 1.6 - 0.5));
-      if (t === 'farmland' || t === 'city' || t === 'castle') base = mix(base, COL.farm, 0.55);
-      if (t === 'marsh') base = mix(COL.marsh, COL.shallow, n.noise(wx * 4, wy * 4) > 0.62 ? 0.6 : 0);
-      if (t === 'forest' || ((t === 'hill' || t === 'mountain') && map.wooded[hx.row * map.cols + hx.col] && e < 0.58)) {
-        const f = forestValue(wx, wy);
-        base = mix(base, COL.forest, clamp01((f - 0.42) * 6) * 0.9);
-      }
-      if (t === 'sea') base = mix(base, COL.beach, 0.5);
-      // altitudine: colline, roccia, neve
-      const hillT = clamp01((e - 0.2) / 0.2), rockT = clamp01((e - 0.46) / 0.14);
-      col = mix(base, COL.hill, hillT * 0.45);
-      col = mix(col, mix(COL.rock, COL.rockDark, tex), rockT);
-      const snowLine = 0.68 + (tex - 0.5) * 0.12;
-      if (e > snowLine) col = mix(col, COL.snow, clamp01((e - snowLine) / 0.05));
-      const v = (tex - 0.5) * 26;
-      col = [col[0] + v, col[1] + v, col[2] + v * 0.7];
-    }
-    // ombreggiatura del rilievo (luce da nord-ovest)
-    const xl = Math.max(0, x - 1), xr = Math.min(w - 1, x + 1), yu = Math.max(0, y - 1), yd = Math.min(h - 1, y + 1);
-    const ex = (E[y * w + xr] - E[y * w + xl]) * R * 6.5, ey = (E[yd * w + x] - E[yu * w + x]) * R * 6.5;
-    let shade = Wt[i] ? 1 : clamp01(0.82 + (-ex * 0.7 - ey * 0.7) / Math.sqrt(1 + ex * ex + ey * ey) * 0.9 + (E[i] - 0.1) * 0.15);
-    if (!Wt[i]) shade = 0.55 + shade * 0.6;
-    const o = i * 4;
-    px[o] = col[0] * shade; px[o + 1] = col[1] * shade; px[o + 2] = col[2] * shade; px[o + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
+  cv.getContext('2d').putImageData(new ImageData(px, w, h), 0, 0);
   const water = document.createElement('canvas'); water.width = w; water.height = h;
   { const wx = water.getContext('2d'), wd = wx.createImageData(w, h);
     for (let i = 0; i < w * h; i++) if (Wt[i]) { wd.data[i * 4 + 3] = 255; }
     wx.putImageData(wd, 0, 0); }
-  return { canvas: cv, w, h, E, Wt, water };
+  return { canvas: cv, w, h, Wt, water };
 }
 
 // ---------------------------------------------------------------- sprite alberi
@@ -115,9 +80,9 @@ function treeSprites() {
 }
 
 // ---------------------------------------------------------------- render completo
-export function renderCampaign(map = generateCampaignMap()) {
+export async function renderCampaign(map = generateCampaignMap()) {
   const S = CHEX, W = Math.ceil(WORLD_W * S), H = Math.ceil(WORLD_H * S);
-  const relief = renderRelief(map);
+  const relief = await renderRelief(map);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d');
   ctx.imageSmoothingQuality = 'high';
@@ -144,16 +109,19 @@ export function renderCampaign(map = generateCampaignMap()) {
     if (![h0, ...neighbors(h0.col, h0.row, map.cols, map.rows)].some(h => isFarm(h.col, h.row))) continue;
     fx.save(); fx.translate(ex + EST / 2, ey + EST / 2); fx.rotate((rand() - 0.5) * 1.4);
     const cw = S * (0.3 + rand() * 0.2), ch = S * (0.22 + rand() * 0.18);
+    const furrows = new Path2D(), hedges = new Path2D(); // un solo tratto per podere: molto più veloce
     for (let y = -EST * 0.75; y < EST * 0.75; y += ch) {
       let x = -EST * 0.75;
       while (x < EST * 0.75) {
         const fw = cw * (0.6 + rand() * 1.2);
         fx.fillStyle = crops[Math.floor(rand() * crops.length)]; fx.fillRect(x, y, fw, ch);
-        if (rand() > 0.5) { fx.strokeStyle = 'rgba(70,55,25,0.16)'; fx.lineWidth = 0.5; fx.beginPath(); for (let k = 1.6; k < ch; k += 1.8) { fx.moveTo(x, y + k); fx.lineTo(x + fw, y + k); } fx.stroke(); }
-        fx.strokeStyle = 'rgba(55,72,32,0.32)'; fx.lineWidth = 0.7; fx.strokeRect(x, y, fw, ch); // siepi e fossi
+        if (rand() > 0.5) for (let k = 1.6; k < ch; k += 1.8) { furrows.moveTo(x, y + k); furrows.lineTo(x + fw, y + k); }
+        hedges.rect(x, y, fw, ch); // siepi e fossi
         x += fw;
       }
     }
+    fx.strokeStyle = 'rgba(70,55,25,0.16)'; fx.lineWidth = 0.5; fx.stroke(furrows);
+    fx.strokeStyle = 'rgba(55,72,32,0.32)'; fx.lineWidth = 0.7; fx.stroke(hedges);
     fx.restore();
   }
   // maschera sfumata: niente bordi a forma di esagono, niente campi sull'acqua

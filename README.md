@@ -62,6 +62,9 @@ Dalla lobby: **Nuova campagna** (o *Entra* con il codice di un amico, *Riprendi 
   assoldano di nuovi (max 10). Costo per uomo: milizia 2, fanteria leggera 3, arcieri e picchieri 4, spadaccini 5,
   cavalleria leggera 8, pesante 12, scorta del comandante 10; un plotone nuovo costa 10 in più. Il computer fa lo stesso.
 - Più giocatori: ognuno entra con il codice della campagna e guida un condottiero diverso; gli altri li guida il computer.
+- **Caricamento veloce**: il rilievo si calcola in parallelo in più worker (`public/js/reliefWorker.js`) e la mappa
+  disegnata si salva nel browser (IndexedDB, `public/js/mapCache.js`): dalla seconda apertura si carica in meno di un secondo.
+  Se si cambia la geografia o il disegno, aumentare `MAP_VERSION` in `public/js/campaignRenderer.js`.
 - Per estendere: città/castelli, strade e fiumi in `shared/campaignMap.js`; regole della campagna in `server/campaign.js`.
 
 ## Interfaccia

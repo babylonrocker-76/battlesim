@@ -4,7 +4,8 @@ import { center, pixelToHex, distance } from '/shared/hex.js';
 import { HEROES, HERO_IDS } from '/shared/heroes.js';
 import { generateCampaignMap, campaignReach, pathTo, movePointsFor, campaignTerrainInfo, battleScenarioFor, WORLD_W, WORLD_H } from '/shared/campaignMap.js';
 import { SCENARIOS } from '/shared/scenarios.js';
-import { renderCampaign, CHEX, hexPath } from './campaignRenderer.js';
+import { renderCampaign, CHEX, hexPath, MAP_VERSION } from './campaignRenderer.js';
+import { loadMap, saveMap } from './mapCache.js';
 import { heroArtSVG } from './heroArt.js';
 import { sound } from './audio.js';
 import { ECONOMY, RECRUITABLE, maxHp, fullMen, refillCost, newPlatoonCost } from '/shared/economy.js';
@@ -463,9 +464,18 @@ function enter() {
 }
 socket.on('connect', enter);
 
-// disegno della mappa (qualche secondo): lascia prima comparire la schermata di attesa
-requestAnimationFrame(() => setTimeout(() => {
-  app.terrain = renderCampaign(map);
+// mappa: dalla cache del browser se c'è, altrimenti si disegna (calcolo in parallelo) e si salva
+const MAP_KEY = `campagna-v${MAP_VERSION}-${CHEX}`;
+(async () => {
+  const t0 = performance.now();
+  let img = await loadMap(MAP_KEY), from = 'cache';
+  if (!img) {
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))); // lascia comparire la schermata d'attesa
+    img = await renderCampaign(map); from = 'disegno';
+    setTimeout(() => saveMap(MAP_KEY, img), 500);
+  }
+  app.terrain = img; app.mapLoad = { from, ms: Math.round(performance.now() - t0) };
+  console.log(`[mappa] pronta da ${from} in ${app.mapLoad.ms} ms`);
   $('#c-loading').hidden = true;
   requestAnimationFrame(loop);
-}, 30));
+})();
