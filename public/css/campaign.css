@@ -108,3 +108,16 @@
 #c-banner .cbn-day { color: #e8d9b0; font-style: italic; }
 #c-banner ul { list-style: none; margin: 8px 0 0; padding: 6px 0 0; border-top: 1px solid #c9962e55; text-align: left; font-size: 13.5px; }
 #c-banner li { padding: 2px 0; } #c-banner li.battle { color: #ff9c86; } #c-banner li.gold { color: #ffd65a; } #c-banner li.city { color: #ffe08a; } #c-banner li.victory { color: #b8f09a; }
+
+/* pannello laterale: le schede scorrono, il pulsante Fine giornata resta sempre visibile in fondo */
+#c-side-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding-bottom: 8px; }
+#c-side-scroll > .panel { margin: 8px 8px 0; flex: 0 0 auto; }
+#c-side-scroll #c-troops { max-height: none; }
+#c-side-scroll #c-log-panel { flex: 0 0 auto; min-height: 160px; max-height: 320px; }
+#c-side .actions { flex: 0 0 auto; margin-top: 0; }
+/* pulsante Fine giornata anche sulla mappa, in basso al centro */
+.c-endday-map { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 6; font-size: 17px; padding: 10px 26px;
+  letter-spacing: .06em; color: #fff4d6; background: linear-gradient(#9a3524, #6a1c12); border: 2px solid #c9962e; border-radius: 10px; box-shadow: 0 4px 16px #000c; }
+.c-endday-map:disabled { background: #2b2119e8; color: #c8b78f; opacity: .9; }
+.c-endday-map.ready { animation: cend 1.3s ease-in-out infinite; }
+@keyframes cend { 50% { box-shadow: 0 0 22px #ffcf70, 0 4px 16px #000c; } }

@@ -202,11 +202,13 @@ $('#c-target').addEventListener('click', e => {
   if (b.dataset.ct === 'attack' && foe) march(foe.col, foe.row);
 });
 
-$('#c-endday').onclick = () => socket.emit('campaign:endDay', {}, res => {
+const endDay = () => socket.emit('campaign:endDay', {}, res => {
   if (!res.ok) { toast(res.error); return; }
   sound.play('endTurn');
   if (!res.next) toast('In attesa degli altri condottieri…');
 });
+$('#c-endday').onclick = endDay;
+$('#c-endday-map').onclick = endDay;
 $('#c-lobby').onclick = () => { location.href = '/'; };
 
 // ------------------------------------------------------------------ disegno
@@ -339,7 +341,13 @@ function renderSide() {
     <div class="info"><b>${HEROES[a.hero].name}</b><span>${a.human ? a.player + (a.connected ? '' : ' (assente)') : 'computer'}${a.status === 'battle' ? ' · ⚔ in battaglia' : a.status === 'routed' ? ' · in riordino' : a.human && a.done ? ' · ha finito' : ''}</span></div>
     <div class="score"><b>${owned(a.hero)}</b> città · ${a.units.reduce((n, u) => n + u.men.length, 0)} uomini<br>💰 ${a.gold} · ${a.wins}V ${a.losses}S</div></div>`).join('')}`;
   $('#c-log').innerHTML = [...s.log].reverse().map(l => `<li class="${l.kind}">${l.text}</li>`).join('');
-  $('#c-endday').disabled = !me || me.done || me.status === 'battle';
+  const cannot = !me || me.done || me.status === 'battle';
+  for (const b of [$('#c-endday'), $('#c-endday-map')]) {
+    b.disabled = cannot;
+    b.innerHTML = me?.done ? '⏳ In attesa degli altri…' : '☾ Fine giornata';
+  }
+  // quando la marcia di oggi è finita il pulsante sulla mappa lampeggia
+  $('#c-endday-map').classList.toggle('ready', !!me && !cannot && me.mp <= 0);
 }
 // giorno di paga: conto alla rovescia e avviso se l'oro non basterà
 function payHTML(me, s) {

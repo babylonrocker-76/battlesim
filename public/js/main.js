@@ -73,6 +73,22 @@ function onEntered(res) {
   fitCanvas('cover');
   history.replaceState(null, '', `?partita=${res.code}`);
 }
+// mentre si è nella lobby si prepara in sottofondo la mappa della campagna (una volta per browser):
+// così aprendo la campagna la mappa è già nella cache
+function prewarmCampaignMap() {
+  if ($('#lobby').hidden || new URLSearchParams(location.search).has('partita')) return;
+  const idle = window.requestIdleCallback ?? (f => setTimeout(f, 200));
+  idle(async () => {
+    const [{ renderCampaign, CHEX, MAP_VERSION }, { hasMap, saveMap }] = await Promise.all([import('./campaignRenderer.js'), import('./mapCache.js')]);
+    const key = `campagna-v${MAP_VERSION}-${CHEX}`;
+    if (await hasMap(key) || $('#lobby').hidden) return;
+    const cv = await renderCampaign();
+    await saveMap(key, cv);
+    console.log('[mappa] preparata nella lobby');
+  }, { timeout: 4000 });
+}
+setTimeout(prewarmCampaignMap, 1500);
+
 // campagna d'Italia (mappa principale)
 const goCampaign = q => { playerName(); localStorage.setItem('bs-hero', chosenHero); location.href = `/campagna.html${q}`; };
 $('#btn-campaign').onclick = () => goCampaign('?nuova=1');

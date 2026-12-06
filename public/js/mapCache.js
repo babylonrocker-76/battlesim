@@ -33,3 +33,7 @@ export async function saveMap(key, canvas) {
     await tx('readwrite', s => { s.clear(); return s.put(blob, key); }); // tiene solo la versione attuale
   } catch { /* cache non disponibile (navigazione privata, spazio): pazienza */ }
 }
+
+export async function hasMap(key) {
+  try { return (await tx('readonly', s => s.count(key))) > 0; } catch { return true; } // senza cache: non preparare
+}
