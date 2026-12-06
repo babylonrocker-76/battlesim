@@ -16,10 +16,10 @@ test('statistiche delle truppe come da design', () => {
 test('ogni scenario genera una mappa giocabile', () => {
   for (const s of Object.keys(SCENARIOS)) {
     const g = new Game('T', s, 123);
-    assert.equal(g.units.length, 26);
+    assert.equal(g.units.length, 14);
     assert.ok(g.units.every(u => !['river', 'wall'].includes(g.map.terrain[u.row * g.map.cols + u.col])));
     const pos = new Set(g.units.map(u => `${u.col},${u.row}`));
-    assert.equal(pos.size, 26, 'nessuna unità sovrapposta');
+    assert.equal(pos.size, 14, 'nessuna unità sovrapposta');
   }
 });
 
@@ -54,7 +54,7 @@ test('azioni non valide sono rifiutate', () => {
   g.join('A', 'a'); g.join('B', 'b');
   const blue = g.units.find(u => u.side === 'blue');
   assert.throws(() => g.action('blue', { type: 'move', unitId: blue.id, col: 0, row: 0 }), /turno/);
-  const red = g.units.find(u => u.side === 'red' && u.type === 'milizia');
+  const red = g.units.find(u => u.side === 'red' && u.type === 'fanteria_leggera');
   assert.throws(() => g.action('red', { type: 'move', unitId: red.id, col: 31, row: 0 }), /raggiungibile/);
 });
 
@@ -74,7 +74,8 @@ test('eroi: assegnazione, niente doppioni, statistiche del comandante', () => {
 test('eroi: passivi e abilità attive', () => {
   const g = new Game('T', 'radura', 3);
   g.join('A', 'a', 'bande_nere'); g.join('B', 'b', 'acuto');
-  const lc = g.units.find(u => u.side === 'red' && u.type === 'cavalleria_leggera');
+  const cmdR = g.units.find(u => u.side === 'red' && u.type === 'comandante');
+  const lc = { ...cmdR, type: 'cavalleria_leggera', heroId: undefined };
   assert.equal(movePoints(lc, g.opts()), 8);
   const arc = g.units.find(u => u.side === 'blue' && u.type === 'arciere');
   assert.equal(attackRange(arc, g.opts()), 5);

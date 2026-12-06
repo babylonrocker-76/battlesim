@@ -56,8 +56,10 @@ I PV sono per singolo uomo.
 | Cavalleria leggera | 12 | 1d8 | 8 | milizia, arcieri | arcieri, picchieri |
 | Cavalleria pesante | 14 | 1d8+2 | 10 | milizia, fant. leggera, arcieri | arcieri, picchieri |
 
+**Esercito iniziale**: comandante (eroe) + 4 plotoni di fanteria leggera + 2 di arcieri (`DEFAULT_ARMY`).
+
 **Provvisori** (da definire): movimento, gittata degli arcieri (4), comandante
-(CA 15, 1d8+1, 12 PV, 5 uomini di scorta, aura +1), composizione dell'esercito,
+(CA 15, 1d8+1, 12 PV, 5 uomini di scorta, aura +1), quantità dell'esercito iniziale,
 effetti dei terreni (`shared/terrain.js`) e delle carte speciali (`shared/specialCards.js`).
 
 ## Eroi — capitani di ventura (`shared/heroes.js`)

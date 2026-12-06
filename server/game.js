@@ -47,11 +47,13 @@ export class Game {
       const front = side === 'red' ? 2 : this.map.cols - 3;
       const back = side === 'red' ? 0 : this.map.cols - 1;
       const troops = DEFAULT_ARMY.filter(t => t !== 'comandante');
-      const plan = troops.map((t, i) => ({
-        type: t,
-        col: ['arciere'].includes(t) ? back : front,
-        row: Math.round(2 + (i * (rows - 5)) / (troops.length - 1)),
-      }));
+      // linea compatta al centro: fanteria davanti, tiratori dietro
+      const mid = Math.floor(rows / 2);
+      const line = (list, col) => list.map((t, i) => ({ type: t, col, row: mid + Math.round((i - (list.length - 1) / 2) * 2.5) }));
+      const plan = [
+        ...line(troops.filter(t => t !== 'arciere'), front),
+        ...line(troops.filter(t => t === 'arciere'), back),
+      ];
       plan.push({ type: 'comandante', col: side === 'red' ? 1 : this.map.cols - 2, row: Math.floor(rows / 2) });
       for (const p of plan) {
         // esagono di schieramento libero più vicino a quello pianificato

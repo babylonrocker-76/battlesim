@@ -123,24 +123,49 @@
 .tc-foot { text-align: center; font-size: 10.5px; color: #cbb994; margin-top: 3px; }
 .tc-foot em { opacity: .7; }
 
-/* barra in alto: carta truppa compatta */
-.card.troop-mini { width: var(--cw); flex: 0 0 var(--cw); padding: 3px 5px 4px 8px; font-size: 11px; color: #f6ecd2; gap: 1px;
-  background: linear-gradient(170deg, var(--hc-bg2), var(--hc-bg1) 75%); border: 2px solid var(--m2);
-  box-shadow: 0 0 0 1px #1a1008, inset 0 0 0 1px color-mix(in srgb, var(--m1) 35%, transparent), 0 2px 6px #000a; }
-.card.troop-mini.selected { box-shadow: 0 0 0 2px var(--m1), 0 0 18px var(--hc-glow); }
-.tm-head { display: flex; align-items: center; gap: 5px; border-bottom: 1px solid color-mix(in srgb, var(--m2) 70%, transparent); padding-bottom: 3px; }
-.tm-head svg { flex: none; filter: drop-shadow(0 1px 2px #000); }
-.tm-name { font-family: 'Cinzel', serif; font-size: 9.5px; font-weight: 700; color: var(--m1); line-height: 1.1; flex: 1; }
-.tm-head .hm-info { padding: 0 4px; font-size: 11px; background: #0005; border-color: var(--m2); }
-.tm-stats { display: flex; justify-content: space-between; font-family: 'Cinzel', serif; font-size: 11.5px; font-weight: 700; margin-top: 2px; }
-.tm-stats span { display: inline-flex; align-items: center; gap: 2px; }
-.tm-stats i svg { width: 13px; height: 13px; display: block; }
-.tm-stats span:nth-child(1) svg { fill: #6f95cf; } .tm-stats span:nth-child(2) svg { fill: #b3303a; color: #fff; } .tm-stats span:nth-child(3) svg { fill: #e0464f; }
-.tm-men { font-size: 11px; margin-right: 3px; white-space: nowrap; } .tm-men b { color: var(--m1); }
-.tm-vs { display: flex; align-items: center; gap: 1px; min-height: 15px; flex-wrap: wrap; margin-top: 1px; }
-.tm-vs .lbl { font-size: 10px; width: 10px; } .tm-vs .lbl.b { color: #8fe07a; } .tm-vs .lbl.m { color: #ff8a7a; }
-.tm-vs .none { font-size: 11px; opacity: .5; }
-.card.troop-mini .men { margin-top: auto; }
+/* barra in alto: carte verticali da gioco */
+.card.troop-mini, .card.hero-mini {
+  width: var(--cw); flex: 0 0 var(--cw); height: var(--ch); align-self: center; padding: 0; position: relative;
+  display: flex; flex-direction: column; align-items: center; color: #f6ecd2; border-radius: 9px; overflow: hidden; font-size: 10.5px;
+}
+.card.troop-mini {
+  background: radial-gradient(circle at 50% 38%, var(--hc-bg2), var(--hc-bg1) 72%);
+  border: 2px solid var(--m2);
+  box-shadow: 0 0 0 1px #1a1008, inset 0 0 0 3px #0005, inset 0 0 0 4px color-mix(in srgb, var(--m1) 40%, transparent), 0 3px 8px #000b;
+}
+.card.troop-mini::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 4px; background: var(--side); z-index: 2; }
+.card.troop-mini.selected { box-shadow: 0 0 0 2px var(--m1), 0 0 18px var(--hc-glow), 0 3px 8px #000b; transform: translateY(-3px); }
+.tm-name { width: 100%; text-align: center; font-family: 'Cinzel', serif; font-size: 9.5px; font-weight: 700; line-height: 1.05; color: var(--m1);
+  padding: 7px 4px 3px; min-height: 27px; display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(#0007, transparent); border-bottom: 1px solid color-mix(in srgb, var(--m2) 60%, transparent); }
+.card .hm-info { position: absolute; bottom: 3px; right: 3px; z-index: 3; padding: 0 3px; font-size: 9px; line-height: 13px; background: #0007; border-color: var(--m2, #c9962e); }
+.tm-status { position: absolute; bottom: 3px; left: 4px; z-index: 3; font-size: 9px; }
+.tm-emblem { margin: 4px 0 2px; line-height: 0; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--hc-glow) 60%, transparent)) drop-shadow(0 2px 2px #000); }
+.tm-stats { display: flex; justify-content: center; gap: 4px; }
+.tm-stats span { position: relative; width: 32px; height: 30px; display: flex; align-items: center; justify-content: center; }
+.tm-stats svg { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 1px 2px #000); }
+.tm-stats .ca svg { fill: #3b5a86; stroke: var(--m1); stroke-width: 1.3; }
+.tm-stats .dmg svg { fill: #6b1a1a; color: var(--m1); stroke: var(--m1); stroke-width: 1.2; }
+.tm-stats .hp svg { fill: #b3202a; stroke: var(--m1); stroke-width: 1.2; }
+.tm-stats b { position: relative; font-family: 'Cinzel', serif; font-size: 12px; text-shadow: 0 1px 2px #000; margin-top: -2px; }
+.tm-stats .dmg b { font-size: 8.5px; letter-spacing: -.02em; }
+.tm-men { margin-top: 2px; font-size: 10px; } .tm-men b { color: var(--m1); font-family: 'Cinzel', serif; }
+.tm-vs { display: flex; align-items: center; gap: 1px; height: 14px; }
+.tm-vs .lbl { font-size: 8px; width: 9px; } .tm-vs .lbl.b { color: #8fe07a; } .tm-vs .lbl.m { color: #ff8a7a; }
+.tm-vs .none { font-size: 10px; opacity: .5; }
+.card.troop-mini .men, .card.hero-mini .men { margin-top: auto; padding: 2px 18px 5px; justify-content: center; gap: 2px; }
+.card.troop-mini .men i, .card.hero-mini .men i { width: 6px; height: 6px; }
 
-.hero-card .hc-inner { flex: 1; }
-.troop-card .hc-inner { min-height: 650px; }
+.card.hero-mini { width: calc(var(--cw) + 8px); flex-basis: calc(var(--cw) + 8px);
+  background: linear-gradient(var(--hc-bg2), var(--hc-bg1)); border: 2px solid #d4a637;
+  box-shadow: 0 0 0 1px #2a1a08, inset 0 0 0 3px #0005, inset 0 0 0 4px #f7e08a66, 0 0 14px #d4a63766, 0 3px 8px #000b; }
+.card.hero-mini.selected { box-shadow: 0 0 0 2px #fff2b0, 0 0 22px #f7e08a; transform: translateY(-3px); }
+.hm-art { width: 100%; height: 62px; overflow: hidden; line-height: 0; border-bottom: 1px solid #c9962e; }
+.hm-art svg { width: 130%; margin: -14px 0 0 -15%; }
+.hm-name { text-align: center; font-family: 'Cinzel', serif; font-size: 9.5px; font-weight: 700; color: #f7e08a; padding: 3px 4px 1px; line-height: 1.05; }
+.hm-stats { display: flex; justify-content: center; gap: 4px; font-size: 9.5px; white-space: nowrap; } .hm-stats b { font-family: 'Cinzel', serif; margin-left: 1px; }
+.hm-use { margin: 0 5px 5px; width: calc(100% - 10px); padding: 2px 3px; font-size: 9px; border-color: #c9962e;
+  background: linear-gradient(#7a1a1a, #4a0d0d); color: #f7e08a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.hero-mini .men { margin-top: auto; padding-bottom: 2px; }
+.card.hero-mini .hm-info { top: 4px; bottom: auto; }
+.card.hero-mini .tm-status { top: 4px; bottom: auto; }

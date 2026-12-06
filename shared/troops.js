@@ -103,14 +103,10 @@ export function typeName(typeId) {
   return typeInfo(typeId)?.name ?? UNDEFINED_REFERENCED_TYPES[typeId] ?? typeId;
 }
 
-// Composizione standard dell'esercito (PROVVISORIA, in futuro: draft/punti).
+// Esercito di inizio partita: si comincia con fanteria leggera e arcieri.
+// (Quantità PROVVISORIE; le altre truppe arriveranno con reclutamento/sviluppo.)
 export const DEFAULT_ARMY = [
   'comandante',
-  'milizia', 'milizia',
-  'fanteria_leggera', 'fanteria_leggera',
-  'picchiere', 'picchiere',
-  'spadaccino', 'spadaccino',
+  'fanteria_leggera', 'fanteria_leggera', 'fanteria_leggera', 'fanteria_leggera',
   'arciere', 'arciere',
-  'cavalleria_leggera',
-  'cavalleria_pesante',
 ];

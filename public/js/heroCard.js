@@ -32,20 +32,20 @@ export function heroCardHTML(id, { used = false, selectable = false, selected = 
   </article>`;
 }
 
-// Carta eroe compatta per lo slot del comandante (barra in alto)
+// Carta eroe compatta per lo slot del comandante (barra in alto), formato verticale
 export function heroMiniHTML(id, u, { selected, used, canUse, active }) {
   const h = HEROES[id], p = h.palette;
   const alive = u.men.filter(x => x > 0).length;
   const pips = u.men.map(x => `<i class="${x <= 0 ? 'down' : x < h.stats.hp ? 'hurt' : ''}"></i>`).join('');
   return `<div class="card hero-mini ${selected ? 'selected' : ''} ${alive ? '' : 'dead'}" data-unit="${u.id}"
-    style="--hc-bg1:${p.bg1};--hc-bg2:${p.bg2};--hc-accent:${p.accent}" title="${h.name} — clicca ⓘ per la carta completa">
+    style="--hc-bg1:${p.bg1};--hc-bg2:${p.bg2};--hc-accent:${p.accent}" title="${h.name} — ${h.passive.name}: ${h.passive.text}">
     <div class="hm-art">${heroArtSVG(id)}</div>
-    <div class="hm-name">${h.name}<button class="hm-info" data-hero-info="${id}" title="Mostra la carta">ⓘ</button></div>
-    <div class="hm-stats"><span>🛡 <b>${h.stats.armorClass}</b></span><span>⚔ <b>${h.stats.damage}</b></span><span>👥 <b>${alive}/${u.men.length}</b></span></div>
-    <div class="men">${pips}<span class="status">${active ? `${u.moved ? '' : '👣'}${u.attacked ? '' : '⚔'}` : ''}</span></div>
-    <div class="hm-actions">
-      <button class="hm-use" data-hero-use ${canUse ? '' : 'disabled'} title="${h.active.text}">${used ? 'Abilità usata' : '✦ ' + h.active.name}</button>
-    </div>
+    <button class="hm-info" data-hero-info="${id}" title="Mostra la carta">ⓘ</button>
+    <span class="tm-status">${active ? `${u.moved ? '' : '👣'}${u.attacked ? '' : '⚔'}` : ''}</span>
+    <div class="hm-name">${h.name}</div>
+    <div class="hm-stats"><span>🛡<b>${h.stats.armorClass}</b></span><span>⚔<b>${h.stats.damage}</b></span><span>👥<b>${alive}/${u.men.length}</b></span></div>
+    <div class="men">${pips}</div>
+    <button class="hm-use" data-hero-use ${canUse ? '' : 'disabled'} title="${h.active.name}: ${h.active.text}">${used ? 'Abilità usata' : '✦ ' + h.active.name}</button>
   </div>`;
 }
 

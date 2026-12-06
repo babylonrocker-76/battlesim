@@ -1,7 +1,7 @@
 :root {
   --wood: #2b2119; --wood2: #3a2c20; --parch: #efe2c2; --parch2: #e2d0a6; --ink: #2a1f14;
   --gold: #c9a24a; --red: #a3242a; --blue: #23488f; --muted: #8b7b62;
-  --cardbar-h: 124px; --side-w: 340px;
+  --cardbar-h: 184px; --side-w: 340px;
   font-family: 'EB Garamond', Georgia, serif;
 }
 * { box-sizing: border-box; }
@@ -21,7 +21,7 @@ input { background: #1c1510; color: var(--parch); border: 1px solid #6b5338; bor
 
 /* ---------- barra carte ---------- */
 #cardbar {
-  --cw: max(108px, calc((100vw - 100px) / 10 - 6px)); /* 10 carte visibili */
+  --cw: 124px; --ch: 172px; /* proporzioni da carta da gioco (5:7) */
   height: var(--cardbar-h); display: flex; gap: 6px; padding: 5px 8px;
   background: linear-gradient(#1d1611, #2b2119); border-bottom: 2px solid #5a4430;
 }

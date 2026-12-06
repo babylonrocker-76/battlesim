@@ -76,7 +76,7 @@ const playTurn = async P => {
 
 // turno 1 rosso: carta speciale + abilità eroe
 const cardBefore = await A.locator('#special-slots .special-row[data-special]').count();
-await A.click('.card:not(.hero-mini)[data-unit] >> nth=6'); // un plotone qualsiasi
+await A.click('.troop-mini >> nth=2'); // un plotone qualsiasi
 await A.click('#special-slots .special-row[data-special] >> nth=0');
 const btn = A.locator('#btn-play-card');
 if (await btn.isEnabled()) { await btn.click(); await A.waitForTimeout(300); }

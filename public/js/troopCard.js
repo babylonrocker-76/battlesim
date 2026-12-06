@@ -56,21 +56,27 @@ export function troopCardHTML(type) {
   </article>`;
 }
 
-// Carta compatta nella barra in alto (una per plotone)
+// Carta compatta nella barra in alto (una per plotone): formato verticale da carta da gioco
 export function troopMiniHTML(u, { selected, active, sideColor }) {
   const t = TROOP_TYPES[u.type];
   const alive = u.men.filter(h => h > 0).length;
   const pips = u.men.map(h => `<i class="${h <= 0 ? 'down' : h < t.hp ? 'hurt' : ''}" title="${h}/${t.hp} PV"></i>`).join('');
   const status = alive === 0 ? '☠' : active ? `${u.moved ? '' : '👣'}${u.attacked ? '' : '⚔'}` : '';
-  const vs = (list, cls) => list.map(x => `<span class="${cls}" title="${cls === 'b' ? 'Bonus' : 'Malus'} contro ${typeName(x)}">${troopIconSVG(x, 13)}</span>`).join('');
+  const vs = (list, cls) => list.map(x => `<span title="${cls === 'b' ? 'Bonus' : 'Malus'} contro ${typeName(x)}">${troopIconSVG(x, 13)}</span>`).join('') || '<span class="none">—</span>';
   return `<div class="card troop-mini tier-${TROOP_STYLE[u.type].tier} ${selected ? 'selected' : ''} ${alive ? '' : 'dead'} ${active && u.moved && u.attacked ? 'spent' : ''}"
-    data-unit="${u.id}" style="${styleVars(u.type)}" title="${t.name} — ${t.description}">
-    <div class="side-strip" style="background:${sideColor}"></div>
-    <div class="tm-head">${troopIconSVG(u.type, 24)}<span class="tm-name">${t.name.replace('Fanteria pesante — ', '')}</span>
-      <button class="hm-info" data-troop-info="${u.type}" title="Mostra la carta">ⓘ</button></div>
-    <div class="tm-stats"><span title="Classe armatura"><i>${ICON.ca}</i>${t.armorClass}</span><span title="Danno"><i>${ICON.dmg}</i>${t.damage}</span><span title="PV per uomo"><i>${ICON.hp}</i>${t.hp}</span></div>
-    <div class="tm-vs"><span class="tm-men" title="${t.mounted ? 'Cavalieri' : 'Uomini'} vivi">${t.mounted ? '🐎' : '👥'}<b>${alive}/${t.men}</b></span>
-      <span class="lbl b">▲</span>${vs(t.bonusVs, 'b') || '<span class="none">—</span>'}<span class="lbl m">▼</span>${vs(t.malusVs, 'm') || '<span class="none">—</span>'}</div>
-    <div class="men">${pips}<span class="status">${status}</span></div>
+    data-unit="${u.id}" style="${styleVars(u.type)};--side:${sideColor}" title="${t.name} — ${t.description}">
+    <div class="tm-name">${t.name.replace('Fanteria pesante — ', '')}</div>
+    <button class="hm-info" data-troop-info="${u.type}" title="Mostra la carta">ⓘ</button>
+    <span class="tm-status">${status}</span>
+    <div class="tm-emblem">${troopIconSVG(u.type, 50)}</div>
+    <div class="tm-stats">
+      <span class="ca" title="Classe armatura">${ICON.ca}<b>${t.armorClass}</b></span>
+      <span class="dmg" title="Danno">${ICON.dmg}<b>${t.damage}</b></span>
+      <span class="hp" title="PV per uomo">${ICON.hp}<b>${t.hp}</b></span>
+    </div>
+    <div class="tm-men" title="${t.mounted ? 'Cavalieri' : 'Uomini'} vivi nel plotone">${t.mounted ? '🐎' : '👥'} <b>${alive}/${t.men}</b> ${t.mounted ? 'cavalieri' : 'uomini'}</div>
+    <div class="tm-vs"><span class="lbl b">▲</span>${vs(t.bonusVs, 'b')}</div>
+    <div class="tm-vs"><span class="lbl m">▼</span>${vs(t.malusVs, 'm')}</div>
+    <div class="men">${pips}</div>
   </div>`;
 }
