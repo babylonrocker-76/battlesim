@@ -57,6 +57,23 @@ I PV sono per singolo uomo.
 (CA 15, 1d8+1, 12 PV, 5 uomini di scorta, aura +1), composizione dell'esercito,
 effetti dei terreni (`shared/terrain.js`) e delle carte speciali (`shared/specialCards.js`).
 
+## Eroi — capitani di ventura (`shared/heroes.js`)
+
+Ogni giocatore sceglie un eroe nella lobby (due giocatori non possono avere lo stesso):
+l'eroe è il comandante dell'esercito. Ha statistiche proprie, un **bonus passivo** e
+un'**abilità attiva** utilizzabile una volta per battaglia (pulsante sulla sua carta).
+Galleria: `http://localhost:5000/eroi.html`.
+
+| Eroe | Passivo | Abilità (1 volta) |
+|---|---|---|
+| Giovanni dalle Bande Nere | Cav. leggera +1 mov, +1 attacco | Carica: cavalleria +3 attacco, +2 mov per un turno |
+| Bartolomeo Colleoni | Picchieri/spadaccini entro 2 esagoni: +2 CA | Bombarde: 4 tiri d20+3 (1d8) su ogni nemico entro 3 esagoni |
+| Giovanni Acuto | Arcieri +1 gittata, +1 attacco | Imboscata: unità nel bosco +3 attacco, +2 CA |
+| Francesco Sforza | Aura del comandante +2, raggio 2 | Riserve: riempie gli slot carte, +1 mov a tutti |
+| Gattamelata | Bosco, palude, collina, guado: −1 costo movimento | Galeas per montes: chi non ha attaccato rimuove, +2 mov |
+
+Licenza storica: i condottieri sono del XIV–XVI secolo. Lo stemma del Gattamelata è di fantasia.
+
 ## Combattimento — SEGNAPOSTO (`shared/combat.js`)
 
 Regola provvisoria, isolata in un solo file e sostituibile con `setCombatResolver()`:
@@ -71,6 +88,6 @@ del bersaglio, +1 aura del comandante, +1 collina, carte. In mischia il difensor
 server/index.js   server HTTP + Socket.IO, lobby e stanze
 server/game.js    stato autoritativo della partita
 shared/           regole condivise tra server e browser (hex, truppe, terreni, scenari, combattimento)
-public/           client: index.html, css, js (mappa canvas, carte, pannelli)
+public/           client: index.html, eroi.html, css, js (mappa canvas, carte, carte eroe SVG, pannelli)
 test/             test (npm test)
 ```

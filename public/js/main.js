@@ -1,6 +1,8 @@
 import { pixelToHex, mapPixelSize, distance } from '/shared/hex.js';
 import { SCENARIOS } from '/shared/scenarios.js';
-import { typeInfo, typeName } from '/shared/troops.js';
+import { typeInfo, typeName, unitInfo } from '/shared/troops.js';
+import { HEROES, HERO_IDS } from '/shared/heroes.js';
+import { heroCardHTML, enableTilt } from './heroCard.js';
 import { TERRAIN, terrainInfo } from '/shared/terrain.js';
 import { SPECIAL_CARDS } from '/shared/specialCards.js';
 import { reachable, attackTargets, movePoints, attackRange } from '/shared/rules.js';
@@ -21,6 +23,16 @@ const app = {
 
 // ------------------------------------------------------------------ lobby
 let chosenScenario = 'citta_murata';
+let chosenHero = localStorage.getItem('bs-hero') || HERO_IDS[0];
+function renderHeroPicker() {
+  $('#hero-picker').innerHTML = HERO_IDS.map(id => heroCardHTML(id, { selectable: true, selected: id === chosenHero })).join('');
+}
+renderHeroPicker();
+enableTilt();
+$('#hero-picker').addEventListener('click', e => {
+  const c = e.target.closest('[data-hero]'); if (!c) return;
+  chosenHero = c.dataset.hero; localStorage.setItem('bs-hero', chosenHero); renderHeroPicker();
+});
 $('#player-name').value = localStorage.getItem('bs-name') || '';
 function renderScenarios() {
   $('#scenario-list').innerHTML = Object.entries(SCENARIOS).map(([id, s]) =>
@@ -41,8 +53,8 @@ function onEntered(res) {
   $('#lobby').hidden = true;
   history.replaceState(null, '', `?partita=${res.code}`);
 }
-$('#btn-create').onclick = () => socket.emit('game:create', { name: playerName(), scenario: chosenScenario, token }, onEntered);
-const join = code => socket.emit('game:join', { code, name: playerName(), token }, onEntered);
+$('#btn-create').onclick = () => socket.emit('game:create', { name: playerName(), scenario: chosenScenario, token, hero: chosenHero }, onEntered);
+const join = code => socket.emit('game:join', { code, name: playerName(), token, hero: chosenHero }, onEntered);
 $('#btn-join').onclick = () => join($('#join-code').value.trim());
 $('#open-games').addEventListener('click', e => { const b = e.target.closest('[data-code]'); if (b) join(b.dataset.code); });
 function renderLobby(list) {
@@ -74,6 +86,7 @@ const unit = id => app.state?.units.find(u => u.id === id);
 const alive = u => u.men.filter(h => h > 0).length;
 const myTurn = () => app.state?.phase === 'playing' && app.state.active === app.side;
 const selUnit = () => unit(app.sel.unitId);
+const opts = () => ({ heroes: app.state?.heroes, sideEffects: app.state?.sideEffects });
 
 function send(action) {
   socket.emit('action', action, res => { if (!res.ok) toast(res.error); });
@@ -109,8 +122,8 @@ function currentOptions() {
   const u = selUnit();
   if (!u || !app.state || u.side !== app.side || !myTurn() || alive(u) === 0) return { reach: null, targets: null };
   return {
-    reach: u.moved ? null : reachable(app.map, app.state.units, u),
-    targets: u.attacked ? null : attackTargets(app.state.units, u),
+    reach: u.moved ? null : reachable(app.map, app.state.units, u, opts()),
+    targets: u.attacked ? null : attackTargets(app.state.units, u, opts()),
   };
 }
 
@@ -161,7 +174,19 @@ function loop() {
 requestAnimationFrame(loop);
 
 // ------------------------------------------------------------------ carte
+function showHero(id) {
+  const m = $('#hero-modal');
+  m.innerHTML = heroCardHTML(id, { used: false });
+  m.hidden = false;
+}
+$('#hero-modal').addEventListener('click', () => ($('#hero-modal').hidden = true));
 $('#cardbar').addEventListener('click', e => {
+  const info = e.target.closest('[data-hero-info]');
+  if (info) { e.stopPropagation(); showHero(info.dataset.heroInfo); return; }
+  if (e.target.closest('[data-hero-use]')) {
+    const h = HEROES[app.state.heroes[app.side]];
+    send({ type: 'hero' }); toast(`${h.name}: «${h.active.name}»!`); return;
+  }
   const c = e.target.closest('[data-unit]');
   if (c) { app.sel.unitId = c.dataset.unit; refresh(); return; }
   const s = e.target.closest('[data-special]');
@@ -190,7 +215,10 @@ function renderGameInfo() {
   $('#game-info').innerHTML = `<h3>${SCENARIOS[s.scenario].name}</h3>
     <dl class="kv"><dt>Codice</dt><dd><span class="code">${s.code}</span></dd>
     <dt class="side-red">Rosso</dt><dd>${p('red')}</dd><dt class="side-blue">Blu</dt><dd>${p('blue')}</dd>
-    <dt>Tu sei</dt><dd class="side-${app.side}">${SIDE_NAME[app.side]}</dd></dl>${banner}`;
+    <dt>Tu sei</dt><dd class="side-${app.side}">${SIDE_NAME[app.side]}</dd>
+    ${['red', 'blue'].filter(x => s.heroes?.[x]).map(x => `<dt class="side-${x}">Eroe</dt><dd><a href="#" data-show-hero="${s.heroes[x]}">${HEROES[s.heroes[x]].name}</a>${s.heroUsed[x] ? ' <span class="muted">(abilità usata)</span>' : ''}</dd>`).join('')}
+    </dl>${banner}`;
+  $('#game-info').querySelectorAll('[data-show-hero]').forEach(a => (a.onclick = ev => { ev.preventDefault(); showHero(a.dataset.showHero); }));
 }
 
 function renderSelection() {
@@ -199,20 +227,20 @@ function renderSelection() {
   const card = app.sel.cardUid && app.state.hands[app.side]?.find(c => c.uid === app.sel.cardUid);
   let html = '<h3>Selezione</h3>';
   if (u) {
-    const info = typeInfo(u.type);
+    const info = unitInfo(u);
     const a = alive(u);
     const t = terrainInfo(app.map.terrain[u.row * app.map.cols + u.col]);
     const totHp = u.men.reduce((x, h) => x + h, 0);
     const fx = Object.entries(u.effects || {}).map(([k, v]) => `${k} ${v}`).join(', ');
-    html += `<b class="side-${u.side}">${info.icon} ${info.name}</b> <span class="muted">(${SIDE_NAME[u.side]})</span>
+    html += `<b class="side-${u.side}">${info.icon} ${info.name}</b>${u.heroId ? `<div class="muted"><i>${HEROES[u.heroId].epithet}</i></div>` : ""} <span class="muted">(${SIDE_NAME[u.side]})</span>
       <div class="bar"><div style="width:${100 * a / info.men}%;background:#6fae4f"></div></div>
       <dl class="kv"><dt>Uomini</dt><dd>${a} / ${info.men}</dd><dt>PV totali</dt><dd>${totHp} / ${info.men * info.hp}</dd>
       <dt>CA</dt><dd>${info.armorClass}${t.defense ? ` (${t.defense > 0 ? '+' : ''}${t.defense} ${t.name})` : ''}</dd>
       <dt>Danno</dt><dd>${info.damage}</dd>
       <dt>Bonus vs</dt><dd>${info.bonusVs.map(typeName).join(', ') || 'nessuno'}</dd>
       <dt>Malus contro</dt><dd>${info.malusVs.map(typeName).join(', ') || 'nessuno'}</dd>
-      <dt>Movimento</dt><dd>${movePoints(u)} <span class="provisional">provv.</span></dd>
-      <dt>Gittata</dt><dd>${attackRange(u)} <span class="provisional">provv.</span></dd>
+      <dt>Movimento</dt><dd>${movePoints(u, opts())} <span class="provisional">provv.</span></dd>
+      <dt>Gittata</dt><dd>${attackRange(u, opts())} <span class="provisional">provv.</span></dd>
       <dt>Stato</dt><dd>${u.side === app.state.active ? `${u.moved ? 'ha mosso' : 'può muovere'} · ${u.attacked ? 'ha attaccato' : 'può attaccare'}` : '—'}</dd>
       ${fx ? `<dt>Effetti</dt><dd>${fx}</dd>` : ''}</dl>`;
     if (u.side === app.side && myTurn()) html += `<p class="muted">Clicca un esagono chiaro per muovere, un nemico cerchiato per attaccare (rosso = mischia, arancio = tiro).</p>`;

@@ -35,9 +35,9 @@ const broadcast = g => io.to(g.code).emit('state', g.publicState());
 io.on('connection', socket => {
   let current = null; // { game, side, token }
 
-  const enter = (g, name, token, ack) => {
+  const enter = (g, name, token, hero, ack) => {
     if (current) socket.leave(current.game.code);
-    const side = g.join(name, token);
+    const side = g.join(name, token, hero);
     current = { game: g, side, token };
     socket.join(g.code);
     ack?.({ ok: true, code: g.code, side, map: g.map });
@@ -48,18 +48,18 @@ io.on('connection', socket => {
   socket.on('lobby:list', ack => ack?.(lobby()));
   socket.on('scenarios', ack => ack?.(SCENARIOS));
 
-  socket.on('game:create', ({ name, scenario, token } = {}, ack) => {
+  socket.on('game:create', ({ name, scenario, token, hero } = {}, ack) => {
     try {
       const g = new Game(newCode(), scenario);
       games.set(g.code, g);
-      enter(g, name, token || crypto.randomUUID(), ack);
+      enter(g, name, token || crypto.randomUUID(), hero, ack);
     } catch (e) { ack?.({ ok: false, error: e.message }); }
   });
 
-  socket.on('game:join', ({ code, name, token } = {}, ack) => {
+  socket.on('game:join', ({ code, name, token, hero } = {}, ack) => {
     const g = games.get(String(code || '').toUpperCase());
     if (!g) return ack?.({ ok: false, error: 'Partita non trovata' });
-    enter(g, name, token || crypto.randomUUID(), ack);
+    enter(g, name, token || crypto.randomUUID(), hero, ack);
   });
 
   socket.on('action', (a = {}, ack) => {

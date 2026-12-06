@@ -74,7 +74,7 @@ input { background: #1c1510; color: var(--parch); border: 1px solid #6b5338; bor
 .turn-banner.theirs { background: #1c1510; border: 1px solid #4d3a28; color: var(--muted); }
 .code { font-family: monospace; font-size: 16px; color: var(--gold); letter-spacing: .1em; }
 #log { margin: 0; padding-left: 18px; overflow-y: auto; flex: 1; font-size: 13px; }
-#log li { margin-bottom: 3px; } #log li.turn { color: var(--gold); } #log li.combat { color: #f0c8a0; } #log li.victory { color: #9f9; font-weight: 700; } #log li.card { color: #c8b0f0; }
+#log li { margin-bottom: 3px; } #log li.turn { color: var(--gold); } #log li.combat { color: #f0c8a0; } #log li.victory { color: #9f9; font-weight: 700; } #log li.card { color: #c8b0f0; } #log li.hero { color: #f7e08a; font-weight: 600; }
 .bar { height: 8px; background: #1c1510; border-radius: 4px; overflow: hidden; margin: 2px 0 6px; }
 .bar > div { height: 100%; }
 .rolls { display: flex; flex-wrap: wrap; gap: 3px; margin: 4px 0; }
@@ -98,3 +98,4 @@ input { background: #1c1510; color: var(--parch); border: 1px solid #6b5338; bor
 #open-games li { padding: 5px 0; border-bottom: 1px solid #4d3a28; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 label { display: block; margin: 6px 0; }
 #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #7a2a1d; border: 1px solid var(--gold); padding: 8px 16px; border-radius: 6px; z-index: 20; }
+#game-info a { color: var(--gold); text-decoration: none; border-bottom: 1px dotted var(--gold); }

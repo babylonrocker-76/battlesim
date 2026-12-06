@@ -57,3 +57,35 @@ test('azioni non valide sono rifiutate', () => {
   const red = g.units.find(u => u.side === 'red' && u.type === 'milizia');
   assert.throws(() => g.action('red', { type: 'move', unitId: red.id, col: 31, row: 0 }), /raggiungibile/);
 });
+
+import { HEROES, HERO_IDS } from '../shared/heroes.js';
+import { movePoints, attackRange } from '../shared/rules.js';
+
+test('eroi: assegnazione, niente doppioni, statistiche del comandante', () => {
+  const g = new Game('T', 'radura', 3);
+  g.join('A', 'a', 'colleoni'); g.join('B', 'b', 'colleoni');
+  assert.equal(g.heroes.red, 'colleoni');
+  assert.notEqual(g.heroes.blue, 'colleoni');
+  const cmd = g.units.find(u => u.side === 'red' && u.type === 'comandante');
+  assert.equal(cmd.heroId, 'colleoni');
+  assert.equal(cmd.men.length, 5);
+});
+
+test('eroi: passivi e abilità attive', () => {
+  const g = new Game('T', 'radura', 3);
+  g.join('A', 'a', 'bande_nere'); g.join('B', 'b', 'acuto');
+  const lc = g.units.find(u => u.side === 'red' && u.type === 'cavalleria_leggera');
+  assert.equal(movePoints(lc, g.opts()), 8);
+  const arc = g.units.find(u => u.side === 'blue' && u.type === 'arciere');
+  assert.equal(attackRange(arc, g.opts()), 5);
+  g.action('red', { type: 'hero' });
+  assert.equal(movePoints(lc, g.opts()), 10);
+  assert.throws(() => g.action('red', { type: 'hero' }), /già usata/);
+  g.action('red', { type: 'endTurn' });
+  assert.equal(movePoints(lc, g.opts()), 8);
+  for (const id of HERO_IDS) {
+    const h = new Game('T', 'ponte', 5); h.join('A', 'a', id); h.join('B', 'b');
+    h.action('red', { type: 'hero' });
+    assert.ok(h.log.some(l => l.text.includes(HEROES[id].active.name)));
+  }
+});

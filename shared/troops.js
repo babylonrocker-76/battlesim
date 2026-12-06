@@ -86,6 +86,15 @@ export const COMMANDER = {
   description: 'Il signore che guida l\'esercito. Se cade, la battaglia è perduta.',
 };
 
+import { HEROES } from './heroes.js';
+
+// Statistiche effettive di un plotone (il comandante prende quelle dell'eroe).
+export function unitInfo(u) {
+  const base = typeInfo(u.type);
+  const h = u.heroId && HEROES[u.heroId];
+  return h ? { ...base, ...h.stats, name: h.name, heroId: h.id } : base;
+}
+
 export function typeInfo(typeId) {
   return typeId === 'comandante' ? COMMANDER : TROOP_TYPES[typeId];
 }

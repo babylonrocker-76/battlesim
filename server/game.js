@@ -1,6 +1,8 @@
 // Stato e logica autoritativa di una partita.
 import { generateMap, SCENARIOS } from '../shared/scenarios.js';
-import { DEFAULT_ARMY, typeInfo, typeName } from '../shared/troops.js';
+import { DEFAULT_ARMY, typeInfo, typeName, unitInfo } from '../shared/troops.js';
+import { HEROES, HERO_IDS, auraFor, heroAttackMods, heroDefenseMods } from '../shared/heroes.js';
+import { terrainInfo } from '../shared/terrain.js';
 import { SPECIAL_CARDS, HAND_SIZE } from '../shared/specialCards.js';
 import { resolveAttack, aliveMen, rollDice } from '../shared/combat.js';
 import { reachable, attackTargets, unitAt } from '../shared/rules.js';
@@ -22,6 +24,9 @@ export class Game {
     this.active = 'red';
     this.winner = null;
     this.log = [];
+    this.heroes = { red: null, blue: null };
+    this.heroUsed = { red: false, blue: false };
+    this.sideEffects = { red: {}, blue: {} };
     this.createdAt = Date.now();
     this.setupArmies();
   }
@@ -68,12 +73,25 @@ export class Game {
     }
   }
 
-  join(name, token) {
+  opts() { return { heroes: this.heroes, sideEffects: this.sideEffects }; }
+
+  assignHero(side, wanted) {
+    const other = this.heroes[side === 'red' ? 'blue' : 'red'];
+    const free = HERO_IDS.filter(h => h !== other);
+    const hero = free.includes(wanted) ? wanted : free[Math.floor(Math.random() * free.length)];
+    this.heroes[side] = hero;
+    const cmd = this.units.find(u => u.side === side && u.type === 'comandante');
+    cmd.heroId = hero;
+    cmd.men = Array(typeInfo('comandante').men).fill(HEROES[hero].stats.hp);
+  }
+
+  join(name, token, heroId) {
     for (const s of SIDES) if (this.players[s]?.token === token) { this.players[s].connected = true; return s; }
     const free = SIDES.find(s => !this.players[s]);
     if (!free) return 'spectator';
     this.players[free] = { name: String(name || SIDE_NAME[free]).slice(0, 24), token, connected: true };
-    this.addLog(`${this.players[free].name} guida l'esercito ${SIDE_NAME[free]}.`);
+    this.assignHero(free, heroId);
+    this.addLog(`${this.players[free].name} guida l'esercito ${SIDE_NAME[free]} agli ordini di ${HEROES[this.heroes[free]].name}.`);
     if (this.players.red && this.players.blue && this.phase === 'waiting') {
       this.phase = 'playing';
       this.addLog(`La battaglia ha inizio! Turno 1: muove ${SIDE_NAME.red}.`, 'turn');
@@ -102,6 +120,7 @@ export class Game {
       case 'attack': return this.attack(side, a.unitId, a.targetId);
       case 'card': return this.playCard(side, a.cardUid, a.unitId);
       case 'endTurn': return this.endTurn(side);
+      case 'hero': return this.useHero(side);
       default: throw new Error('Azione sconosciuta');
     }
   }
@@ -109,7 +128,7 @@ export class Game {
   move(side, unitId, col, row) {
     const u = this.check(side, unitId);
     if (u.moved) throw new Error('Questa unità ha già mosso');
-    const dest = reachable(this.map, this.units, u).find(h => h.col === col && h.row === row);
+    const dest = reachable(this.map, this.units, u, this.opts()).find(h => h.col === col && h.row === row);
     if (!dest) throw new Error('Destinazione non raggiungibile');
     u.col = col; u.row = row; u.moved = true;
     return null;
@@ -118,15 +137,19 @@ export class Game {
   attack(side, unitId, targetId) {
     const u = this.check(side, unitId);
     if (u.attacked) throw new Error('Questa unità ha già attaccato');
-    const t = attackTargets(this.units, u).find(x => x.id === targetId);
+    const t = attackTargets(this.units, u, this.opts()).find(x => x.id === targetId);
     if (!t) throw new Error('Bersaglio fuori portata');
     const def = this.unit(targetId);
     const terr = x => this.map.terrain[x.row * this.map.cols + x.col];
-    const cmdAdj = x => this.units.some(c => c.side === x.side && c.type === 'comandante' && aliveMen(c) > 0 && distance(c, x) === 1);
+    const base = { heroes: this.heroes, units: this.units };
     const result = resolveAttack(u, def, {
       ranged: t.ranged,
       attackerTerrain: terr(u), defenderTerrain: terr(def),
-      commanderAdjacent: cmdAdj(u), defenderCommanderAdjacent: cmdAdj(def),
+      aura: auraFor(u, this.units, this.heroes), defenderAura: auraFor(def, this.units, this.heroes),
+      hooks: {
+        attackMods: (unit, c) => heroAttackMods(unit, { ...base, ...c }, this.sideEffects[unit.side]),
+        defenseMods: (unit, c) => heroDefenseMods(unit, { ...base, ...c }, this.sideEffects[unit.side]),
+      },
     });
     u.attacked = true; u.moved = true;
     delete u.effects.attackBonus; delete u.effects.rangeBonus;
@@ -146,7 +169,7 @@ export class Game {
     const i = hand.findIndex(c => c.uid === cardUid);
     if (i < 0) throw new Error('Carta non disponibile');
     const card = SPECIAL_CARDS[hand[i].card];
-    const info = typeInfo(u.type);
+    const info = unitInfo(u);
     if (card.cavalryOnly && !info.mounted) throw new Error('Carta utilizzabile solo dalla cavalleria');
     if (card.archerOnly && u.type !== 'arciere') throw new Error('Carta utilizzabile solo dagli arcieri');
     let extra = '';
@@ -173,12 +196,63 @@ export class Game {
     return null;
   }
 
+  useHero(side) {
+    this.check(side);
+    if (this.heroUsed[side]) throw new Error('Abilità dell\'eroe già usata in questa battaglia');
+    const hero = HEROES[this.heroes[side]];
+    const cmd = this.units.find(u => u.side === side && u.type === 'comandante');
+    const fx = this.sideEffects[side];
+    let extra = '';
+    switch (hero.id) {
+      case 'bande_nere': fx.cavalryCharge = true; break;
+      case 'acuto': fx.ambush = true; fx.ambushDefense = true; break;
+      case 'sforza': {
+        fx.reserves = true;
+        const ids = Object.keys(SPECIAL_CARDS);
+        const hand = this.hands[side];
+        let n = 0;
+        while (hand.length < HAND_SIZE) hand.push({ uid: `${side}-r${Date.now()}-${n++}`, card: ids[Math.floor(Math.random() * ids.length)] });
+        extra = ` (${n} nuove carte)`;
+        break;
+      }
+      case 'gattamelata':
+        for (const u of this.units) if (u.side === side && aliveMen(u) > 0 && !u.attacked) {
+          u.moved = false; u.effects.moveBonus = (u.effects.moveBonus ?? 0) + 2;
+        }
+        break;
+      case 'colleoni': {
+        const hits = [];
+        for (const e of this.units) {
+          if (e.side === side || aliveMen(e) === 0 || distance(e, cmd) > 3) continue;
+          const ac = unitInfo(e).armorClass + terrainInfo(this.map.terrain[e.row * this.map.cols + e.col]).defense;
+          let killed = 0;
+          for (let i = 0; i < 4; i++) {
+            const d20 = 1 + Math.floor(Math.random() * 20);
+            if (d20 === 20 || (d20 !== 1 && d20 + 3 >= ac)) {
+              const j = e.men.findIndex(h => h > 0);
+              if (j >= 0) { e.men[j] = Math.max(0, e.men[j] - rollDice('1d8')); if (!e.men[j]) killed++; }
+            }
+          }
+          hits.push(`${typeName(e.type)} −${killed}`);
+        }
+        extra = hits.length ? `: ${hits.join(', ')}` : ': nessun nemico in portata';
+        break;
+      }
+    }
+    this.heroUsed[side] = true;
+    this.addLog(`${hero.name} usa «${hero.active.name}»${extra}!`, 'hero');
+    this.checkVictory();
+    return null;
+  }
+
   endTurn(side) {
     this.check(side);
+    delete this.sideEffects[side].cavalryCharge; delete this.sideEffects[side].ambush; delete this.sideEffects[side].reserves;
     for (const u of this.units) if (u.side === side) { u.moved = false; u.attacked = false; delete u.effects.moveBonus; }
     this.active = side === 'red' ? 'blue' : 'red';
     if (this.active === 'red') this.turn++;
     for (const u of this.units) if (u.side === this.active) delete u.effects.acBonus;
+    delete this.sideEffects[this.active].ambushDefense;
     this.addLog(`Turno ${this.turn}: muove ${SIDE_NAME[this.active]}.`, 'turn');
     return null;
   }
@@ -201,7 +275,8 @@ export class Game {
       code: this.code, scenario: this.scenario, seed: this.seed,
       phase: this.phase, turn: this.turn, active: this.active, winner: this.winner,
       players: Object.fromEntries(SIDES.map(s => [s, this.players[s] && { name: this.players[s].name, connected: this.players[s].connected }])),
-      units: this.units, hands: this.hands, log: this.log.slice(-80),
+      units: this.units, hands: this.hands,
+      heroes: this.heroes, heroUsed: this.heroUsed, sideEffects: this.sideEffects, log: this.log.slice(-80),
     };
   }
 }

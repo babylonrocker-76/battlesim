@@ -15,14 +15,14 @@
 //     +2 se l'attaccante è fra i "malus contro" del difensore (vulnerabilità),
 //     +1 aura del comandante adiacente, +1 da collina, effetti delle carte
 //   - in mischia i superstiti del difensore rispondono una volta (risposta)
+//   - eroi: ctx.hooks aggiunge i modificatori dei capitani di ventura
 // ============================================================================
-import { typeInfo, typeName } from './troops.js';
+import { typeInfo, typeName, unitInfo } from './troops.js';
 import { terrainInfo } from './terrain.js';
 
 export const COMBAT_CONFIG = {
   bonusModifier: 2,
   vulnerabilityModifier: 2,
-  commanderAura: 1,
   meleeRetaliation: true,
 };
 
@@ -41,7 +41,8 @@ function attackModifiers(att, def, ctx) {
   const mods = [];
   if (A.bonusVs.includes(def.type)) mods.push({ label: `bonus vs ${typeName(def.type)}`, value: COMBAT_CONFIG.bonusModifier });
   if (D.malusVs.includes(att.type)) mods.push({ label: `${typeName(def.type)} vulnerabile`, value: COMBAT_CONFIG.vulnerabilityModifier });
-  if (ctx.commanderAdjacent && att.type !== 'comandante') mods.push({ label: 'aura comandante', value: COMBAT_CONFIG.commanderAura });
+  if (ctx.aura) mods.push({ label: 'aura comandante', value: ctx.aura });
+  for (const m of ctx.hooks?.attackMods?.(att, ctx) ?? []) mods.push(m);
   const ta = terrainInfo(ctx.attackerTerrain);
   if (ta.attackBonus) mods.push({ label: ta.name, value: ta.attackBonus });
   if (att.effects?.attackBonus) mods.push({ label: 'carta', value: att.effects.attackBonus });
@@ -49,8 +50,9 @@ function attackModifiers(att, def, ctx) {
 }
 
 function defenseValue(def, ctx) {
-  const D = typeInfo(def.type);
+  const D = unitInfo(def);
   const parts = [{ label: 'CA', value: D.armorClass }];
+  for (const m of ctx.hooks?.defenseMods?.(def, ctx) ?? []) parts.push(m);
   const td = terrainInfo(ctx.defenderTerrain);
   if (td.defense) parts.push({ label: td.name, value: td.defense });
   if (def.effects?.acBonus) parts.push({ label: 'carta', value: def.effects.acBonus });
@@ -62,7 +64,7 @@ function volley(att, def, ctx, rand) {
   const modTot = mods.reduce((s, m) => s + m.value, 0);
   const defParts = defenseValue(def, ctx);
   const target = defParts.reduce((s, p) => s + p.value, 0);
-  const dmgExpr = typeInfo(att.type).damage;
+  const dmgExpr = unitInfo(att).damage;
   const rolls = [];
   let hits = 0, killed = 0;
   const shooters = aliveMen(att);
@@ -82,14 +84,15 @@ function volley(att, def, ctx, rand) {
   return { attacker: att.id, defender: def.id, mods, modTot, defParts, target, rolls, hits, killed };
 }
 
-// ctx: { ranged, attackerTerrain, defenderTerrain, commanderAdjacent, defenderCommanderAdjacent }
+// ctx: { ranged, attackerTerrain, defenderTerrain, aura, defenderAura,
+//        hooks: { attackMods(unit, ctx), defenseMods(unit, ctx) } }  (eroi, ecc.)
 function defaultResolver(att, def, ctx, rand = Math.random) {
   const result = { ranged: !!ctx.ranged, volleys: [] };
   result.volleys.push(volley(att, def, ctx, rand));
   if (!ctx.ranged && COMBAT_CONFIG.meleeRetaliation && aliveMen(def) > 0) {
     result.volleys.push(volley(def, att, {
       attackerTerrain: ctx.defenderTerrain, defenderTerrain: ctx.attackerTerrain,
-      commanderAdjacent: ctx.defenderCommanderAdjacent,
+      aura: ctx.defenderAura, hooks: ctx.hooks,
     }, rand));
   }
   return result;

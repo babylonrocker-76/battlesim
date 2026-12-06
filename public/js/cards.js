@@ -2,6 +2,7 @@
 import { typeInfo, typeName } from '/shared/troops.js';
 import { SPECIAL_CARDS, HAND_SIZE } from '/shared/specialCards.js';
 import { SIDE_COLOR } from './mapRenderer.js';
+import { heroMiniHTML } from './heroCard.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -39,7 +40,13 @@ export function renderCardbar(els, state, mySide, sel) {
   const own = state.units.filter(u => u.side === side);
   const isActive = state.active === side && state.phase === 'playing';
   const cmd = own.find(u => u.type === 'comandante');
-  els.commander.innerHTML = cmd ? troopCardHTML(cmd, { selected: sel.unitId === cmd.id, active: isActive }) : '';
+  const heroId = state.heroes?.[side];
+  els.commander.innerHTML = !cmd ? '' : heroId
+    ? heroMiniHTML(heroId, cmd, {
+        selected: sel.unitId === cmd.id, active: isActive, used: state.heroUsed[side],
+        canUse: isActive && mySide === side && !state.heroUsed[side] && cmd.men.some(h => h > 0),
+      })
+    : troopCardHTML(cmd, { selected: sel.unitId === cmd.id, active: isActive });
   els.troops.innerHTML = own.filter(u => u.type !== 'comandante')
     .map(u => troopCardHTML(u, { selected: sel.unitId === u.id, active: isActive })).join('');
   const hand = mySide === 'spectator' ? [] : state.hands[side];

@@ -1,0 +1,178 @@
+// ============================================================================
+//  CARTE EROE — capitani di ventura italiani
+// ----------------------------------------------------------------------------
+//  Ogni giocatore sceglie un eroe: l'eroe È il comandante del suo esercito.
+//  - stats  : sostituiscono quelle del comandante generico
+//  - passive: bonus sempre attivo (applicato da heroAttackMods/heroDefenseMods,
+//             heroMoveBonus, heroRangeBonus, heroTerrainCost, auraFor)
+//  - active : abilità speciale, utilizzabile UNA volta per battaglia
+//  Licenza storica: i condottieri sono di XIV–XVI secolo, usati come eroi
+//  "leggendari" in un'ambientazione XII secolo. Valori di gioco PROVVISORI.
+// ============================================================================
+import { distance } from './hex.js';
+
+const CAVALRY = ['cavalleria_leggera', 'cavalleria_pesante', 'comandante'];
+const HEAVY_INF = ['picchiere', 'spadaccino'];
+
+export const HEROES = {
+  bande_nere: {
+    id: 'bande_nere',
+    name: 'Giovanni dalle Bande Nere',
+    epithet: 'Il Gran Diavolo',
+    years: '1498 – 1526',
+    company: 'Le Bande Nere',
+    motto: '«Chi mi ama mi segua.»',
+    palette: { bg1: '#1a1a1d', bg2: '#3b3b42', accent: '#d4af37', glow: '#ff5a3a' },
+    rarity: 'Leggendario',
+    stats: { armorClass: 14, damage: '1d8+2', hp: 12, move: 7 },
+    passive: {
+      name: 'Cavalleria leggera moderna',
+      text: 'La cavalleria leggera ha +1 movimento e +1 all\'attacco.',
+    },
+    active: {
+      name: 'Carica delle Bande Nere',
+      text: 'Per questo turno tutta la tua cavalleria ha +3 all\'attacco e +2 movimento.',
+    },
+    lore: 'Figlio di Caterina Sforza, l\'ultimo grande condottiero italiano. Alla morte di papa Leone X listò a lutto le insegne: da allora le sue compagnie furono le Bande Nere.',
+  },
+  colleoni: {
+    id: 'colleoni',
+    name: 'Bartolomeo Colleoni',
+    epithet: 'Capitano Generale della Serenissima',
+    years: '1400 – 1475',
+    company: 'Repubblica di Venezia',
+    motto: '«Bisogna essere leoni, non volpi.»',
+    palette: { bg1: '#3a0d12', bg2: '#7a1a22', accent: '#e8c766', glow: '#ffd27a' },
+    rarity: 'Leggendario',
+    stats: { armorClass: 16, damage: '1d8+1', hp: 12, move: 5 },
+    passive: {
+      name: 'Disciplina veneziana',
+      text: 'Picchieri e spadaccini a 2 esagoni o meno dal comandante hanno +2 CA.',
+    },
+    active: {
+      name: 'Bombarde da campo',
+      text: 'Ogni plotone nemico entro 3 esagoni dal comandante subisce 4 tiri d20+3 (danno 1d8).',
+    },
+    lore: 'Tra i primi a portare l\'artiglieria in campo aperto. Venezia gli dedicò il celebre monumento equestre del Verrocchio.',
+  },
+  acuto: {
+    id: 'acuto',
+    name: 'Giovanni Acuto',
+    epithet: 'John Hawkwood, l\'Inglese',
+    years: '1323 – 1394',
+    company: 'La Compagnia Bianca',
+    motto: '«Che Dio ti tolga la tua elemosina.»',
+    palette: { bg1: '#0f2a1e', bg2: '#24543c', accent: '#e6d7a3', glow: '#a8f0c0' },
+    rarity: 'Leggendario',
+    stats: { armorClass: 15, damage: '1d8+1', hp: 12, move: 5 },
+    passive: {
+      name: 'Arcieri inglesi',
+      text: 'Gli arcieri hanno +1 gittata e +1 all\'attacco.',
+    },
+    active: {
+      name: 'Imboscata nel bosco',
+      text: 'Per questo turno i tuoi plotoni nel bosco hanno +3 all\'attacco e +2 CA fino al tuo prossimo turno.',
+    },
+    lore: 'Veterano della Guerra dei Cent\'anni, guidò la Compagnia Bianca e servì Firenze, che lo onorò con l\'affresco di Paolo Uccello in Santa Maria del Fiore.',
+  },
+  sforza: {
+    id: 'sforza',
+    name: 'Francesco Sforza',
+    epithet: 'Lo Stratega, Duca di Milano',
+    years: '1401 – 1466',
+    company: 'Scuola sforzesca',
+    motto: '«Mérito e fortuna.»',
+    palette: { bg1: '#0e1f3d', bg2: '#23407a', accent: '#f0d27a', glow: '#8ab4ff' },
+    rarity: 'Leggendario',
+    stats: { armorClass: 15, damage: '1d8+1', hp: 12, move: 5 },
+    passive: {
+      name: 'Comando superiore',
+      text: 'L\'aura del comandante vale +2 e si estende a 2 esagoni.',
+    },
+    active: {
+      name: 'Rinforzi di riserva',
+      text: 'Riempi tutti gli slot vuoti con nuove carte speciali; tutti i tuoi plotoni hanno +1 movimento in questo turno.',
+    },
+    lore: 'Da capitano di ventura a duca di Milano: maestro di manovra, vinse più con la strategia che con la forza.',
+  },
+  gattamelata: {
+    id: 'gattamelata',
+    name: 'Erasmo da Narni',
+    epithet: 'detto il Gattamelata',
+    years: '1370 – 1443',
+    company: 'Repubblica di Venezia',
+    motto: '«Galeas per montes.»',
+    palette: { bg1: '#2e1d0b', bg2: '#6b4519', accent: '#f2c46b', glow: '#ffcf70' },
+    rarity: 'Leggendario',
+    stats: { armorClass: 15, damage: '1d8+1', hp: 12, move: 6 },
+    passive: {
+      name: 'Marce impossibili',
+      text: 'Bosco, palude, collina e guado costano 1 punto movimento in meno ai tuoi plotoni.',
+    },
+    active: {
+      name: 'Galeas per montes',
+      text: 'Tutti i tuoi plotoni che non hanno attaccato possono muovere di nuovo, con +2 movimento.',
+    },
+    lore: 'Astuto e prudente, fece trasportare una flotta via terra fino al lago di Garda. Donatello lo ritrasse a cavallo a Padova.',
+  },
+};
+
+export const HERO_IDS = Object.keys(HEROES);
+
+// ---------------------------------------------------------------- passivi
+// ctx: { units, heroes: { red, blue }, effects: { red: {...}, blue: {...} } }
+const heroOf = (side, heroes) => HEROES[heroes?.[side]];
+const commanderOf = (side, units) => units.find(u => u.side === side && u.type === 'comandante' && u.men.some(h => h > 0));
+
+export function auraFor(unit, units, heroes) {
+  if (unit.type === 'comandante') return null;
+  const cmd = commanderOf(unit.side, units);
+  if (!cmd) return null;
+  const h = heroOf(unit.side, heroes);
+  const radius = h?.id === 'sforza' ? 2 : 1;
+  const value = h?.id === 'sforza' ? 2 : 1;
+  return distance(cmd, unit) <= radius ? value : null;
+}
+
+export function heroAttackMods(unit, ctx, sideFx = {}) {
+  const h = heroOf(unit.side, ctx.heroes);
+  const mods = [];
+  if (!h) return mods;
+  if (h.id === 'bande_nere' && unit.type === 'cavalleria_leggera') mods.push({ label: 'Bande Nere', value: 1 });
+  if (h.id === 'acuto' && unit.type === 'arciere') mods.push({ label: 'Arcieri inglesi', value: 1 });
+  if (sideFx.cavalryCharge && CAVALRY.includes(unit.type)) mods.push({ label: 'Carica delle Bande Nere', value: 3 });
+  if (sideFx.ambush && ctx.attackerTerrain === 'forest') mods.push({ label: 'Imboscata', value: 3 });
+  return mods;
+}
+
+export function heroDefenseMods(unit, ctx, sideFx = {}) {
+  const h = heroOf(unit.side, ctx.heroes);
+  const parts = [];
+  if (!h) return parts;
+  if (h.id === 'colleoni' && HEAVY_INF.includes(unit.type)) {
+    const cmd = commanderOf(unit.side, ctx.units);
+    if (cmd && distance(cmd, unit) <= 2) parts.push({ label: 'Disciplina veneziana', value: 2 });
+  }
+  if (sideFx.ambushDefense && ctx.defenderTerrain === 'forest') parts.push({ label: 'Imboscata', value: 2 });
+  return parts;
+}
+
+export function heroMoveBonus(unit, heroes, sideFx = {}) {
+  const h = heroOf(unit.side, heroes);
+  let b = 0;
+  if (h?.id === 'bande_nere' && unit.type === 'cavalleria_leggera') b += 1;
+  if (sideFx.cavalryCharge && CAVALRY.includes(unit.type)) b += 2;
+  if (sideFx.reserves) b += 1;
+  return b;
+}
+
+export function heroRangeBonus(unit, heroes) {
+  const h = heroOf(unit.side, heroes);
+  return h?.id === 'acuto' && unit.type === 'arciere' ? 1 : 0;
+}
+
+export function heroTerrainCost(side, heroes, terrain, cost) {
+  const h = heroOf(side, heroes);
+  if (h?.id === 'gattamelata' && ['forest', 'marsh', 'hill', 'ford'].includes(terrain)) return Math.max(1, cost - 1);
+  return cost;
+}

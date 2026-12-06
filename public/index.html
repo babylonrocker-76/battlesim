@@ -6,8 +6,9 @@
   <title>BattleSim — Battaglie del XII secolo</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚔️</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=EB+Garamond:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/heroes.css">
 </head>
 <body>
   <!-- PANNELLO CARTE (alto) -->
@@ -45,6 +46,8 @@
       <h1>BattleSim</h1>
       <p class="subtitle">Battaglie campali del XII secolo</p>
       <label>Il tuo nome <input id="player-name" maxlength="24" placeholder="Es. Guglielmo"></label>
+      <h2>Il tuo eroe <a href="/eroi.html" target="_blank" class="muted" style="font-size:13px">(galleria completa)</a></h2>
+      <div id="hero-picker"></div>
       <div class="lobby-cols">
         <div>
           <h2>Nuova battaglia</h2>
@@ -63,6 +66,7 @@
     </div>
   </div>
 
+  <div id="hero-modal" class="hero-modal" hidden></div>
   <div id="toast" hidden></div>
 
   <script src="/socket.io/socket.io.js"></script>
