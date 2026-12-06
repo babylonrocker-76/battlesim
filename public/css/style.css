@@ -158,3 +158,12 @@ label { display: block; margin: 6px 0; }
 .seg button { flex: 1; border: none; border-radius: 0; padding: 5px; font-size: 11px; background: #1c1510; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .seg button.on { background: linear-gradient(#7a2a1d, #4a160f); color: #f7e08a; }
 #log li.order { color: #9fd0ff; }
+
+/* ---------- ingresso alla campagna (lobby) ---------- */
+.campaign-entry { max-width: 1100px; margin: 14px auto 6px; display: flex; gap: 16px; align-items: center; padding: 12px 16px; border-radius: 10px;
+  background: linear-gradient(90deg, #4a2a1acc, #2b2119cc); border: 1px solid var(--gold); box-shadow: 0 3px 12px #0008; }
+.campaign-entry .ce-text { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 15px; }
+.campaign-entry .ce-text b { font-family: 'Cinzel', serif; color: #f7e08a; font-size: 18px; letter-spacing: .05em; }
+.campaign-entry .ce-btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.campaign-entry .ce-join { display: flex; gap: 4px; } .campaign-entry .ce-join input { width: 90px; text-transform: uppercase; }
+@media (max-width: 800px) { .campaign-entry { flex-direction: column; align-items: stretch; } }

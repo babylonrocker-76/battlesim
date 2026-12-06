@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BattleSim — Campagna d'Italia</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚑</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/battle.css">
+  <link rel="stylesheet" href="/css/campaign.css">
+</head>
+<body class="campaign">
+  <main id="c-layout">
+    <section id="mapwrap">
+      <canvas id="cmap"></canvas>
+      <div id="map-tooltip" hidden></div>
+      <div id="c-plaque"></div>
+      <div id="c-target" hidden></div>
+      <div id="map-help">Trascina: sposta la mappa · Rotellina o pizzico: zoom · Clic su un esagono illuminato: marcia · Clic su un esercito nemico: attacca</div>
+      <div id="map-controls">
+        <button data-z="in" title="Ingrandisci (anche con la rotellina)">＋</button>
+        <button data-z="out" title="Riduci">－</button>
+        <button data-z="me" title="Centra sul tuo esercito">⚑</button>
+        <button data-z="fit" title="Mostra tutta la mappa">▣</button>
+      </div>
+      <div id="c-loading"><div class="c-load-box"><div class="c-seal">⚑</div><b>Si disegna la mappa d'Italia…</b><span class="muted">Alpi, Appennino, il Po e le sue città</span></div></div>
+    </section>
+    <aside id="c-side">
+      <div class="panel" id="c-me"></div>
+      <div class="panel" id="c-armies"></div>
+      <div class="panel" id="c-log-panel"><h3>Cronaca della campagna</h3><ol id="c-log" reversed></ol></div>
+      <div class="actions">
+        <button id="c-endday" class="primary">☾ Fine giornata</button>
+        <button id="c-lobby" title="Torna alla schermata iniziale">Lobby</button>
+      </div>
+    </aside>
+  </main>
+  <div id="c-battle" hidden><div class="cb-box"></div></div>
+  <div id="toast" hidden></div>
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/campaign.js"></script>
+</body>
+</html>

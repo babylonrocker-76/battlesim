@@ -1,0 +1,74 @@
+/* ---------- mappa della campagna ---------- */
+#c-layout { display: flex; height: 100%; }
+#cmap { display: block; position: absolute; inset: 0; cursor: grab; touch-action: none; }
+#cmap.dragging { cursor: grabbing; }
+#cmap.can-move { cursor: pointer; }
+#cmap.can-attack { cursor: crosshair; }
+#c-side {
+  width: 330px; flex: 0 0 330px; display: flex; flex-direction: column; overflow: hidden;
+  background: radial-gradient(120% 60% at 50% 0%, #3b2a1c, #1a120c 70%), #1a120c;
+  border-left: 3px solid #c9962e; box-shadow: inset 2px 0 0 #2a1a08, inset 3px 0 0 #fff2b055, inset 0 0 30px #000a;
+}
+#c-side > .panel { margin: 8px 8px 0; }
+#c-log-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-bottom: 8px !important; }
+#c-log { margin: 0; padding-left: 0; list-style: none; overflow-y: auto; font-size: 13.5px; }
+#c-log li { padding: 3px 0; border-bottom: 1px dotted #6b533855; }
+#c-log li.day { color: #f7e08a; font-family: 'Cinzel', serif; font-size: 12px; letter-spacing: .05em; }
+#c-log li.battle { color: #ff9c86; } #c-log li.victory { color: #b8f09a; } #c-log li.city { color: #ffe08a; }
+#c-side .actions { margin-top: auto; }
+
+#c-plaque { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 4; text-align: center;
+  background: linear-gradient(#2b2119f0, #1c1510f0); border: 1px solid #c9962e; border-radius: 10px; padding: 6px 18px 7px;
+  box-shadow: 0 3px 12px #000c, inset 0 1px 0 #fff2b030; }
+#c-plaque .cp-title { font-family: 'Cinzel', serif; color: #f7e08a; font-size: 17px; letter-spacing: .08em; }
+#c-plaque .cp-date { font-size: 15px; } #c-plaque .cp-code { font-size: 12.5px; color: #b8a888; }
+#c-plaque .cp-code b { color: #f7e08a; letter-spacing: .1em; }
+
+.c-hero { display: flex; gap: 10px; align-items: center; }
+.c-hero .portrait { width: 64px; height: 64px; flex: 0 0 64px; border-radius: 50%; overflow: hidden; border: 2px solid #c9962e; box-shadow: 0 2px 6px #000a; }
+.c-hero .portrait svg { width: 120px; height: 96px; margin: -16px 0 0 -28px; }
+.c-hero .name { font-family: 'Cinzel', serif; color: #f7e08a; font-size: 15px; line-height: 1.15; }
+.c-hero .sub { font-size: 13px; color: #c8b78f; }
+.c-mp { margin-top: 8px; }
+.c-mp .bar { height: 8px; border-radius: 4px; background: #0008; border: 1px solid #6b5338; overflow: hidden; }
+.c-mp .bar i { display: block; height: 100%; background: linear-gradient(90deg, #d9a93a, #fff2b0); }
+.c-mp small { display: flex; justify-content: space-between; color: #c8b78f; margin-bottom: 3px; }
+.c-status { margin-top: 6px; font-size: 13.5px; }
+.c-status.battle { color: #ff9c86; } .c-status.routed { color: #e8c23a; }
+
+.c-army { display: flex; gap: 8px; align-items: center; padding: 5px 4px; border-radius: 6px; cursor: pointer; }
+.c-army:hover { background: #fff2b012; }
+.c-army.me { background: #c9962e22; }
+.c-army .dot { width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%; overflow: hidden; border: 2px solid; }
+.c-army .dot svg { width: 56px; height: 45px; margin: -8px 0 0 -13px; }
+.c-army .info { flex: 1; min-width: 0; font-size: 13px; line-height: 1.2; }
+.c-army .info b { font-family: 'Cinzel', serif; font-size: 12.5px; color: #f2e3bb; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-army .info span { color: #b8a888; }
+.c-army .score { text-align: right; font-size: 12px; color: #c8b78f; white-space: nowrap; }
+.c-army .score b { color: #f7e08a; font-size: 14px; }
+
+#c-target { position: absolute; z-index: 6; min-width: 230px; background: linear-gradient(#2b2119f5, #1c1510f5); border: 1px solid #c9962e;
+  border-radius: 10px; padding: 10px 12px; box-shadow: 0 6px 20px #000c; font-size: 14px; }
+#c-target h4 { margin: 0 0 4px; font-family: 'Cinzel', serif; color: #f7e08a; font-size: 14px; }
+#c-target .ct-btns { display: flex; gap: 6px; margin-top: 8px; }
+#c-target .ct-attack { flex: 1; color: #2a1a08; font-weight: 700; background: radial-gradient(120% 140% at 50% 0%, #fff2b0, #d9a93a 45%, #8a5f12); border-color: #2a1a08; }
+
+#c-loading { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: radial-gradient(#2b2119, #120d09); }
+#c-loading[hidden] { display: none; }
+.c-load-box { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 17px; }
+.c-seal { font-size: 44px; color: #f7e08a; animation: cseal 1.6s ease-in-out infinite; }
+@keyframes cseal { 50% { transform: scale(1.15); opacity: .7; } }
+
+#c-battle { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: #000b; backdrop-filter: blur(2px); }
+#c-battle[hidden] { display: none; }
+#c-battle .cb-box { width: min(560px, 92vw); text-align: center; padding: 22px 26px; border-radius: 14px;
+  background: radial-gradient(120% 90% at 50% 0%, #4a2a1a, #1a120c 75%); border: 2px solid #c9962e; box-shadow: 0 0 0 1px #2a1a08, 0 12px 40px #000; }
+#c-battle h2 { margin: 0 0 4px; color: #f7e08a; letter-spacing: .1em; font-size: 26px; }
+#c-battle .cb-place { font-style: italic; color: #e8d9b0; margin-bottom: 14px; font-size: 17px; }
+#c-battle .cb-vs { display: flex; align-items: center; justify-content: center; gap: 18px; }
+#c-battle .cb-vs .portrait { width: 110px; height: 110px; border-radius: 50%; overflow: hidden; border: 3px solid #c9962e; box-shadow: 0 0 20px #ffcf7055; }
+#c-battle .cb-vs .portrait svg { width: 206px; height: 165px; margin: -27px 0 0 -48px; }
+#c-battle .cb-vs .sw { font-size: 34px; color: #ff9c86; }
+#c-battle .cb-names { display: flex; justify-content: space-between; margin: 8px 0 12px; font-family: 'Cinzel', serif; font-size: 13px; color: #f2e3bb; }
+#c-battle .cb-go { font-size: 16px; padding: 10px 22px; }
+#c-battle .cb-count { margin-top: 8px; color: #b8a888; font-size: 14px; }

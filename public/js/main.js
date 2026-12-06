@@ -73,6 +73,11 @@ function onEntered(res) {
   fitCanvas('cover');
   history.replaceState(null, '', `?partita=${res.code}`);
 }
+// campagna d'Italia (mappa principale)
+const goCampaign = q => { playerName(); localStorage.setItem('bs-hero', chosenHero); location.href = `/campagna.html${q}`; };
+$('#btn-campaign').onclick = () => goCampaign('?nuova=1');
+$('#btn-campaign-join').onclick = () => { const c = $('#campaign-code').value.trim().toUpperCase(); if (c) goCampaign(`?campagna=${c}`); };
+if (localStorage.getItem('bs-campaign')) { $('#btn-campaign-resume').hidden = false; $('#btn-campaign-resume').onclick = () => goCampaign(`?campagna=${localStorage.getItem('bs-campaign')}`); }
 $('#btn-create').onclick = () => socket.emit('game:create', { name: playerName(), scenario: chosenScenario, token, hero: chosenHero }, onEntered);
 const join = code => socket.emit('game:join', { code, name: playerName(), token, hero: chosenHero }, onEntered);
 $('#btn-join').onclick = () => join($('#join-code').value.trim());
@@ -444,7 +449,7 @@ function showTab(t) {
 }
 document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) showTab(b.dataset.tab); });
 $('#btn-endturn').onclick = () => { send({ type: 'endTurn' }); app.sel.unitId = null; app.sel.cardUid = null; };
-$('#btn-lobby').onclick = () => { location.href = '/'; };
+$('#btn-lobby').onclick = () => { location.href = app.state?.campaign ? `/campagna.html?campagna=${app.state.campaign.code}` : '/'; };
 $('#btn-deselect').onclick = () => { app.sel.unitId = null; app.sel.cardUid = null; app.sel.group = []; refresh(); };
 
 // perché ora non si possono dare ordini (null = si può)
@@ -548,6 +553,7 @@ $('#victory-modal').addEventListener('click', e => {
   $('#victory-modal').hidden = true;
   if (b.dataset.vp === 'report') openBattleReport(app.lastBattle ?? app.state.lastBattle);
   if (b.dataset.vp === 'lobby') location.href = '/';
+  if (b.dataset.vp === 'campaign') location.href = `/campagna.html?campagna=${app.state.campaign.code}`;
 });
 
 function refresh() {

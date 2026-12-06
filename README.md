@@ -30,6 +30,28 @@ Il gioco funziona anche aprendolo da un altro computer della rete: `http://IP-DE
 
 Test: `npm test` (regole) e `node test/e2e.mjs http://IP:5000/` (partita completa in 3 browser, richiede Playwright).
 
+## Campagna d'Italia — la mappa principale (`/campagna.html`)
+
+Dalla lobby: **Nuova campagna** (o *Entra* con il codice di un amico, *Riprendi la campagna*).
+
+- **Mappa realistica** dell'Italia settentrionale e della Tuscia nel 1176, generata dalla geografia reale
+  (`shared/campaignMap.js`): Alpi innevate, Appennino, Pianura Padana, laghi prealpini, il Po e i suoi affluenti,
+  Adriatico, Mar Ligure e laguna di Venezia, 31 città e 6 castelli dell'epoca, strade tra le città, campi coltivati,
+  selve, paludi e villaggi. Rilievo ombreggiato calcolato pixel per pixel, esagoni (72 × 62) appena visibili.
+- **Zoom e trascinamento**: rotellina o pizzico per lo zoom, trascina per spostare, ⚑ centra sul tuo esercito, ▣ mappa intera.
+- **Eserciti dei condottieri**: ogni eroe parte dalla sua città (Sforza a Milano, Colleoni a Bergamo, Gattamelata a Padova,
+  Bande Nere a Firenze, Acuto a Pisa). Ogni giorno un esercito ha 6 punti marcia (Bande Nere 7). Costi: pianura/campi 1,
+  selva/colline 2, montagna/palude/laguna 3, vette, mari e laghi invalicabili; strada 0,5; guadare un fiume +1.
+  Gattamelata paga −1 sui terreni difficili. Entrare in una città la conquista.
+- **Contatto = battaglia**: clic su un esercito nemico cerchiato di rosso → *Attacca*. Si passa alla mappa tattica con gli
+  eserciti già schierati; lo scenario dipende dal luogo (città → Città murata, castello o colline → Castello, fiume → Fiume/Guado/Ponte,
+  selva → Foresta, pianura → Radura). Alla fine si torna alla campagna: il vincitore resta sul campo (e prende la città),
+  lo sconfitto ripiega e si riordina per 2 giorni.
+- **Giorni**: *Fine giornata*; quando tutti i giocatori hanno finito, muovono i condottieri del computer (difendono la loro
+  terra, attaccano chi si avvicina a 5 esagoni dalla loro città, occupano città libere vicine) e inizia un nuovo giorno.
+- Più giocatori: ognuno entra con il codice della campagna e guida un condottiero diverso; gli altri li guida il computer.
+- Per estendere: città/castelli, strade e fiumi in `shared/campaignMap.js`; regole della campagna in `server/campaign.js`.
+
 ## Interfaccia
 
 - **Alto**: comandante (a sinistra), carte truppa (una per plotone), 5 slot carte speciali.

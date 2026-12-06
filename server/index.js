@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
 import { Game } from './game.js';
 import { SCENARIOS } from '../shared/scenarios.js';
+import { Campaign } from './campaign.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 5000;
@@ -18,10 +19,11 @@ app.get('/health', (_req, res) => res.json({ ok: true, games: games.size }));
 const server = http.createServer(app);
 const io = new Server(server);
 const games = new Map();
+const campaigns = new Map();
 
 function newCode() {
   let c;
-  do c = crypto.randomBytes(3).toString('hex').toUpperCase(); while (games.has(c));
+  do c = crypto.randomBytes(3).toString('hex').toUpperCase(); while (games.has(c) || campaigns.has(c));
   return c;
 }
 
@@ -31,7 +33,33 @@ const lobby = () => [...games.values()].filter(g => g.phase !== 'ended').map(g =
   heroes: g.heroes,
 }));
 
-const broadcast = g => { io.to(g.code).emit('state', g.publicState()); scheduleBot(g); };
+const broadcast = g => {
+  io.to(g.code).emit('state', g.publicState());
+  scheduleBot(g);
+  // fine di una battaglia della campagna: l'esito torna sulla mappa principale
+  if (g.phase === 'ended' && g.campaign && !g.campaignDone) {
+    g.campaignDone = true;
+    const c = campaigns.get(g.campaign.code);
+    if (c) { c.finishBattle(g.code, g.heroes[g.winner]); broadcastCampaign(c); }
+  }
+};
+const broadcastCampaign = c => io.to(`camp:${c.code}`).emit('campaign', c.publicState());
+
+// crea la partita tattica per uno scontro della campagna (attaccante = Rosso)
+function campaignBattle(c) {
+  return (info, att, def) => {
+    const g = new Game(newCode(), info.scenario);
+    const side = a => a.token ? { name: a.player, token: a.token, hero: a.hero } : { name: 'Computer', hero: a.hero, bot: true };
+    g.setupCampaign({ red: side(att), blue: side(def) }, { code: c.code, place: info.place, attacker: att.hero, defender: def.hero });
+    games.set(g.code, g);
+    if (!att.token && !def.token) { // due eserciti del computer: battaglia simulata subito
+      let guard = 0;
+      while (g.phase === 'playing' && guard++ < 200) { g.bot = g.active; g.playBot(); }
+    }
+    setTimeout(() => broadcast(g), 0);
+    return g.code;
+  };
+}
 
 // turno dell'avversario computer, con una breve pausa per leggibilità
 function scheduleBot(g) {
@@ -98,7 +126,37 @@ io.on('connection', socket => {
     } catch (e) { ack?.({ ok: false, error: e.message }); }
   });
 
+  // ---------------------------------------------------------------- campagna
+  let camp = null; // { c, token }
+  const enterCampaign = (c, name, token, hero, ack) => {
+    if (camp) socket.leave(`camp:${camp.c.code}`);
+    const h = c.join(name, token, hero);
+    camp = { c, token };
+    socket.join(`camp:${c.code}`);
+    ack?.({ ok: true, code: c.code, hero: h });
+    broadcastCampaign(c);
+  };
+  socket.on('campaign:create', ({ name, token, hero } = {}, ack) => {
+    const c = new Campaign(newCode());
+    c.onBattle = campaignBattle(c);
+    campaigns.set(c.code, c);
+    enterCampaign(c, name, token || crypto.randomUUID(), hero, ack);
+  });
+  socket.on('campaign:join', ({ code, name, token, hero } = {}, ack) => {
+    const c = campaigns.get(String(code || '').toUpperCase());
+    if (!c) return ack?.({ ok: false, error: 'Campagna non trovata' });
+    enterCampaign(c, name, token || crypto.randomUUID(), hero, ack);
+  });
+  const campAction = fn => (data = {}, ack) => {
+    if (!camp) return ack?.({ ok: false, error: 'Non sei in una campagna' });
+    try { const r = fn(camp.c, data); broadcastCampaign(camp.c); ack?.({ ok: true, ...r }); }
+    catch (e) { ack?.({ ok: false, error: e.message }); }
+  };
+  socket.on('campaign:move', campAction((c, { col, row }) => c.move(camp.token, Number(col), Number(row))));
+  socket.on('campaign:endDay', campAction(c => ({ next: c.endDay(camp.token) })));
+
   socket.on('disconnect', () => {
+    if (camp) { camp.c.disconnect(camp.token); broadcastCampaign(camp.c); }
     if (!current) return;
     current.game.disconnect(current.token);
     broadcast(current.game);
@@ -108,7 +166,11 @@ io.on('connection', socket => {
 // pulizia partite vecchie (6 ore)
 setInterval(() => {
   const limit = Date.now() - 6 * 3600e3;
-  for (const [c, g] of games) if (g.createdAt < limit) games.delete(c);
+  for (const [c, g] of games) if (g.createdAt < limit && !(g.campaign && g.phase === 'playing' && g.createdAt > limit - 18 * 3600e3)) {
+    games.delete(c);
+    if (g.campaign) { const k = campaigns.get(g.campaign.code); if (k) { k.cancelBattle(c); broadcastCampaign(k); } }
+  }
+  for (const [c, k] of campaigns) if (k.createdAt < Date.now() - 7 * 86400e3 && !io.sockets.adapter.rooms.get(`camp:${c}`)?.size) campaigns.delete(c);
 }, 600e3).unref();
 
 server.listen(PORT, () => console.log(`BattleSim in ascolto su http://localhost:${PORT}`));

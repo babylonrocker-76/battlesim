@@ -79,6 +79,6 @@ export function victoryHTML(s, mySide) {
     <div class="vp-actions">
       ${s.lastBattle ? '<button data-vp="report">📜 Rapporto dell\'ultima battaglia</button>' : ''}
       <button data-vp="field">Guarda il campo</button>
-      <button data-vp="lobby" class="vp-main">Nuova partita</button>
+      ${s.campaign ? '<button data-vp="campaign" class="vp-main">⚑ Torna alla campagna</button>' : '<button data-vp="lobby" class="vp-main">Nuova partita</button>'}
     </div>`;
 }

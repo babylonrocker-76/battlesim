@@ -112,6 +112,22 @@ export class Game {
     return result;
   }
 
+  // Battaglia nata dalla campagna: i due lati sono già assegnati (giocatori o computer)
+  // e gli eserciti già schierati; si gioca subito. sides = { red: {name, token, hero, bot}, blue: {...} }
+  setupCampaign(sides, campaign) {
+    for (const s of SIDES) {
+      const p = sides[s];
+      if (p.bot) this.bot = s;
+      this.players[s] = { name: String(p.name || SIDE_NAME[s]).slice(0, 24), token: p.bot ? `bot-${this.code}-${s}` : p.token, connected: !!p.bot };
+      this.heroes[s] = null;
+    }
+    for (const s of SIDES) this.assignHero(s, sides[s].hero);
+    this.campaign = campaign;
+    this.phase = 'playing';
+    this.addLog(`${HEROES[this.heroes.red].name} attacca ${HEROES[this.heroes.blue].name} ${campaign.place}: gli eserciti sono schierati.`, 'turn');
+    this.addLog(`La battaglia ha inizio! Turno 1: muove ${SIDE_NAME.red}.`, 'turn');
+  }
+
   disconnect(token) {
     for (const s of SIDES) if (this.players[s]?.token === token) this.players[s].connected = false;
   }
@@ -373,6 +389,7 @@ export class Game {
       units: this.units, hands: this.hands,
       heroes: this.heroes, heroUsed: this.heroUsed, sideEffects: this.sideEffects,
       lastBattle: this.lastBattle, bot: this.bot ?? null, battles: this.battles, endReason: this.endReason, log: this.log.slice(-80),
+      campaign: this.campaign ? { code: this.campaign.code, place: this.campaign.place } : null,
     };
   }
 }
