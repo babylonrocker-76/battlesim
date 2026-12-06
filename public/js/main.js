@@ -14,6 +14,7 @@ import { renderCardbar } from './cards.js';
 import { battleReportHTML, battleSummaryHTML } from './battleReport.js';
 import { heroArtSVG } from './heroArt.js';
 import { victoryHTML } from './victory.js';
+import { sound } from './audio.js';
 import { troopIconSVG } from './troopArt.js';
 
 const $ = s => document.querySelector(s);
@@ -90,9 +91,21 @@ socket.on('connect', () => {
 socket.on('lobby', renderLobby);
 
 // ------------------------------------------------------------------ stato
-socket.on('state', s => { app.state = s; refresh(); });
+socket.on('state', s => {
+  const prev = app.state;
+  app.state = s;
+  if (prev && prev.phase === 'playing' && s.phase === 'playing' && prev.active !== s.active && s.active === app.side) sound.play('yourTurn');
+  refresh();
+});
 socket.on('combat', r => {
-  if (r.kind === 'battle') { onBattle(r); return; }
+  if (r.kind === 'battle') {
+    const kills = r.clashes.reduce((a, c) => a + c.losses.red.dead + c.losses.blue.dead, 0);
+    sound.play('horn');
+    setTimeout(() => sound.play('clash', 10), 1500);
+    setTimeout(() => sound.play('fall', Math.ceil(kills / 6)), 2600);
+    onBattle(r); return;
+  }
+  { const k = r.volleys.reduce((a, v) => a + v.killed, 0); sound.play('clash', 5); if (k) setTimeout(() => sound.play('fall', k), 500); }
   app.lastCombat = r;
   const A = unit(r.attackerId), D = unit(r.defenderId);
   if (A && D) {
@@ -104,7 +117,7 @@ socket.on('combat', r => {
   if (currentTab !== 'log') $('#log-badge').hidden = false;
 });
 
-window.bsApp = app; // utile per debug e test end-to-end
+window.bsApp = app; window.bsSound = sound; // utile per debug e test end-to-end
 const unit = id => app.state?.units.find(u => u.id === id);
 const alive = u => u.men.filter(h => h > 0).length;
 const myTurn = () => app.state?.phase === 'playing' && app.state.active === app.side;
@@ -120,8 +133,16 @@ function setGroup(ids) {
 const opts = () => ({ heroes: app.state?.heroes, sideEffects: app.state?.sideEffects });
 
 function send(action) {
-  socket.emit('action', action, res => { if (!res.ok) toast(res.error); });
+  socket.emit('action', action, res => {
+    if (!res.ok) { toast(res.error); sound.play('error'); return; }
+    if (action.type === 'move' || (action.type === 'order' && action.tactic !== 'attacca')) sound.play('move');
+    if (action.type === 'endTurn') sound.play('endTurn');
+  });
 }
+// l'audio parte al primo gesto dell'utente (regole dei browser)
+const unlockAudio = () => sound.unlock();
+addEventListener('pointerdown', unlockAudio, { once: true });
+addEventListener('keydown', unlockAudio, { once: true });
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
   clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), 2500);
@@ -233,6 +254,7 @@ async function finishBox() {
     return sx >= x1 && sx <= x2 && sy >= y1 && sy <= y2;
   }).map(u => u.id);
   setGroup(box.add ? [...new Set([...app.sel.group, ...inside])] : inside);
+  if (inside.length) sound.play(inside.length > 1 ? 'group' : 'select');
 }
 const endPointer = e => {
   pointers.delete(e.pointerId);
@@ -300,6 +322,7 @@ canvas.addEventListener('click', e => {
       setGroup(g); return;
     }
     app.sel.unitId = clicked.id; app.sel.group = clicked.side === app.side ? [clicked.id] : [];
+    sound.play('select');
     if (currentTab !== 'cards' && currentTab !== 'tactics') showTab('unit'); refresh(); return;
   }
   if (u && reach?.some(r => r.col === h.col && r.row === h.row)) {
@@ -483,6 +506,23 @@ $('#map-orders').addEventListener('click', e => {
   orderTarget = 'group'; giveOrder(k);
 });
 
+// controlli audio: pulsanti rapidi sulla mappa + pannello nella scheda Battaglia
+function renderAudio() {
+  const p = sound.prefs;
+  $('#btn-music').classList.toggle('off', !p.music); $('#btn-music').title = p.music ? 'Musica: attiva (clic per spegnere)' : 'Musica: spenta';
+  $('#btn-sfx').classList.toggle('off', !p.sfx); $('#btn-sfx').textContent = p.sfx ? '🔊' : '🔇'; $('#btn-sfx').title = p.sfx ? 'Effetti sonori: attivi' : 'Effetti sonori: spenti';
+  $('#audio-panel').innerHTML = `<h3>Suoni</h3>
+    <label class="au-row"><input type="checkbox" id="au-music" ${p.music ? 'checked' : ''}> Musica medievale</label>
+    <label class="au-row"><input type="checkbox" id="au-sfx" ${p.sfx ? 'checked' : ''}> Effetti sonori</label>
+    <label class="au-row">Volume <input type="range" id="au-vol" min="0" max="1" step="0.05" value="${p.volume}"></label>`;
+  $('#au-music').onchange = e => { sound.setMusic(e.target.checked); renderAudio(); };
+  $('#au-sfx').onchange = e => { sound.setSfx(e.target.checked); renderAudio(); };
+  $('#au-vol').oninput = e => sound.setVolume(+e.target.value);
+}
+$('#btn-music').onclick = () => { sound.setMusic(!sound.prefs.music); renderAudio(); };
+$('#btn-sfx').onclick = () => { sound.setSfx(!sound.prefs.sfx); renderAudio(); if (sound.prefs.sfx) sound.play('select'); };
+renderAudio();
+
 // guida "Come si gioca"
 function showHelp() { $('#help-modal').hidden = false; localStorage.setItem('bs-help-seen', '1'); }
 $('#btn-help').onclick = showHelp;
@@ -497,6 +537,7 @@ function maybeShowVictory() {
     const m = $('#victory-modal');
     const defeat = (app.side === 'red' || app.side === 'blue') && app.side !== s.winner;
     m.className = defeat ? 'defeat' : 'win';
+    sound.play(defeat ? 'defeat' : 'victory');
     m.querySelector('.vp-panel').innerHTML = victoryHTML(app.state, app.side);
     m.hidden = false;
   }, app.lastBattle ? 900 : 200);
