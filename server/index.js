@@ -8,7 +8,7 @@ import { Game } from './game.js';
 import { SCENARIOS } from '../shared/scenarios.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = Number(process.env.PORT) || 5000;
 
 const app = express();
 app.use(express.static(path.join(__dirname, '../public')));

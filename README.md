@@ -7,7 +7,7 @@ Simulatore multiplayer di battaglie tra eserciti medievali, giocabile dal browse
 
 ```bash
 docker compose up -d --build
-# poi apri http://localhost:3000
+# poi apri http://localhost:5000
 ```
 
 Porta diversa: `BATTLESIM_PORT=8080 docker compose up -d --build`.

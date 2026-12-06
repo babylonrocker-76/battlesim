@@ -4,5 +4,5 @@ services:
     image: battlesim:latest
     container_name: battlesim
     ports:
-      - "${BATTLESIM_PORT:-3000}:3000"
+      - "${BATTLESIM_PORT:-5000}:5000"
     restart: unless-stopped
