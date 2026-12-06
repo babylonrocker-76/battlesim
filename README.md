@@ -26,6 +26,9 @@ Senza Docker (Node 20+): `npm install && npm start`.
 5. Vince chi uccide il comandante avversario o ne distrugge tutti i plotoni.
 
 Ricaricando la pagina si rientra nella stessa partita (token nel browser).
+Il gioco funziona anche aprendolo da un altro computer della rete: `http://IP-DEL-SERVER:5000`.
+
+Test: `npm test` (regole) e `node test/e2e.mjs http://IP:5000/` (partita completa in 3 browser, richiede Playwright).
 
 ## Interfaccia
 

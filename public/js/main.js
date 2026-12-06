@@ -13,8 +13,16 @@ const $ = s => document.querySelector(s);
 const socket = io();
 const SIDE_NAME = { red: 'Rosso', blue: 'Blu', spectator: 'Spettatore' };
 
+// crypto.randomUUID esiste solo in contesti sicuri (https o localhost): aprendo il
+// gioco da http://IP:5000 non è disponibile, quindi usiamo getRandomValues.
+function newToken() {
+  if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
+  const b = new Uint8Array(16);
+  if (globalThis.crypto?.getRandomValues) crypto.getRandomValues(b); else for (let i = 0; i < 16; i++) b[i] = Math.random() * 256;
+  return [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+}
 let token = localStorage.getItem('bs-token');
-if (!token) { token = crypto.randomUUID(); localStorage.setItem('bs-token', token); }
+if (!token) { token = newToken(); localStorage.setItem('bs-token', token); }
 
 const app = {
   map: null, terrain: null, state: null, side: null,
@@ -25,7 +33,9 @@ const app = {
 let chosenScenario = 'citta_murata';
 let chosenHero = localStorage.getItem('bs-hero') || HERO_IDS[0];
 function renderHeroPicker() {
+  if (!HEROES[chosenHero]) chosenHero = HERO_IDS[0];
   $('#hero-picker').innerHTML = HERO_IDS.map(id => heroCardHTML(id, { selectable: true, selected: id === chosenHero })).join('');
+  document.querySelectorAll('.hero-chosen').forEach(el => (el.textContent = HEROES[chosenHero].name));
 }
 renderHeroPicker();
 enableTilt();
@@ -45,7 +55,9 @@ $('#scenario-list').addEventListener('click', e => {
 });
 const playerName = () => { const n = $('#player-name').value.trim(); localStorage.setItem('bs-name', n); return n; };
 function onEntered(res) {
-  if (!res.ok) { $('#lobby-error').textContent = res.error; return; }
+  if (!res.ok) { $('#lobby-error').textContent = res.error; history.replaceState(null, '', '/'); return; }
+  if (res.hero && res.hero !== chosenHero && res.side !== 'spectator')
+    setTimeout(() => toast(`${HEROES[chosenHero].name} è già dell'avversario: guiderai ${HEROES[res.hero].name}.`), 300);
   app.side = res.side; app.map = res.map; app.terrain = renderTerrain(res.map);
   const { w, h } = mapPixelSize(res.map.cols, res.map.rows, HEX);
   canvas.width = Math.ceil(w * SCALE); canvas.height = Math.ceil(h * SCALE);
@@ -58,7 +70,8 @@ const join = code => socket.emit('game:join', { code, name: playerName(), token,
 $('#btn-join').onclick = () => join($('#join-code').value.trim());
 $('#open-games').addEventListener('click', e => { const b = e.target.closest('[data-code]'); if (b) join(b.dataset.code); });
 function renderLobby(list) {
-  $('#open-games').innerHTML = list.length ? list.map(g => `<li><span><b>${g.scenarioName}</b> · ${g.players.red ?? '—'} vs ${g.players.blue ?? '—'}
+  const hn = id => id ? ` <i class="muted">(${HEROES[id].name})</i>` : '';
+  $('#open-games').innerHTML = list.length ? list.map(g => `<li><span><b>${g.scenarioName}</b> · ${g.players.red ?? '—'}${hn(g.heroes.red)} vs ${g.players.blue ?? '—'}${hn(g.heroes.blue)}
     <span class="muted">(${g.phase === 'waiting' ? 'in attesa' : 'in corso'})</span></span>
     <button data-code="${g.code}">${g.phase === 'waiting' ? 'Entra' : 'Guarda'}</button></li>`).join('') : '<li class="muted">Nessuna partita aperta.</li>';
 }
@@ -82,6 +95,7 @@ socket.on('combat', r => {
   renderCombat();
 });
 
+window.bsApp = app; // utile per debug e test end-to-end
 const unit = id => app.state?.units.find(u => u.id === id);
 const alive = u => u.men.filter(h => h > 0).length;
 const myTurn = () => app.state?.phase === 'playing' && app.state.active === app.side;
@@ -195,6 +209,7 @@ $('#cardbar').addEventListener('click', e => {
 
 // ------------------------------------------------------------------ pannello
 $('#btn-endturn').onclick = () => { send({ type: 'endTurn' }); app.sel.unitId = null; app.sel.cardUid = null; };
+$('#btn-lobby').onclick = () => { location.href = '/'; };
 $('#btn-deselect').onclick = () => { app.sel.unitId = null; app.sel.cardUid = null; refresh(); };
 
 function refresh() {

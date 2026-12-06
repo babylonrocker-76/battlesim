@@ -33,6 +33,7 @@
       <div class="panel actions">
         <button id="btn-endturn" class="primary">Fine turno</button>
         <button id="btn-deselect">Annulla selezione</button>
+        <button id="btn-lobby" title="Torna alla schermata iniziale">Lobby</button>
       </div>
       <div class="panel" id="army-stats"></div>
       <div class="panel" id="combat-detail"><h3>Ultimo scontro</h3><p class="muted">Nessuno scontro.</p></div>
@@ -53,11 +54,13 @@
           <h2>Nuova battaglia</h2>
           <div id="scenario-list"></div>
           <button id="btn-create" class="primary">Crea partita</button>
+          <p class="muted">Guiderai: <b class="hero-chosen"></b></p>
         </div>
         <div>
           <h2>Unisciti</h2>
           <label>Codice partita <input id="join-code" maxlength="6" placeholder="ABC123"></label>
           <button id="btn-join">Entra</button>
+          <p class="muted">Guiderai: <b class="hero-chosen"></b> (se l'avversario non l'ha già scelto)</p>
           <h3>Partite aperte</h3>
           <ul id="open-games"><li class="muted">Nessuna partita aperta.</li></ul>
         </div>

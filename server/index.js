@@ -28,6 +28,7 @@ function newCode() {
 const lobby = () => [...games.values()].filter(g => g.phase !== 'ended').map(g => ({
   code: g.code, scenario: g.scenario, scenarioName: SCENARIOS[g.scenario].name, phase: g.phase,
   players: { red: g.players.red?.name ?? null, blue: g.players.blue?.name ?? null },
+  heroes: g.heroes,
 }));
 
 const broadcast = g => io.to(g.code).emit('state', g.publicState());
@@ -40,7 +41,7 @@ io.on('connection', socket => {
     const side = g.join(name, token, hero);
     current = { game: g, side, token };
     socket.join(g.code);
-    ack?.({ ok: true, code: g.code, side, map: g.map });
+    ack?.({ ok: true, code: g.code, side, hero: g.heroes[side] ?? null, map: g.map });
     broadcast(g);
     io.emit('lobby', lobby());
   };
