@@ -1,0 +1,59 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Game } from '../server/game.js';
+import { SCENARIOS } from '../shared/scenarios.js';
+import { reachable, attackTargets } from '../shared/rules.js';
+import { aliveMen } from '../shared/combat.js';
+import { TROOP_TYPES } from '../shared/troops.js';
+
+test('statistiche delle truppe come da design', () => {
+  const t = TROOP_TYPES;
+  assert.deepEqual([t.milizia.armorClass, t.milizia.damage, t.milizia.hp, t.milizia.men], [8, '1d6', 6, 10]);
+  assert.deepEqual([t.cavalleria_pesante.armorClass, t.cavalleria_pesante.damage, t.cavalleria_pesante.hp, t.cavalleria_pesante.men], [14, '1d8+2', 10, 5]);
+  assert.equal(t.cavalleria_leggera.men, 5);
+});
+
+test('ogni scenario genera una mappa giocabile', () => {
+  for (const s of Object.keys(SCENARIOS)) {
+    const g = new Game('T', s, 123);
+    assert.equal(g.units.length, 26);
+    assert.ok(g.units.every(u => !['river', 'wall'].includes(g.map.terrain[u.row * g.map.cols + u.col])));
+    const pos = new Set(g.units.map(u => `${u.col},${u.row}`));
+    assert.equal(pos.size, 26, 'nessuna unità sovrapposta');
+  }
+});
+
+test('partita simulata fino alla vittoria', () => {
+  const g = new Game('T', 'radura', 7);
+  g.join('A', 'a'); g.join('B', 'b');
+  assert.equal(g.phase, 'playing');
+  let guard = 0;
+  while (g.phase === 'playing' && guard++ < 400) {
+    const side = g.active;
+    for (const u of g.units.filter(x => x.side === side && aliveMen(x) > 0)) {
+      if (g.phase !== 'playing') break;
+      let t = attackTargets(g.units, u);
+      if (!t.length) {
+        const enemies = g.units.filter(e => e.side !== side && aliveMen(e) > 0);
+        const r = reachable(g.map, g.units, u);
+        const dist = h => Math.min(...enemies.map(e => Math.abs(e.col - h.col) + Math.abs(e.row - h.row)));
+        r.sort((a, b) => dist(a) - dist(b));
+        if (r[0]) g.action(side, { type: 'move', unitId: u.id, col: r[0].col, row: r[0].row });
+        t = attackTargets(g.units, u);
+      }
+      if (t.length) g.action(side, { type: 'attack', unitId: u.id, targetId: t[0].id });
+    }
+    if (g.phase === 'playing') g.action(side, { type: 'endTurn' });
+  }
+  assert.equal(g.phase, 'ended', `finita dopo ${g.turn} turni`);
+  console.log(`vince ${g.winner} al turno ${g.turn}`);
+});
+
+test('azioni non valide sono rifiutate', () => {
+  const g = new Game('T', 'ponte', 1);
+  g.join('A', 'a'); g.join('B', 'b');
+  const blue = g.units.find(u => u.side === 'blue');
+  assert.throws(() => g.action('blue', { type: 'move', unitId: blue.id, col: 0, row: 0 }), /turno/);
+  const red = g.units.find(u => u.side === 'red' && u.type === 'milizia');
+  assert.throws(() => g.action('red', { type: 'move', unitId: red.id, col: 31, row: 0 }), /raggiungibile/);
+});

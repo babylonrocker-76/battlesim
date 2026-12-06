@@ -1,0 +1,277 @@
+import { pixelToHex, mapPixelSize, distance } from '/shared/hex.js';
+import { SCENARIOS } from '/shared/scenarios.js';
+import { typeInfo, typeName } from '/shared/troops.js';
+import { TERRAIN, terrainInfo } from '/shared/terrain.js';
+import { SPECIAL_CARDS } from '/shared/specialCards.js';
+import { reachable, attackTargets, movePoints, attackRange } from '/shared/rules.js';
+import { renderTerrain, drawFrame, HEX, SCALE } from './mapRenderer.js';
+import { renderCardbar } from './cards.js';
+
+const $ = s => document.querySelector(s);
+const socket = io();
+const SIDE_NAME = { red: 'Rosso', blue: 'Blu', spectator: 'Spettatore' };
+
+let token = localStorage.getItem('bs-token');
+if (!token) { token = crypto.randomUUID(); localStorage.setItem('bs-token', token); }
+
+const app = {
+  map: null, terrain: null, state: null, side: null,
+  sel: { unitId: null, cardUid: null }, hover: null, effects: [], lastCombat: null,
+};
+
+// ------------------------------------------------------------------ lobby
+let chosenScenario = 'citta_murata';
+$('#player-name').value = localStorage.getItem('bs-name') || '';
+function renderScenarios() {
+  $('#scenario-list').innerHTML = Object.entries(SCENARIOS).map(([id, s]) =>
+    `<div class="scenario ${id === chosenScenario ? 'sel' : ''}" data-id="${id}"><b>${s.name}</b>${s.description}</div>`).join('');
+}
+renderScenarios();
+$('#scenario-list').addEventListener('click', e => {
+  const el = e.target.closest('.scenario'); if (!el) return;
+  chosenScenario = el.dataset.id; renderScenarios();
+});
+const playerName = () => { const n = $('#player-name').value.trim(); localStorage.setItem('bs-name', n); return n; };
+function onEntered(res) {
+  if (!res.ok) { $('#lobby-error').textContent = res.error; return; }
+  app.side = res.side; app.map = res.map; app.terrain = renderTerrain(res.map);
+  const { w, h } = mapPixelSize(res.map.cols, res.map.rows, HEX);
+  canvas.width = Math.ceil(w * SCALE); canvas.height = Math.ceil(h * SCALE);
+  fitCanvas();
+  $('#lobby').hidden = true;
+  history.replaceState(null, '', `?partita=${res.code}`);
+}
+$('#btn-create').onclick = () => socket.emit('game:create', { name: playerName(), scenario: chosenScenario, token }, onEntered);
+const join = code => socket.emit('game:join', { code, name: playerName(), token }, onEntered);
+$('#btn-join').onclick = () => join($('#join-code').value.trim());
+$('#open-games').addEventListener('click', e => { const b = e.target.closest('[data-code]'); if (b) join(b.dataset.code); });
+function renderLobby(list) {
+  $('#open-games').innerHTML = list.length ? list.map(g => `<li><span><b>${g.scenarioName}</b> · ${g.players.red ?? '—'} vs ${g.players.blue ?? '—'}
+    <span class="muted">(${g.phase === 'waiting' ? 'in attesa' : 'in corso'})</span></span>
+    <button data-code="${g.code}">${g.phase === 'waiting' ? 'Entra' : 'Guarda'}</button></li>`).join('') : '<li class="muted">Nessuna partita aperta.</li>';
+}
+socket.on('connect', () => {
+  socket.emit('lobby:list', renderLobby);
+  const code = new URLSearchParams(location.search).get('partita');
+  if (code) join(code); // riconnessione/link condiviso
+});
+socket.on('lobby', renderLobby);
+
+// ------------------------------------------------------------------ stato
+socket.on('state', s => { app.state = s; refresh(); });
+socket.on('combat', r => {
+  app.lastCombat = r;
+  const A = unit(r.attackerId), D = unit(r.defenderId);
+  if (A && D) {
+    const v = r.volleys[0];
+    app.effects.push({ from: A, to: D, ranged: r.ranged, text: v.killed ? `-${v.killed}` : (v.hits ? `${v.hits} colpi` : 'mancato'), start: performance.now(), dur: 1400 });
+    if (r.volleys[1]) { const w = r.volleys[1]; app.effects.push({ from: D, to: A, ranged: false, text: w.killed ? `-${w.killed}` : 'risposta', start: performance.now() + 500, dur: 1400 }); }
+  }
+  renderCombat();
+});
+
+const unit = id => app.state?.units.find(u => u.id === id);
+const alive = u => u.men.filter(h => h > 0).length;
+const myTurn = () => app.state?.phase === 'playing' && app.state.active === app.side;
+const selUnit = () => unit(app.sel.unitId);
+
+function send(action) {
+  socket.emit('action', action, res => { if (!res.ok) toast(res.error); });
+}
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), 2500);
+}
+
+// ------------------------------------------------------------------ mappa
+const canvas = $('#map');
+const ctx = canvas.getContext('2d');
+function fitCanvas() {
+  if (!app.map) return;
+  const wrap = $('#mapwrap');
+  const ar = canvas.width / canvas.height;
+  let w = wrap.clientWidth - 16, h = w / ar;
+  if (h > wrap.clientHeight - 16) { h = wrap.clientHeight - 16; w = h * ar; }
+  canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
+}
+addEventListener('resize', fitCanvas);
+
+function eventHex(e) {
+  const r = canvas.getBoundingClientRect();
+  const x = (e.clientX - r.left) * (canvas.width / SCALE) / r.width;
+  const y = (e.clientY - r.top) * (canvas.height / SCALE) / r.height;
+  const h = pixelToHex(x, y, HEX);
+  if (h.col < 0 || h.row < 0 || h.col >= app.map.cols || h.row >= app.map.rows) return null;
+  return h;
+}
+
+function currentOptions() {
+  const u = selUnit();
+  if (!u || !app.state || u.side !== app.side || !myTurn() || alive(u) === 0) return { reach: null, targets: null };
+  return {
+    reach: u.moved ? null : reachable(app.map, app.state.units, u),
+    targets: u.attacked ? null : attackTargets(app.state.units, u),
+  };
+}
+
+canvas.addEventListener('mousemove', e => {
+  if (!app.map) return;
+  const h = eventHex(e);
+  app.hover = h;
+  const tip = $('#map-tooltip');
+  if (h) {
+    const t = terrainInfo(app.map.terrain[h.row * app.map.cols + h.col]);
+    const u = app.state?.units.find(x => x.col === h.col && x.row === h.row && alive(x));
+    tip.innerHTML = `${t.name}${u ? ` · <b>${typeName(u.type)}</b> (${SIDE_NAME[u.side]}, ${alive(u)} uomini)` : ''}`;
+    const r = $('#mapwrap').getBoundingClientRect();
+    tip.style.left = `${e.clientX - r.left + 14}px`; tip.style.top = `${e.clientY - r.top + 14}px`; tip.hidden = false;
+  } else tip.hidden = true;
+  renderHexInfo();
+});
+canvas.addEventListener('mouseleave', () => { app.hover = null; $('#map-tooltip').hidden = true; });
+
+canvas.addEventListener('click', e => {
+  if (!app.state) return;
+  const h = eventHex(e); if (!h) return;
+  const clicked = app.state.units.find(u => u.col === h.col && u.row === h.row && alive(u));
+  const { reach, targets } = currentOptions();
+  const u = selUnit();
+  if (clicked && u && clicked.side !== u.side && targets?.some(t => t.id === clicked.id)) {
+    send({ type: 'attack', unitId: u.id, targetId: clicked.id }); return;
+  }
+  if (clicked) { app.sel.unitId = clicked.id; refresh(); return; }
+  if (u && reach?.some(r => r.col === h.col && r.row === h.row)) {
+    send({ type: 'move', unitId: u.id, col: h.col, row: h.row }); return;
+  }
+  app.sel.unitId = null; refresh();
+});
+
+function loop() {
+  if (app.terrain && app.state) {
+    const { reach, targets } = currentOptions();
+    app.effects = app.effects.filter(f => performance.now() - f.start < f.dur);
+    drawFrame(ctx, app.terrain, {
+      map: app.map, units: app.state.units, active: app.state.active, selectedId: app.sel.unitId,
+      reach, targets, hover: app.hover, effects: app.effects.filter(f => performance.now() >= f.start),
+      showDeploy: app.state.turn === 1 && app.state.phase !== 'ended',
+    });
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ------------------------------------------------------------------ carte
+$('#cardbar').addEventListener('click', e => {
+  const c = e.target.closest('[data-unit]');
+  if (c) { app.sel.unitId = c.dataset.unit; refresh(); return; }
+  const s = e.target.closest('[data-special]');
+  if (s) { app.sel.cardUid = app.sel.cardUid === s.dataset.special ? null : s.dataset.special; refresh(); }
+});
+
+// ------------------------------------------------------------------ pannello
+$('#btn-endturn').onclick = () => { send({ type: 'endTurn' }); app.sel.unitId = null; app.sel.cardUid = null; };
+$('#btn-deselect').onclick = () => { app.sel.unitId = null; app.sel.cardUid = null; refresh(); };
+
+function refresh() {
+  const s = app.state; if (!s) return;
+  renderCardbar({ commander: $('#commander-slot'), troops: $('#troop-cards'), special: $('#special-slots') }, s, app.side, app.sel);
+  if (app.sel.cardUid && !s.hands[app.side]?.some(c => c.uid === app.sel.cardUid)) app.sel.cardUid = null;
+  renderGameInfo(); renderSelection(); renderArmy(); renderLog(); renderHexInfo();
+  $('#btn-endturn').disabled = !myTurn();
+}
+
+function renderGameInfo() {
+  const s = app.state;
+  const p = side => s.players[side] ? `<span class="dot ${s.players[side].connected ? 'on' : ''}"></span>${s.players[side].name}` : '<span class="muted">in attesa…</span>';
+  let banner;
+  if (s.phase === 'waiting') banner = `<div class="turn-banner theirs">In attesa dell'avversario — condividi il codice</div>`;
+  else if (s.phase === 'ended') banner = `<div class="turn-banner mine">Vittoria: esercito ${SIDE_NAME[s.winner]}!</div>`;
+  else banner = `<div class="turn-banner ${myTurn() ? 'mine' : 'theirs'}">Turno ${s.turn} · ${myTurn() ? 'Tocca a te!' : `Muove ${SIDE_NAME[s.active]}`}</div>`;
+  $('#game-info').innerHTML = `<h3>${SCENARIOS[s.scenario].name}</h3>
+    <dl class="kv"><dt>Codice</dt><dd><span class="code">${s.code}</span></dd>
+    <dt class="side-red">Rosso</dt><dd>${p('red')}</dd><dt class="side-blue">Blu</dt><dd>${p('blue')}</dd>
+    <dt>Tu sei</dt><dd class="side-${app.side}">${SIDE_NAME[app.side]}</dd></dl>${banner}`;
+}
+
+function renderSelection() {
+  const el = $('#selection-info');
+  const u = selUnit();
+  const card = app.sel.cardUid && app.state.hands[app.side]?.find(c => c.uid === app.sel.cardUid);
+  let html = '<h3>Selezione</h3>';
+  if (u) {
+    const info = typeInfo(u.type);
+    const a = alive(u);
+    const t = terrainInfo(app.map.terrain[u.row * app.map.cols + u.col]);
+    const totHp = u.men.reduce((x, h) => x + h, 0);
+    const fx = Object.entries(u.effects || {}).map(([k, v]) => `${k} ${v}`).join(', ');
+    html += `<b class="side-${u.side}">${info.icon} ${info.name}</b> <span class="muted">(${SIDE_NAME[u.side]})</span>
+      <div class="bar"><div style="width:${100 * a / info.men}%;background:#6fae4f"></div></div>
+      <dl class="kv"><dt>Uomini</dt><dd>${a} / ${info.men}</dd><dt>PV totali</dt><dd>${totHp} / ${info.men * info.hp}</dd>
+      <dt>CA</dt><dd>${info.armorClass}${t.defense ? ` (${t.defense > 0 ? '+' : ''}${t.defense} ${t.name})` : ''}</dd>
+      <dt>Danno</dt><dd>${info.damage}</dd>
+      <dt>Bonus vs</dt><dd>${info.bonusVs.map(typeName).join(', ') || 'nessuno'}</dd>
+      <dt>Malus contro</dt><dd>${info.malusVs.map(typeName).join(', ') || 'nessuno'}</dd>
+      <dt>Movimento</dt><dd>${movePoints(u)} <span class="provisional">provv.</span></dd>
+      <dt>Gittata</dt><dd>${attackRange(u)} <span class="provisional">provv.</span></dd>
+      <dt>Stato</dt><dd>${u.side === app.state.active ? `${u.moved ? 'ha mosso' : 'può muovere'} · ${u.attacked ? 'ha attaccato' : 'può attaccare'}` : '—'}</dd>
+      ${fx ? `<dt>Effetti</dt><dd>${fx}</dd>` : ''}</dl>`;
+    if (u.side === app.side && myTurn()) html += `<p class="muted">Clicca un esagono chiaro per muovere, un nemico cerchiato per attaccare (rosso = mischia, arancio = tiro).</p>`;
+  }
+  if (card) {
+    const sc = SPECIAL_CARDS[card.card];
+    const can = u && u.side === app.side && myTurn();
+    html += `<hr><b>${sc.icon} ${sc.name}</b><p>${sc.text}</p>
+      <button id="btn-play-card" class="primary" ${can ? '' : 'disabled'}>Gioca su ${u ? typeName(u.type) : '…'}</button>
+      ${can ? '' : '<p class="muted">Seleziona prima un tuo plotone (nel tuo turno).</p>'}`;
+  }
+  if (!u && !card) html += '<p class="muted">Seleziona un plotone sulla mappa o una carta.</p>';
+  el.innerHTML = html;
+  const b = $('#btn-play-card');
+  if (b) b.onclick = () => { send({ type: 'card', cardUid: card.uid, unitId: u.id }); app.sel.cardUid = null; };
+}
+
+function renderHexInfo() {
+  const el = $('#hex-info');
+  if (!app.map) return;
+  const h = app.hover ?? (selUnit() ? { col: selUnit().col, row: selUnit().row } : null);
+  if (!h) { el.innerHTML = '<h3>Terreno</h3><p class="muted">Passa sopra la mappa.</p>'; return; }
+  const id = app.map.terrain[h.row * app.map.cols + h.col];
+  const t = TERRAIN[id];
+  const u = selUnit();
+  el.innerHTML = `<h3>Terreno</h3><b>${t.name}</b> <span class="muted">(${h.col},${h.row})</span>
+    <dl class="kv"><dt>Costo movimento</dt><dd>${isFinite(t.cost) ? t.cost : 'invalicabile'}</dd>
+    <dt>Difesa</dt><dd>${t.defense > 0 ? '+' : ''}${t.defense} CA</dd>
+    ${t.attackBonus ? `<dt>Attacco</dt><dd>+${t.attackBonus}</dd>` : ''}
+    ${u ? `<dt>Distanza</dt><dd>${distance(u, h)} esagoni</dd>` : ''}</dl>`;
+}
+
+function renderArmy() {
+  const s = app.state;
+  const row = side => {
+    const us = s.units.filter(u => u.side === side);
+    const a = us.reduce((x, u) => x + alive(u), 0), tot = us.reduce((x, u) => x + u.men.length, 0);
+    const pl = us.filter(u => alive(u) > 0).length;
+    return `<div class="side-${side}">${SIDE_NAME[side]}: ${a}/${tot} uomini · ${pl}/${us.length} plotoni</div>
+      <div class="bar"><div style="width:${100 * a / tot}%;background:${side === 'red' ? '#a3242a' : '#23488f'}"></div></div>`;
+  };
+  $('#army-stats').innerHTML = `<h3>Eserciti</h3>${row('red')}${row('blue')}`;
+}
+
+function renderLog() {
+  const ol = $('#log');
+  ol.innerHTML = app.state.log.map(l => `<li class="${l.kind}">${l.text}</li>`).join('');
+  ol.scrollTop = ol.scrollHeight;
+}
+
+function renderCombat() {
+  const r = app.lastCombat; if (!r) return;
+  const html = r.volleys.map(v => {
+    const A = unit(v.attacker), D = unit(v.defender);
+    return `<p><b class="side-${A.side}">${typeName(A.type)}</b> → <b class="side-${D.side}">${typeName(D.type)}</b><br>
+      <span class="muted">d20 ${v.modTot >= 0 ? '+' : ''}${v.modTot}${v.mods.length ? ` (${v.mods.map(m => `${m.label} ${m.value > 0 ? '+' : ''}${m.value}`).join(', ')})` : ''}
+      contro ${v.target} (${v.defParts.map(p => `${p.label} ${p.value}`).join(' + ')})</span></p>
+      <div class="rolls">${v.rolls.map(x => `<span class="${x.d20 === 20 ? 'crit' : x.hit ? 'hit' : ''}" title="totale ${x.total}">${x.d20}${x.hit ? `→${x.dmg}` : ''}</span>`).join('')}</div>
+      <p>${v.hits} colpi, <b>${v.killed}</b> caduti</p>`;
+  }).join('');
+  $('#combat-detail').innerHTML = `<h3>Ultimo scontro ${r.ranged ? '(tiro)' : '(mischia)'}</h3>${html}<p class="provisional">Regole di combattimento provvisorie.</p>`;
+}

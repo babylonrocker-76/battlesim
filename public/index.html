@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BattleSim — Battaglie del XII secolo</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚔️</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=EB+Garamond:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <!-- PANNELLO CARTE (alto) -->
+  <header id="cardbar">
+    <div id="commander-slot" class="card-zone" title="Comandante"></div>
+    <div id="troop-cards" class="card-zone scroll"></div>
+    <div id="special-slots" class="card-zone"></div>
+  </header>
+
+  <main id="layout">
+    <!-- MAPPA -->
+    <section id="mapwrap">
+      <canvas id="map"></canvas>
+      <div id="map-tooltip" hidden></div>
+    </section>
+
+    <!-- PANNELLO DESTRO: statistiche e azioni -->
+    <aside id="sidepanel">
+      <div class="panel" id="game-info"></div>
+      <div class="panel" id="selection-info"><h3>Selezione</h3><p class="muted">Seleziona un plotone sulla mappa o una carta.</p></div>
+      <div class="panel" id="hex-info"></div>
+      <div class="panel actions">
+        <button id="btn-endturn" class="primary">Fine turno</button>
+        <button id="btn-deselect">Annulla selezione</button>
+      </div>
+      <div class="panel" id="army-stats"></div>
+      <div class="panel" id="combat-detail"><h3>Ultimo scontro</h3><p class="muted">Nessuno scontro.</p></div>
+      <div class="panel grow" id="log-panel"><h3>Cronaca</h3><ol id="log"></ol></div>
+    </aside>
+  </main>
+
+  <!-- LOBBY -->
+  <div id="lobby" class="overlay">
+    <div class="lobby-box">
+      <h1>BattleSim</h1>
+      <p class="subtitle">Battaglie campali del XII secolo</p>
+      <label>Il tuo nome <input id="player-name" maxlength="24" placeholder="Es. Guglielmo"></label>
+      <div class="lobby-cols">
+        <div>
+          <h2>Nuova battaglia</h2>
+          <div id="scenario-list"></div>
+          <button id="btn-create" class="primary">Crea partita</button>
+        </div>
+        <div>
+          <h2>Unisciti</h2>
+          <label>Codice partita <input id="join-code" maxlength="6" placeholder="ABC123"></label>
+          <button id="btn-join">Entra</button>
+          <h3>Partite aperte</h3>
+          <ul id="open-games"><li class="muted">Nessuna partita aperta.</li></ul>
+        </div>
+      </div>
+      <p id="lobby-error" class="error"></p>
+    </div>
+  </div>
+
+  <div id="toast" hidden></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,207 @@
+// Stato e logica autoritativa di una partita.
+import { generateMap, SCENARIOS } from '../shared/scenarios.js';
+import { DEFAULT_ARMY, typeInfo, typeName } from '../shared/troops.js';
+import { SPECIAL_CARDS, HAND_SIZE } from '../shared/specialCards.js';
+import { resolveAttack, aliveMen, rollDice } from '../shared/combat.js';
+import { reachable, attackTargets, unitAt } from '../shared/rules.js';
+import { distance } from '../shared/hex.js';
+
+const SIDES = ['red', 'blue'];
+export const SIDE_NAME = { red: 'Rosso', blue: 'Blu' };
+
+export class Game {
+  constructor(code, scenario, seed = Math.floor(Math.random() * 1e9)) {
+    if (!SCENARIOS[scenario]) throw new Error('Scenario sconosciuto');
+    this.code = code;
+    this.scenario = scenario;
+    this.seed = seed;
+    this.map = generateMap(scenario, seed);
+    this.players = { red: null, blue: null };
+    this.phase = 'waiting';
+    this.turn = 1;
+    this.active = 'red';
+    this.winner = null;
+    this.log = [];
+    this.createdAt = Date.now();
+    this.setupArmies();
+  }
+
+  addLog(text, kind = 'info') {
+    this.log.push({ t: Date.now(), turn: this.turn, text, kind });
+    if (this.log.length > 300) this.log.shift();
+  }
+
+  setupArmies() {
+    this.units = [];
+    this.hands = {};
+    let n = 0;
+    for (const side of SIDES) {
+      const zone = this.map.deploy[side];
+      const used = new Set();
+      const rows = this.map.rows;
+      const front = side === 'red' ? 2 : this.map.cols - 3;
+      const back = side === 'red' ? 0 : this.map.cols - 1;
+      const troops = DEFAULT_ARMY.filter(t => t !== 'comandante');
+      const plan = troops.map((t, i) => ({
+        type: t,
+        col: ['arciere'].includes(t) ? back : front,
+        row: Math.round(2 + (i * (rows - 5)) / (troops.length - 1)),
+      }));
+      plan.push({ type: 'comandante', col: side === 'red' ? 1 : this.map.cols - 2, row: Math.floor(rows / 2) });
+      for (const p of plan) {
+        // esagono di schieramento libero più vicino a quello pianificato
+        const spot = zone.filter(h => !used.has(`${h.col},${h.row}`))
+          .sort((a, b) => distance(a, p) - distance(b, p))[0];
+        used.add(`${spot.col},${spot.row}`);
+        const info = typeInfo(p.type);
+        this.units.push({
+          id: `${side[0]}${++n}`, side, type: p.type,
+          col: spot.col, row: spot.row,
+          men: Array(info.men).fill(info.hp),
+          moved: false, attacked: false, effects: {},
+        });
+      }
+      const ids = Object.keys(SPECIAL_CARDS);
+      this.hands[side] = Array.from({ length: HAND_SIZE }, (_, i) => ({
+        uid: `${side}-c${i}`, card: ids[Math.floor(Math.random() * ids.length)],
+      }));
+    }
+  }
+
+  join(name, token) {
+    for (const s of SIDES) if (this.players[s]?.token === token) { this.players[s].connected = true; return s; }
+    const free = SIDES.find(s => !this.players[s]);
+    if (!free) return 'spectator';
+    this.players[free] = { name: String(name || SIDE_NAME[free]).slice(0, 24), token, connected: true };
+    this.addLog(`${this.players[free].name} guida l'esercito ${SIDE_NAME[free]}.`);
+    if (this.players.red && this.players.blue && this.phase === 'waiting') {
+      this.phase = 'playing';
+      this.addLog(`La battaglia ha inizio! Turno 1: muove ${SIDE_NAME.red}.`, 'turn');
+    }
+    return free;
+  }
+
+  disconnect(token) {
+    for (const s of SIDES) if (this.players[s]?.token === token) this.players[s].connected = false;
+  }
+
+  unit(id) { return this.units.find(u => u.id === id); }
+
+  check(side, unitId) {
+    if (this.phase !== 'playing') throw new Error('La partita non è in corso');
+    if (side !== this.active) throw new Error('Non è il tuo turno');
+    if (unitId === undefined) return null;
+    const u = this.unit(unitId);
+    if (!u || u.side !== side || aliveMen(u) === 0) throw new Error('Unità non valida');
+    return u;
+  }
+
+  action(side, a) {
+    switch (a.type) {
+      case 'move': return this.move(side, a.unitId, a.col, a.row);
+      case 'attack': return this.attack(side, a.unitId, a.targetId);
+      case 'card': return this.playCard(side, a.cardUid, a.unitId);
+      case 'endTurn': return this.endTurn(side);
+      default: throw new Error('Azione sconosciuta');
+    }
+  }
+
+  move(side, unitId, col, row) {
+    const u = this.check(side, unitId);
+    if (u.moved) throw new Error('Questa unità ha già mosso');
+    const dest = reachable(this.map, this.units, u).find(h => h.col === col && h.row === row);
+    if (!dest) throw new Error('Destinazione non raggiungibile');
+    u.col = col; u.row = row; u.moved = true;
+    return null;
+  }
+
+  attack(side, unitId, targetId) {
+    const u = this.check(side, unitId);
+    if (u.attacked) throw new Error('Questa unità ha già attaccato');
+    const t = attackTargets(this.units, u).find(x => x.id === targetId);
+    if (!t) throw new Error('Bersaglio fuori portata');
+    const def = this.unit(targetId);
+    const terr = x => this.map.terrain[x.row * this.map.cols + x.col];
+    const cmdAdj = x => this.units.some(c => c.side === x.side && c.type === 'comandante' && aliveMen(c) > 0 && distance(c, x) === 1);
+    const result = resolveAttack(u, def, {
+      ranged: t.ranged,
+      attackerTerrain: terr(u), defenderTerrain: terr(def),
+      commanderAdjacent: cmdAdj(u), defenderCommanderAdjacent: cmdAdj(def),
+    });
+    u.attacked = true; u.moved = true;
+    delete u.effects.attackBonus; delete u.effects.rangeBonus;
+    for (const v of result.volleys) {
+      const A = this.unit(v.attacker), D = this.unit(v.defender);
+      const verb = v === result.volleys[0] ? (t.ranged ? 'tira su' : 'attacca') : 'risponde a';
+      this.addLog(`${typeName(A.type)} (${SIDE_NAME[A.side]}) ${verb} ${typeName(D.type)}: ${v.hits}/${v.rolls.length} colpi, ${v.killed} caduti` +
+        (aliveMen(D) === 0 ? ` — plotone distrutto!` : ''), 'combat');
+    }
+    this.checkVictory();
+    return { attackerId: u.id, defenderId: def.id, ...result };
+  }
+
+  playCard(side, cardUid, unitId) {
+    const u = this.check(side, unitId);
+    const hand = this.hands[side];
+    const i = hand.findIndex(c => c.uid === cardUid);
+    if (i < 0) throw new Error('Carta non disponibile');
+    const card = SPECIAL_CARDS[hand[i].card];
+    const info = typeInfo(u.type);
+    if (card.cavalryOnly && !info.mounted) throw new Error('Carta utilizzabile solo dalla cavalleria');
+    if (card.archerOnly && u.type !== 'arciere') throw new Error('Carta utilizzabile solo dagli arcieri');
+    let extra = '';
+    switch (card.id) {
+      case 'carica': u.effects.attackBonus = (u.effects.attackBonus ?? 0) + 3; break;
+      case 'muro_scudi': u.effects.acBonus = 2; break;
+      case 'pioggia_frecce': u.effects.rangeBonus = 2; u.effects.attackBonus = (u.effects.attackBonus ?? 0) + 1; break;
+      case 'grido': u.moved = false; u.attacked = false; break;
+      case 'marcia_forzata': u.effects.moveBonus = 2; break;
+      case 'cerusico': {
+        let pts = rollDice('1d6');
+        extra = ` (+${pts} PV)`;
+        // cura gli uomini feriti, poi rialza un caduto
+        for (let j = 0; j < u.men.length && pts > 0; j++) {
+          if (u.men[j] > 0 && u.men[j] < info.hp) { const d = Math.min(pts, info.hp - u.men[j]); u.men[j] += d; pts -= d; }
+        }
+        const dead = u.men.findIndex(h => h === 0);
+        if (pts > 0 && dead >= 0) u.men[dead] = Math.min(info.hp, pts);
+        break;
+      }
+    }
+    hand.splice(i, 1);
+    this.addLog(`${SIDE_NAME[side]} gioca «${card.name}» su ${typeName(u.type)}${extra}.`, 'card');
+    return null;
+  }
+
+  endTurn(side) {
+    this.check(side);
+    for (const u of this.units) if (u.side === side) { u.moved = false; u.attacked = false; delete u.effects.moveBonus; }
+    this.active = side === 'red' ? 'blue' : 'red';
+    if (this.active === 'red') this.turn++;
+    for (const u of this.units) if (u.side === this.active) delete u.effects.acBonus;
+    this.addLog(`Turno ${this.turn}: muove ${SIDE_NAME[this.active]}.`, 'turn');
+    return null;
+  }
+
+  checkVictory() {
+    for (const side of SIDES) {
+      const own = this.units.filter(u => u.side === side);
+      const cmd = own.find(u => u.type === 'comandante');
+      if ((cmd && aliveMen(cmd) === 0) || own.every(u => aliveMen(u) === 0)) {
+        this.winner = side === 'red' ? 'blue' : 'red';
+        this.phase = 'ended';
+        this.addLog(`Vittoria dell'esercito ${SIDE_NAME[this.winner]}!`, 'victory');
+        return;
+      }
+    }
+  }
+
+  publicState() {
+    return {
+      code: this.code, scenario: this.scenario, seed: this.seed,
+      phase: this.phase, turn: this.turn, active: this.active, winner: this.winner,
+      players: Object.fromEntries(SIDES.map(s => [s, this.players[s] && { name: this.players[s].name, connected: this.players[s].connected }])),
+      units: this.units, hands: this.hands, log: this.log.slice(-80),
+    };
+  }
+}

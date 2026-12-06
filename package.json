@@ -1,0 +1,19 @@
+{
+  "name": "battlesim",
+  "version": "0.1.0",
+  "description": "Simulatore di battaglie medievali (XII secolo) multiplayer da browser",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}

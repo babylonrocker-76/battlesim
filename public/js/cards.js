@@ -1,0 +1,47 @@
+// Rendering delle carte (comandante, truppe, speciali) nella barra superiore.
+import { typeInfo, typeName } from '/shared/troops.js';
+import { SPECIAL_CARDS, HAND_SIZE } from '/shared/specialCards.js';
+import { SIDE_COLOR } from './mapRenderer.js';
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+export function troopCardHTML(u, { selected = false, active = false } = {}) {
+  const info = typeInfo(u.type);
+  const alive = u.men.filter(h => h > 0).length;
+  const list = arr => arr.length ? arr.map(typeName).join(', ') : 'nessuno';
+  const cls = ['card', u.type === 'comandante' ? 'commander' : '', selected ? 'selected' : '',
+    alive === 0 ? 'dead' : '', active && u.moved && u.attacked ? 'spent' : ''].join(' ');
+  const status = alive === 0 ? '☠' : active ? `${u.moved ? '' : '👣'}${u.attacked ? '' : '⚔'}` : '';
+  const pips = u.men.map(h => `<i class="${h <= 0 ? 'down' : h < info.hp ? 'hurt' : ''}" title="${h}/${info.hp} PV"></i>`).join('');
+  return `<div class="${cls}" data-unit="${u.id}" title="${esc(info.description)}">
+    <div class="side-strip" style="background:${SIDE_COLOR[u.side]}"></div>
+    <div class="head"><span class="icon">${info.icon}</span><span class="name">${esc(info.name)}</span></div>
+    <div class="stats">
+      <span title="Classe armatura">🛡 <b>${info.armorClass}</b></span><span title="Danno">⚔ <b>${info.damage}</b></span>
+      <span title="Punti vita per uomo">❤ <b>${info.hp}</b></span><span title="Uomini vivi">👥 <b>${alive}/${info.men}</b></span>
+    </div>
+    <div class="tags"><span class="b" title="Bonus contro">▲ ${esc(list(info.bonusVs))}</span><br><span class="m" title="Malus contro">▼ ${esc(list(info.malusVs))}</span></div>
+    <div class="men">${pips}<span class="status">${status}</span></div>
+  </div>`;
+}
+
+export function specialCardHTML(c, selected) {
+  if (!c) return `<div class="card slot-empty">slot vuoto</div>`;
+  const s = SPECIAL_CARDS[c.card];
+  return `<div class="card special ${selected ? 'selected' : ''}" data-special="${c.uid}">
+    <div class="head"><span class="icon">${s.icon}</span><span class="name">${esc(s.name)}</span></div>
+    <div class="text">${esc(s.text)}</div>
+  </div>`;
+}
+
+export function renderCardbar(els, state, mySide, sel) {
+  const side = mySide === 'spectator' ? 'red' : mySide;
+  const own = state.units.filter(u => u.side === side);
+  const isActive = state.active === side && state.phase === 'playing';
+  const cmd = own.find(u => u.type === 'comandante');
+  els.commander.innerHTML = cmd ? troopCardHTML(cmd, { selected: sel.unitId === cmd.id, active: isActive }) : '';
+  els.troops.innerHTML = own.filter(u => u.type !== 'comandante')
+    .map(u => troopCardHTML(u, { selected: sel.unitId === u.id, active: isActive })).join('');
+  const hand = mySide === 'spectator' ? [] : state.hands[side];
+  els.special.innerHTML = Array.from({ length: HAND_SIZE }, (_, i) => specialCardHTML(hand[i], hand[i] && sel.cardUid === hand[i].uid)).join('');
+}
