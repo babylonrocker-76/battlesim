@@ -1,0 +1,50 @@
+// ============================================================================
+//  ORO — la risorsa principale della campagna (fiorini d'oro).
+//  Tutti i valori sono PROVVISORI: si bilanciano qui.
+// ============================================================================
+import { TROOP_TYPES, DEFAULT_ARMY, typeInfo } from './troops.js';
+import { HEROES } from './heroes.js';
+
+export const ECONOMY = {
+  startGold: 150,
+  // entrate giornaliere per città posseduta (per grandezza) e per castello
+  cityIncome: { 3: 20, 2: 12, 1: 6, castle: 4 },
+  // bottino una tantum quando si conquista una città
+  cityPlunder: { 3: 40, 2: 25, 1: 12, castle: 8 },
+  upkeepPerPlatoon: 1,     // paga giornaliera di ogni plotone
+  // costo di un uomo per tipo di truppa (reintegro e nuovi plotoni)
+  manCost: { milizia: 2, fanteria_leggera: 3, arciere: 4, picchiere: 4, spadaccino: 5, cavalleria_leggera: 8, cavalleria_pesante: 12, comandante: 10 },
+  newPlatoonFee: 10,       // in più per arruolare un plotone nuovo
+  maxPlatoons: 10,         // plotoni al massimo, comandante compreso
+  plunderShare: 0.25,      // quota dell'oro dello sconfitto che va al vincitore
+  // guarigione dei feriti: quota dei PV massimi recuperata ogni giorno
+  healRate: 1 / 3,         // in marcia: guariti del tutto in 3 giorni
+  healRateCity: 2 / 3,     // fermi in una propria città: in 2 giorni
+};
+
+// tipi di truppa arruolabili (il comandante si reintegra soltanto)
+export const RECRUITABLE = Object.keys(TROOP_TYPES);
+
+// PV massimi di un uomo del plotone (il comandante ha quelli dell'eroe)
+export function maxHp(type, heroId) {
+  return type === 'comandante' && HEROES[heroId] ? HEROES[heroId].stats.hp : typeInfo(type).hp;
+}
+export const fullMen = type => typeInfo(type).men;
+
+export function refillCost(unit) {
+  return Math.max(0, fullMen(unit.type) - unit.men.length) * ECONOMY.manCost[unit.type];
+}
+export function newPlatoonCost(type) {
+  return fullMen(type) * ECONOMY.manCost[type] + ECONOMY.newPlatoonFee;
+}
+export function cityIncome(city) {
+  return city.kind === 'castle' ? ECONOMY.cityIncome.castle : ECONOMY.cityIncome[city.size] ?? 0;
+}
+export function cityPlunder(city) {
+  return city.kind === 'castle' ? ECONOMY.cityPlunder.castle : ECONOMY.cityPlunder[city.size] ?? 0;
+}
+
+// esercito iniziale della campagna: stesso esercito della battaglia libera
+export function startingUnits(heroId) {
+  return DEFAULT_ARMY.map((type, i) => ({ id: `${heroId}-${i + 1}`, type, men: Array(fullMen(type)).fill(maxHp(type, heroId)) }));
+}

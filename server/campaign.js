@@ -7,6 +7,8 @@ import {
   campaignDate, campaignTerrainInfo,
 } from '../shared/campaignMap.js';
 import { distance, neighbors } from '../shared/hex.js';
+import { ECONOMY, RECRUITABLE, maxHp, fullMen, refillCost, newPlatoonCost, cityIncome, cityPlunder, startingUnits } from '../shared/economy.js';
+import { typeName } from '../shared/troops.js';
 
 // città di partenza di ogni condottiero (estendibile)
 export const HERO_HOME = {
@@ -34,6 +36,7 @@ export class Campaign {
         player: null, token: null, connected: false,
         mp: movePointsFor(hero), status: 'ready', battle: null, routedDays: 0, done: false,
         wins: 0, losses: 0, lastPath: null,
+        gold: ECONOMY.startGold, units: startingUnits(hero), nextUnit: 100,
       };
     });
     this.addLog(`${campaignDate(1)}: i condottieri radunano le loro compagnie.`);
@@ -108,7 +111,9 @@ export class Campaign {
     if (!c || this.owners[c.id] === a.hero) return;
     const prev = this.owners[c.id];
     this.owners[c.id] = a.hero;
-    this.addLog(`${HEROES[a.hero].name} entra in ${c.name}${prev ? `, strappandola a ${HEROES[prev].name}` : ''}.`, 'city');
+    const loot = cityPlunder(c);
+    a.gold += loot;
+    this.addLog(`${HEROES[a.hero].name} entra in ${c.name}${prev ? `, strappandola a ${HEROES[prev].name}` : ''} (bottino: ${loot} fiorini).`, 'city');
   }
 
   // ---------------------------------------------------------------- battaglie
@@ -125,23 +130,124 @@ export class Campaign {
     return info;
   }
 
-  finishBattle(code, winnerHero) {
+  // units: i plotoni della partita tattica a fine battaglia (con cid = id del plotone di campagna)
+  finishBattle(code, winnerHero, units = null) {
     const b = this.battles[code];
     if (!b || b.over) return null;
     b.over = true; b.winner = winnerHero ?? null;
     const att = this.army(b.attacker), def = this.army(b.defender);
     for (const x of [att, def]) { x.status = 'ready'; x.battle = null; }
+    if (units) for (const x of [att, def]) this.applyLosses(x, units);
     if (!winnerHero) { this.addLog(`La battaglia ${b.place} si chiude senza vincitori.`); return b; }
     const win = this.army(winnerHero), lose = win === att ? def : att;
     win.wins++; lose.losses++;
+    const loot = Math.floor(lose.gold * ECONOMY.plunderShare);
+    lose.gold -= loot; win.gold += loot;
     // l'attaccante vittorioso occupa il campo (e la città, se c'è)
     if (win === att) { win.col = b.col; win.row = b.row; this.claim(win); }
     // lo sconfitto ripiega in una sua città libera, altrimenti si ritira lontano dal vincitore
     const retreat = this.retreatHex(lose, win);
     lose.status = 'routed'; lose.routedDays = ROUT_DAYS; lose.col = retreat.col; lose.row = retreat.row; lose.mp = 0; lose.lastPath = null;
-    const home = { name: retreat.name ?? this.placeName(retreat.col, retreat.row).replace(/^(a|presso|in) /, '') };
-    this.addLog(`${HEROES[win.hero].name} vince la battaglia ${b.place}; ${HEROES[lose.hero].name} ripiega su ${home.name}.`, 'victory');
+    const where = retreat.name ? `su ${retreat.name}` : this.placeName(retreat.col, retreat.row);
+    this.addLog(`${HEROES[win.hero].name} vince la battaglia ${b.place}${loot ? ` e cattura ${loot} fiorini` : ''}; ${HEROES[lose.hero].name} ripiega ${where}.`, 'victory');
     return b;
+  }
+
+  // riporta sull'esercito di campagna morti e feriti della battaglia tattica
+  applyLosses(a, units) {
+    const before = this.menOf(a);
+    a.units = a.units.map(u => {
+      const g = units.find(x => x.cid === u.id);
+      if (!g) return u;
+      const men = g.men.filter(h => h > 0);
+      if (u.type === 'comandante' && !men.length) men.push(1); // l'eroe si salva a stento
+      return { ...u, men };
+    }).filter(u => u.men.length);
+    const dead = before - this.menOf(a), hurt = a.units.reduce((n, u) => n + u.men.filter(h => h < maxHp(u.type, a.hero)).length, 0);
+    if (dead || hurt) this.addLog(`${HEROES[a.hero].name}: ${dead} caduti e ${hurt} feriti.`, 'battle');
+  }
+  menOf(a) { return a.units.reduce((n, u) => n + u.men.length, 0); }
+
+  // ---------------------------------------------------------------- oro e reclutamento
+  incomeOf(hero) {
+    return this.map.cities.filter(c => this.owners[c.id] === hero).reduce((n, c) => n + cityIncome(c), 0);
+  }
+  upkeepOf(a) { return a.units.length * ECONOMY.upkeepPerPlatoon; }
+  inOwnCity(a) {
+    const c = this.map.cities.find(c => c.col === a.col && c.row === a.row);
+    return c && this.owners[c.id] === a.hero ? c : null;
+  }
+  canRecruit(a) {
+    if (a.status === 'battle') throw new Error('Il tuo esercito è impegnato in battaglia');
+    const c = this.inOwnCity(a);
+    if (!c) throw new Error('Si arruola solo dentro una tua città o un tuo castello');
+    return c;
+  }
+  // reintegra un plotone fino a pieno organico
+  recruit(token, unitId) {
+    const a = this.armyOf(token);
+    if (!a) throw new Error('Non comandi nessun esercito');
+    return this.refill(a, unitId);
+  }
+  refill(a, unitId) {
+    const c = this.canRecruit(a), u = a.units.find(x => x.id === unitId);
+    if (!u) throw new Error('Plotone sconosciuto');
+    const cost = refillCost(u), n = fullMen(u.type) - u.men.length;
+    if (!n) throw new Error('Il plotone è già al completo');
+    if (cost > a.gold) throw new Error(`Servono ${cost} fiorini, ne hai ${a.gold}`);
+    a.gold -= cost;
+    for (let i = 0; i < n; i++) u.men.push(maxHp(u.type, a.hero));
+    this.addLog(`${HEROES[a.hero].name} arruola ${n} uomini a ${c.name} per ${typeName(u.type)} (${cost} fiorini).`, 'gold');
+    return { cost };
+  }
+  // arruola un nuovo plotone
+  raise(token, type) {
+    const a = this.armyOf(token);
+    if (!a) throw new Error('Non comandi nessun esercito');
+    return this.raisePlatoon(a, type);
+  }
+  raisePlatoon(a, type) {
+    const c = this.canRecruit(a);
+    if (!RECRUITABLE.includes(type)) throw new Error('Truppa sconosciuta');
+    if (a.units.length >= ECONOMY.maxPlatoons) throw new Error(`Al massimo ${ECONOMY.maxPlatoons} plotoni`);
+    const cost = newPlatoonCost(type);
+    if (cost > a.gold) throw new Error(`Servono ${cost} fiorini, ne hai ${a.gold}`);
+    a.gold -= cost;
+    a.units.push({ id: `${a.hero}-${a.nextUnit++}`, type, men: Array(fullMen(type)).fill(maxHp(type, a.hero)) });
+    this.addLog(`${HEROES[a.hero].name} assolda un plotone di ${typeName(type)} a ${c.name} (${cost} fiorini).`, 'gold');
+    return { cost };
+  }
+
+  // a fine giornata: entrate, paga delle truppe, guarigione dei feriti
+  dailyUpkeep(a) {
+    const income = this.incomeOf(a.hero), upkeep = this.upkeepOf(a);
+    a.gold += income;
+    if (a.gold >= upkeep) a.gold -= upkeep;
+    else {
+      a.gold = 0;
+      // paga in arretrato: un uomo per plotone diserta (mai il comandante)
+      let gone = 0;
+      for (const u of a.units) if (u.type !== 'comandante' && u.men.length) { u.men.pop(); gone++; }
+      a.units = a.units.filter(u => u.men.length);
+      if (gone) this.addLog(`Le genti di ${HEROES[a.hero].name} non hanno la paga: ${gone} disertori.`, 'battle');
+    }
+    if (a.status === 'battle') return;
+    const rate = this.inOwnCity(a) ? ECONOMY.healRateCity : ECONOMY.healRate;
+    for (const u of a.units) {
+      const m = maxHp(u.type, a.hero), step = Math.ceil(m * rate);
+      u.men = u.men.map(h => Math.min(m, h + step));
+    }
+  }
+
+  // il computer rimpolpa l'esercito quando è in una sua città
+  aiRecruit(a) {
+    if (a.status !== 'ready' || !this.inOwnCity(a)) return;
+    for (const u of [...a.units].sort((x, y) => (x.type === 'comandante') - (y.type === 'comandante'))) {
+      if (refillCost(u) && refillCost(u) <= a.gold - 20) this.refill(a, u.id);
+    }
+    const plan = ['picchiere', 'arciere', 'cavalleria_leggera', 'spadaccino', 'fanteria_leggera'];
+    const type = plan[a.units.length % plan.length];
+    if (a.units.length < 8 && newPlatoonCost(type) <= a.gold - 40) this.raisePlatoon(a, type);
   }
 
   retreatHex(lose, win) {
@@ -180,7 +286,9 @@ export class Campaign {
     for (const a of this.armies.filter(a => !a.token)) {
       const r = this.aiTurn(a);
       if (r?.battle) events.push(r.battle);
+      this.aiRecruit(a);
     }
+    for (const a of this.armies) this.dailyUpkeep(a);
     this.day++;
     for (const a of this.armies) {
       a.done = false;
@@ -203,6 +311,17 @@ export class Campaign {
       .sort((x, y) => distance(x, a) - distance(y, a))[0];
     if (prey) return this.moveArmy(a, prey.col, prey.row);
     const spots = [...reach.values()].filter(n => n.cost > 0);
+    // esercito decimato o senza più città: torna (o va) a una città dove arruolare
+    const men = this.menOf(a), owned = this.map.cities.filter(c => this.owners[c.id] === a.hero);
+    if ((men < 30 || !owned.length) && !this.inOwnCity(a)) {
+      const free = c => !this.armies.some(o => o !== a && o.col === c.col && o.row === c.row);
+      const goal = (owned.length ? owned : this.map.cities).filter(free).sort((x, y) => distance(x, a) - distance(y, a))[0];
+      if (goal) {
+        const best = spots.sort((x, y) => distance(x, goal) - distance(y, goal))[0];
+        if (best && distance(best, goal) < distance(a, goal)) return this.moveArmy(a, best.col, best.row);
+      }
+      return null;
+    }
     const freeCity = this.map.cities.filter(c => !this.owners[c.id] && distance(c, home) <= 6 && reach.has(`${c.col},${c.row}`))[0];
     let target = freeCity ? reach.get(`${freeCity.col},${freeCity.row}`) : null;
     if (!target && this.rand() < 0.5) {
@@ -217,7 +336,7 @@ export class Campaign {
   publicState() {
     return {
       code: this.code, day: this.day, date: campaignDate(this.day),
-      armies: this.armies.map(({ token, ...a }) => ({ ...a, human: !!token })),
+      armies: this.armies.map(({ token, ...a }) => ({ ...a, human: !!token, income: this.incomeOf(a.hero), upkeep: this.upkeepOf(a) })),
       owners: this.owners, battles: this.battles, log: this.log.slice(-60),
     };
   }

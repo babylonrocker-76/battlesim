@@ -7,6 +7,8 @@ import { SCENARIOS } from '/shared/scenarios.js';
 import { renderCampaign, CHEX, hexPath } from './campaignRenderer.js';
 import { heroArtSVG } from './heroArt.js';
 import { sound } from './audio.js';
+import { ECONOMY, RECRUITABLE, maxHp, fullMen, refillCost, newPlatoonCost } from '/shared/economy.js';
+import { typeInfo, typeName } from '/shared/troops.js';
 
 const $ = s => document.querySelector(s);
 const socket = io();
@@ -326,15 +328,44 @@ function renderSide() {
       : '<div class="c-status">Marcia conclusa per oggi: premi <b>Fine giornata</b>.</div>';
     $('#c-me').innerHTML = `<h3>Il tuo esercito</h3><div class="c-hero">${portrait(me.hero)}<div><div class="name">${h.name}</div>
       <div class="sub">${h.company} · ${owned(me.hero)} città</div><div class="sub">${me.wins} vittorie · ${me.losses} sconfitte</div></div></div>
+      <div class="c-gold" title="Entrate dalle città meno la paga delle truppe">💰 <b>${me.gold}</b> fiorini <span>${me.income - me.upkeep >= 0 ? '+' : '−'}${Math.abs(me.income - me.upkeep)} al giorno (città +${me.income}, paga −${me.upkeep})</span></div>
       <div class="c-mp"><small><span>Marcia di oggi</span><span>${(+me.mp.toFixed(1))} / ${max}</span></small><div class="bar"><i style="width:${100 * me.mp / max}%"></i></div></div>${st}`;
+    renderTroops(me);
   } else $('#c-me').innerHTML = '<h3>Spettatore</h3><p class="muted">Tutti i condottieri sono già guidati da qualcuno.</p>';
   $('#c-armies').innerHTML = `<h3>Condottieri</h3>${s.armies.map(a => `<div class="c-army ${a.hero === app.hero ? 'me' : ''}" data-hero="${a.hero}">
     <div class="dot" style="border-color:${HEROES[a.hero].palette.accent}">${heroArtSVG(a.hero, 'dt' + a.hero)}</div>
     <div class="info"><b>${HEROES[a.hero].name}</b><span>${a.human ? a.player + (a.connected ? '' : ' (assente)') : 'computer'}${a.status === 'battle' ? ' · ⚔ in battaglia' : a.status === 'routed' ? ' · in riordino' : a.human && a.done ? ' · ha finito' : ''}</span></div>
-    <div class="score"><b>${owned(a.hero)}</b> città<br>${a.wins}V · ${a.losses}S</div></div>`).join('')}`;
+    <div class="score"><b>${owned(a.hero)}</b> città · ${a.units.reduce((n, u) => n + u.men.length, 0)} uomini<br>💰 ${a.gold} · ${a.wins}V ${a.losses}S</div></div>`).join('')}`;
   $('#c-log').innerHTML = [...s.log].reverse().map(l => `<li class="${l.kind}">${l.text}</li>`).join('');
   $('#c-endday').disabled = !me || me.done || me.status === 'battle';
 }
+// truppe dell'esercito: forza, feriti, reintegro e nuovi plotoni (solo in una propria città)
+function renderTroops(me) {
+  const city = map.cities.find(c => c.col === me.col && c.row === me.row && app.state.owners[c.id] === me.hero);
+  const canBuy = city && me.status !== 'battle';
+  const rows = me.units.map(u => {
+    const info = typeInfo(u.type), full = fullMen(u.type), m = maxHp(u.type, me.hero);
+    const hurt = u.men.filter(h => h < m).length, cost = refillCost(u), miss = full - u.men.length;
+    const name = u.type === 'comandante' ? `${HEROES[me.hero].name.split(' ').at(-1)} e scorta` : typeName(u.type);
+    return `<div class="c-unit"><span class="ic">${info.icon}</span><div class="nm"><b>${name}</b>
+      <span>${u.men.length}/${full} uomini${hurt ? ` · <span class="c-hurt">${hurt} feriti</span>` : ''}</span>
+      <div class="bar"><i style="width:${100 * u.men.length / full}%"></i><em style="width:${100 * hurt / full}%"></em></div></div>
+      ${miss ? `<button data-refill="${u.id}" ${canBuy && cost <= me.gold ? '' : 'disabled'} title="Reintegra ${miss} uomini">+${miss} · ${cost}💰</button>` : ''}</div>`;
+  }).join('');
+  const shop = canBuy ? `<div class="c-shop"><small>Assolda un nuovo plotone a ${city.name} (${me.units.length}/${ECONOMY.maxPlatoons}):</small>
+      <div class="c-shop-grid">${RECRUITABLE.map(t => `<button data-raise="${t}" ${newPlatoonCost(t) <= me.gold && me.units.length < ECONOMY.maxPlatoons ? '' : 'disabled'} title="${typeName(t)}: ${fullMen(t)} uomini">
+        ${typeInfo(t).icon} ${typeInfo(t).name.replace('Fanteria pesante — ', '')}<b>${newPlatoonCost(t)}💰</b></button>`).join('')}</div></div>`
+    : '<p class="muted c-shop-note">Si arruola e si reintegra solo dentro una tua città o un tuo castello. I feriti guariscono in 3 giorni (2 fermi in una tua città).</p>';
+  $('#c-troops').innerHTML = `<h3>Truppe · ${me.units.reduce((n, u) => n + u.men.length, 0)} uomini</h3>${rows}${shop}`;
+}
+$('#c-troops').addEventListener('click', e => {
+  const r = e.target.closest('[data-refill]'), n = e.target.closest('[data-raise]');
+  if (!r && !n) return;
+  socket.emit(r ? 'campaign:recruit' : 'campaign:raise', r ? { unitId: r.dataset.refill } : { type: n.dataset.raise }, res => {
+    if (!res.ok) { toast(res.error); sound.play('error'); return; }
+    sound.play('select'); toast(`Pagati ${res.cost} fiorini`);
+  });
+});
 $('#c-armies').addEventListener('click', e => {
   const r = e.target.closest('[data-hero]'); if (!r) return;
   const a = app.state.armies.find(x => x.hero === r.dataset.hero);

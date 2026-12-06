@@ -40,7 +40,7 @@ const broadcast = g => {
   if (g.phase === 'ended' && g.campaign && !g.campaignDone) {
     g.campaignDone = true;
     const c = campaigns.get(g.campaign.code);
-    if (c) { c.finishBattle(g.code, g.heroes[g.winner]); broadcastCampaign(c); }
+    if (c) { c.finishBattle(g.code, g.heroes[g.winner], g.units); broadcastCampaign(c); }
   }
 };
 const broadcastCampaign = c => io.to(`camp:${c.code}`).emit('campaign', c.publicState());
@@ -49,7 +49,7 @@ const broadcastCampaign = c => io.to(`camp:${c.code}`).emit('campaign', c.public
 function campaignBattle(c) {
   return (info, att, def) => {
     const g = new Game(newCode(), info.scenario);
-    const side = a => a.token ? { name: a.player, token: a.token, hero: a.hero } : { name: 'Computer', hero: a.hero, bot: true };
+    const side = a => ({ ...(a.token ? { name: a.player, token: a.token } : { name: 'Computer', bot: true }), hero: a.hero, units: a.units });
     g.setupCampaign({ red: side(att), blue: side(def) }, { code: c.code, place: info.place, attacker: att.hero, defender: def.hero });
     games.set(g.code, g);
     if (!att.token && !def.token) { // due eserciti del computer: battaglia simulata subito
@@ -153,6 +153,8 @@ io.on('connection', socket => {
     catch (e) { ack?.({ ok: false, error: e.message }); }
   };
   socket.on('campaign:move', campAction((c, { col, row }) => c.move(camp.token, Number(col), Number(row))));
+  socket.on('campaign:recruit', campAction((c, { unitId }) => c.recruit(camp.token, String(unitId))));
+  socket.on('campaign:raise', campAction((c, { type }) => c.raise(camp.token, String(type))));
   socket.on('campaign:endDay', campAction(c => ({ next: c.endDay(camp.token) })));
 
   socket.on('disconnect', () => {

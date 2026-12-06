@@ -49,6 +49,16 @@ Dalla lobby: **Nuova campagna** (o *Entra* con il codice di un amico, *Riprendi 
   lo sconfitto ripiega e si riordina per 2 giorni.
 - **Giorni**: *Fine giornata*; quando tutti i giocatori hanno finito, muovono i condottieri del computer (difendono la loro
   terra, attaccano chi si avvicina a 5 esagoni dalla loro città, occupano città libere vicine) e inizia un nuovo giorno.
+- **Oro (fiorini) — risorsa principale** (`shared/economy.js`, valori provvisori): si parte con 150 fiorini.
+  Ogni giorno le città rendono 20/12/6 fiorini (grande/media/piccola), i castelli 4; ogni plotone costa 1 fiorino di paga.
+  Senza paga un uomo per plotone diserta. Conquistare una città dà un bottino una tantum (40/25/12, castello 8);
+  chi vince una battaglia cattura 1/4 dell'oro dello sconfitto.
+- **Perdite e feriti**: l'esercito della campagna è quello che va in battaglia e torna con morti e feriti. I morti
+  restano morti; i feriti recuperano 1/3 dei PV al giorno (guariti in 3 giorni, in 2 se fermi in una propria città).
+  Se cade il comandante, l'eroe si salva con 1 PV (la scorta va ricostituita).
+- **Reintegro a pagamento** (solo dentro una propria città o castello): si riportano i plotoni a pieno organico o se ne
+  assoldano di nuovi (max 10). Costo per uomo: milizia 2, fanteria leggera 3, arcieri e picchieri 4, spadaccini 5,
+  cavalleria leggera 8, pesante 12, scorta del comandante 10; un plotone nuovo costa 10 in più. Il computer fa lo stesso.
 - Più giocatori: ognuno entra con il codice della campagna e guida un condottiero diverso; gli altri li guida il computer.
 - Per estendere: città/castelli, strade e fiumi in `shared/campaignMap.js`; regole della campagna in `server/campaign.js`.
 

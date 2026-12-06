@@ -63,3 +63,53 @@ test('campagna: movimento, conquista e battaglia tattica con esito', () => {
   assert.equal(next.day, 2);
   assert.equal(me.mp, CAMPAIGN.mpPerDay);
 });
+
+test('campagna: perdite tra battaglie, feriti che guariscono, oro e reclutamento', async () => {
+  const { ECONOMY, refillCost } = await import('../shared/economy.js');
+  const c = new Campaign('C2', { rand: () => 0.99 });
+  c.join('Fabio', 'tok', 'sforza');
+  const me = c.army('sforza'), foe = c.army('colleoni');
+  assert.equal(me.gold, ECONOMY.startGold);
+  let game = null;
+  c.onBattle = (info, att, def) => {
+    game = new Game('G2', info.scenario);
+    game.setupCampaign({ red: { name: 'F', token: 'tok', hero: att.hero, units: att.units }, blue: { name: 'PC', hero: def.hero, bot: true, units: def.units } }, { code: c.code, place: info.place });
+    return game.code;
+  };
+  // l'esercito ha già perso 4 uomini: la battaglia tattica parte con i superstiti
+  me.units[1].men = me.units[1].men.slice(0, 6);
+  const n = neighbors(foe.col, foe.row, c.map.cols, c.map.rows).find(h => ['plain', 'farmland', 'forest', 'hill'].includes(c.map.terrain[h.row * c.map.cols + h.col]));
+  Object.assign(me, { col: n.col, row: n.row, mp: 6 });
+  c.move('tok', foe.col, foe.row);
+  const gu = game.units.find(u => u.cid === me.units[1].id);
+  assert.equal(gu.men.length, 6, 'perdite precedenti riportate in battaglia');
+  // esito simulato: 3 morti e 2 feriti nel plotone
+  gu.men = [0, 0, 0, 2, 3, 8, 8, 8 - 0].slice(0, 6);
+  const gold0 = foe.gold;
+  c.finishBattle('G2', 'sforza', game.units);
+  const u = me.units[1];
+  assert.equal(u.men.length, 3, 'i morti restano morti');
+  assert.ok(u.men.some(h => h < 8), 'i feriti restano feriti');
+  assert.ok(c.owners.bergamo === 'sforza');
+  assert.ok(me.gold > ECONOMY.startGold, 'bottino');
+  // guarigione: in 3 giorni di marcia tutti guariti
+  for (let d = 0; d < 3; d++) c.dailyUpkeep(me);
+  assert.ok(u.men.every(h => h === 8), 'feriti guariti');
+  // reintegro: solo in una propria città, pagando
+  Object.assign(me, { col: n.col, row: n.row });
+  assert.throws(() => c.recruit('tok', u.id), /città/);
+  const milano = c.map.cities.find(x => x.id === 'milano');
+  Object.assign(me, { col: milano.col, row: milano.row });
+  const cost = refillCost(u), g = me.gold;
+  c.recruit('tok', u.id);
+  assert.equal(u.men.length, 10); assert.equal(me.gold, g - cost);
+  me.gold = 5;
+  assert.throws(() => c.raise('tok', 'cavalleria_pesante'), /fiorini/);
+  me.gold = 500;
+  c.raise('tok', 'cavalleria_pesante');
+  assert.equal(me.units.at(-1).type, 'cavalleria_pesante');
+  // entrate e paga giornaliera
+  const before = me.gold, inc = c.incomeOf('sforza'), up = c.upkeepOf(me);
+  c.dailyUpkeep(me);
+  assert.equal(me.gold, before + inc - up);
+});

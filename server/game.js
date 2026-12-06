@@ -112,16 +112,40 @@ export class Game {
     return result;
   }
 
+  setupCampaignArmies(sides) {
+    const types = Object.fromEntries(SIDES.map(s => [s, sides[s].units.map(u => u.type)]));
+    const placement = DEPLOYMENTS[this.deployment].place(this.map, types);
+    this.units = [];
+    let n = 0;
+    for (const side of SIDES) {
+      const pool = [...sides[side].units];
+      for (const p of placement[side]) {
+        const k = pool.findIndex(u => u.type === p.type), src = pool.splice(k, 1)[0];
+        this.units.push({
+          id: `${side[0]}${++n}`, side, type: p.type, cid: src.id, col: p.col, row: p.row,
+          men: [...src.men], moved: false, attacked: false, effects: {},
+        });
+      }
+    }
+  }
+
   // Battaglia nata dalla campagna: i due lati sono già assegnati (giocatori o computer)
   // e gli eserciti già schierati; si gioca subito. sides = { red: {name, token, hero, bot}, blue: {...} }
+  // Se sides[s].units è dato ([{id, type, men}]) l'esercito è quello della campagna: perdite e feriti inclusi.
   setupCampaign(sides, campaign) {
+    if (sides.red.units && sides.blue.units) this.setupCampaignArmies(sides);
     for (const s of SIDES) {
       const p = sides[s];
       if (p.bot) this.bot = s;
       this.players[s] = { name: String(p.name || SIDE_NAME[s]).slice(0, 24), token: p.bot ? `bot-${this.code}-${s}` : p.token, connected: !!p.bot };
       this.heroes[s] = null;
     }
-    for (const s of SIDES) this.assignHero(s, sides[s].hero);
+    for (const s of SIDES) {
+      this.assignHero(s, sides[s].hero);
+      const cmd = this.units.find(u => u.side === s && u.type === 'comandante');
+      const from = sides[s].units?.find(x => x.id === cmd?.cid);
+      if (from) cmd.men = [...from.men];
+    }
     this.campaign = campaign;
     this.phase = 'playing';
     this.addLog(`${HEROES[this.heroes.red].name} attacca ${HEROES[this.heroes.blue].name} ${campaign.place}: gli eserciti sono schierati.`, 'turn');
