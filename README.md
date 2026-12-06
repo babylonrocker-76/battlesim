@@ -52,7 +52,7 @@ I PV sono per singolo uomo.
 | Fanteria leggera | 10 | 1d8 | 8 | — | arcieri, cav. leggera, cav. pesante |
 | Picchieri | 12 | 1d10 | 8 | cav. leggera, cav. pesante, arcieri a cavallo | — |
 | Spadaccini | 14 | 1d8 | 10 | arcieri | — |
-| Arcieri | 10 | 1d6 | 8 | milizia, fant. leggera, cav. leggera, cav. pesante | cav. leggera, cav. pesante |
+| Arcieri | 10 | 1d6 | 8 | milizia, fant. leggera | cav. leggera, cav. pesante |
 | Cavalleria leggera | 12 | 1d8 | 8 | milizia, arcieri | arcieri, picchieri |
 | Cavalleria pesante | 14 | 1d8+2 | 10 | milizia, fant. leggera, arcieri | arcieri, picchieri |
 
@@ -112,9 +112,9 @@ quando i due eserciti schierati in linea si scontrano,
    i tre scontri, le perdite per esercito e per plotone e ogni singolo tiro.
 4. **Comandante in seconda linea**: il comandante e la scorta si possono colpire solo quando è caduta
    almeno metà dei plotoni del loro schieramento.
-5. **Cavalleria e arcieri** (bonus e malus reciproci): gli arcieri usano il bonus a distanza (1° scontro
-   o tiro da lontano) e il malus in mischia; la cavalleria subisce il malus a distanza e usa il bonus in
-   mischia (scontri 2 e 3).
+5. **Cavalleria contro arcieri** (la cavalleria ha bonus e malus contro gli arcieri): subisce il malus
+   a distanza (1° scontro) e usa il bonus in mischia (scontri 2 e 3). Gli arcieri non hanno bonus
+   contro la cavalleria, solo il malus.
 
 Simulazioni: `node tools/simulate.mjs 2000` (duelli tra truppe, partite complete, eroi).
 

@@ -167,7 +167,7 @@ export function battleReportHTML(r, { units = [], heroes = {}, turn, mySide, end
         <p class="br-hint">Un pallino per soldato: <i class="pip ok"></i> illeso <i class="pip hurt"></i> ferito <i class="pip dead"></i> caduto in battaglia <i class="pip gone"></i> già caduto</p>
         <div class="br-rosters">${platoons(r, 'red')}${platoons(r, 'blue')}</div></section>
       ${rollsBlock(r, units)}
-      <p class="br-rules">1d20 + modificatori contro la CA · bonus vs: +2 al colpire e +1 al danno · malus vs: −2 e −1 (provvisori) · cavalleria e arcieri: bonus degli arcieri a distanza (1° scontro), della cavalleria in mischia · il 20 colpisce sempre, l'1 manca sempre</p>
+      <p class="br-rules">1d20 + modificatori contro la CA · bonus vs: +2 al colpire e +1 al danno · malus vs: −2 e −1 (provvisori) · cavalleria contro arcieri: malus a distanza (1° scontro), bonus in mischia · il 20 colpisce sempre, l'1 manca sempre</p>
     </div>`;
 }
 

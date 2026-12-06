@@ -214,7 +214,7 @@ test('regole 1, 3, 4: scontri simultanei, comandante in seconda linea, cavalleri
   assert.ok(r2.clashes.flatMap(c => c.phases[0].side === 'red' ? c.phases[0].rolls : c.phases[1].rolls).every(x => x.t !== 'c'), 'comandante mai colpito mentre è protetto');
   // 4) cavalleria contro arcieri
   const cav = { type: 'cavalleria_leggera' }, arc = { type: 'arciere' };
-  assert.deepEqual([activeEdge(arc, cav, { clash: 1 }).bonus, activeEdge(arc, cav, { clash: 2 }).malus], [true, true]);
+  assert.deepEqual([activeEdge(arc, cav, { clash: 1 }).bonus, activeEdge(arc, cav, { clash: 1 }).malus, activeEdge(arc, cav, { clash: 2 }).malus], [false, true, true], 'arcieri: nessun bonus contro la cavalleria');
   assert.deepEqual([activeEdge(cav, arc, { clash: 1 }).malus, activeEdge(cav, arc, { clash: 3 }).bonus], [true, true]);
-  assert.ok(activeEdge(arc, cav, { ranged: true }).bonus && activeEdge(cav, arc, {}).bonus);
+  assert.ok(!activeEdge(arc, cav, { ranged: true }).bonus && activeEdge(cav, arc, {}).bonus);
 });

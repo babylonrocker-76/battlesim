@@ -50,7 +50,7 @@ export const TROOP_TYPES = {
   arciere: {
     id: 'arciere', men: 10, mounted: false, name: 'Arcieri', icon: '🏹',
     armorClass: 10, damage: '1d6', hp: 8,
-    bonusVs: ['milizia', 'fanteria_leggera', 'cavalleria_leggera', 'cavalleria_pesante'],
+    bonusVs: ['milizia', 'fanteria_leggera'], // nessun bonus contro la cavalleria
     malusVs: ['cavalleria_leggera', 'cavalleria_pesante'],
     move: 3, range: 4, // PROVVISORIO: tiro da 2 a 4 esagoni, mischia se adiacenti
     description: 'Arcieri e balestrieri: colpiscono da lontano, soffrono la carica.',
