@@ -337,7 +337,7 @@ function openBattleReport(r = app.lastBattle) {
   if (!r) return;
   const s = app.state;
   const el = $('#battle-report');
-  el.querySelector('.br-panel').innerHTML = battleReportHTML(r, { units: s?.units, turn: r.turn ?? s?.turn, mySide: app.side, ended: s?.phase === 'ended', winner: s?.winner });
+  el.querySelector('.br-panel').innerHTML = battleReportHTML(r, { units: s?.units, heroes: s?.heroes, turn: r.turn ?? s?.turn, mySide: app.side, ended: s?.phase === 'ended', winner: s?.winner });
   el.hidden = false;
 }
 $('#battle-report').addEventListener('click', e => {
