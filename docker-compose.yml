@@ -6,3 +6,8 @@ services:
     ports:
       - "${BATTLESIM_PORT:-5000}:5000"
     restart: unless-stopped
+    volumes:
+      - battlesim-data:/app/data   # campagne e partite salvate: sopravvivono ai riavvii e agli aggiornamenti
+
+volumes:
+  battlesim-data:

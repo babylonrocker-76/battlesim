@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="/css/style.css">
   <link rel="stylesheet" href="/css/heroes.css">
   <link rel="stylesheet" href="/css/battle.css">
+  <!-- entrando in una partita da un link (es. dalla campagna) la lobby non deve comparire nemmeno per un attimo -->
+  <script>if (/[?&]partita=/.test(location.search)) document.documentElement.classList.add('entering');</script>
 </head>
 <body>
   <!-- PANNELLO CARTE (alto) -->
@@ -82,6 +84,7 @@
     </aside>
   </main>
 
+  <div id="entering-screen"><div class="es-box"><div class="es-seal">⚔</div><b>Gli eserciti si schierano…</b><span>Si prepara il campo di battaglia</span></div></div>
   <!-- LOBBY -->
   <div id="lobby" class="overlay">
     <div class="lobby-box">

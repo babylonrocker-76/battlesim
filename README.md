@@ -12,6 +12,9 @@ docker compose up -d --build
 
 Porta diversa: `BATTLESIM_PORT=8080 docker compose up -d --build`.
 
+Campagne e partite in corso si salvano su disco (volume Docker `battlesim-data`, file `stato.json`):
+un riavvio o un aggiornamento del server non le cancella. Per ricominciare da zero: `docker compose down -v`.
+
 Senza Docker (Node 20+): `npm install && npm start`.
 
 ## Come si gioca (scheletro attuale)

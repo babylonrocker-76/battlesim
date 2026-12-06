@@ -63,6 +63,7 @@ $('#scenario-list').addEventListener('click', e => {
 });
 const playerName = () => { const n = $('#player-name').value.trim(); localStorage.setItem('bs-name', n); return n; };
 function onEntered(res) {
+  document.documentElement.classList.remove('entering');
   if (!res.ok) { $('#lobby-error').textContent = res.error; history.replaceState(null, '', '/'); return; }
   if (res.hero && res.hero !== chosenHero && res.side !== 'spectator')
     setTimeout(() => toast(`${HEROES[chosenHero].name} è già dell'avversario: guiderai ${HEROES[res.hero].name}.`), 300);

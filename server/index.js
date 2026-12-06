@@ -7,6 +7,7 @@ import { Server } from 'socket.io';
 import { Game } from './game.js';
 import { SCENARIOS } from '../shared/scenarios.js';
 import { Campaign } from './campaign.js';
+import { loadState, scheduleSave } from './store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 5000;
@@ -33,7 +34,9 @@ const lobby = () => [...games.values()].filter(g => g.phase !== 'ended').map(g =
   heroes: g.heroes,
 }));
 
+const save = () => scheduleSave(() => ({ campaigns: [...campaigns.values()], games: [...games.values()] }));
 const broadcast = g => {
+  save();
   io.to(g.code).emit('state', g.publicState());
   scheduleBot(g);
   // fine di una battaglia della campagna: l'esito torna sulla mappa principale
@@ -43,7 +46,7 @@ const broadcast = g => {
     if (c) { c.finishBattle(g.code, g.heroes[g.winner], g.units); broadcastCampaign(c); }
   }
 };
-const broadcastCampaign = c => io.to(`camp:${c.code}`).emit('campaign', c.publicState());
+const broadcastCampaign = c => { save(); io.to(`camp:${c.code}`).emit('campaign', c.publicState()); };
 
 // crea la partita tattica per uno scontro della campagna (attaccante = Rosso)
 function campaignBattle(c) {
@@ -174,5 +177,19 @@ setInterval(() => {
   }
   for (const [c, k] of campaigns) if (k.createdAt < Date.now() - 7 * 86400e3 && !io.sockets.adapter.rooms.get(`camp:${c}`)?.size) campaigns.delete(c);
 }, 600e3).unref();
+
+// ripristino dello stato salvato (campagne, eserciti, battaglie in corso)
+{
+  const st = loadState();
+  for (const d of st?.games ?? []) games.set(d.code, Game.fromJSON(d));
+  for (const d of st?.campaigns ?? []) {
+    const c = Campaign.fromJSON(d);
+    c.onBattle = campaignBattle(c);
+    campaigns.set(c.code, c);
+    for (const code of Object.keys(c.battles)) if (!c.battles[code].over && !games.has(code)) c.cancelBattle(code);
+  }
+  for (const g of games.values()) scheduleBot(g);
+  if (st) console.log(`Ripristinate ${campaigns.size} campagne e ${games.size} partite`);
+}
 
 server.listen(PORT, () => console.log(`BattleSim in ascolto su http://localhost:${PORT}`));

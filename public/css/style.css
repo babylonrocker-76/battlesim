@@ -167,3 +167,13 @@ label { display: block; margin: 6px 0; }
 .campaign-entry .ce-btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .campaign-entry .ce-join { display: flex; gap: 4px; } .campaign-entry .ce-join input { width: 90px; text-transform: uppercase; }
 @media (max-width: 800px) { .campaign-entry { flex-direction: column; align-items: stretch; } }
+
+/* ingresso diretto in una partita: schermata d'attesa al posto della lobby */
+#entering-screen { display: none; }
+html.entering #lobby { display: none; }
+html.entering #entering-screen { display: grid; place-items: center; position: fixed; inset: 0; z-index: 50; background: radial-gradient(#3b2414, #120d09); }
+#entering-screen .es-box { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 18px; }
+#entering-screen b { font-family: 'Cinzel', serif; color: #f7e08a; letter-spacing: .06em; font-size: 22px; }
+#entering-screen span { color: #c8b78f; font-style: italic; }
+#entering-screen .es-seal { font-size: 48px; color: #f7e08a; animation: esseal 1.4s ease-in-out infinite; }
+@keyframes esseal { 50% { transform: scale(1.15); opacity: .7; } }

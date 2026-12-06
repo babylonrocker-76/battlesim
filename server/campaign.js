@@ -343,6 +343,18 @@ export class Campaign {
     return null;
   }
 
+  // salvataggio: solo i dati, la mappa si rigenera
+  toJSON() {
+    const { code, day, log, battles, owners, createdAt, armies } = this;
+    return { code, day, log, battles, owners, createdAt, armies };
+  }
+  static fromJSON(d) {
+    const c = new Campaign(d.code);
+    Object.assign(c, { day: d.day, log: d.log, battles: d.battles, owners: d.owners, createdAt: d.createdAt, armies: d.armies });
+    for (const a of c.armies) a.connected = false;
+    return c;
+  }
+
   publicState() {
     return {
       code: this.code, day: this.day, date: campaignDate(this.day),

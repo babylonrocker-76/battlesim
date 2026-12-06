@@ -405,6 +405,13 @@ export class Game {
     }
   }
 
+  toJSON() { const { botPending, ...rest } = this; return rest; }
+  static fromJSON(d) {
+    const g = Object.assign(Object.create(Game.prototype), d);
+    for (const s of SIDES) if (g.players[s] && g.bot !== s) g.players[s].connected = false;
+    return g;
+  }
+
   publicState() {
     return {
       code: this.code, scenario: this.scenario, seed: this.seed, deployment: this.deployment,
