@@ -381,7 +381,7 @@ export class Campaign {
       : this.sideUnits(def, this.helpersFor(def, att, near));
     info.allies = { attacker: A.used.map(x => x.id), defender: D.used.map(x => x.id) };
     // al campo vanno il luogotenente (per i secondi eserciti) e le carte del capitano
-    const asSide = (x, units) => ({ ...x, hero: x.sub ? 'luogotenente' : x.hero, units, cards: x.garrison ? [] : (this.lord(x)?.cards ?? []), engines: x.garrison ? [] : (this.lord(x)?.engines ?? []), gold: x.garrison ? 0 : (this.lord(x)?.gold ?? 0) });
+    const asSide = (x, units) => ({ ...x, hero: x.sub ? 'luogotenente' : x.hero, units, cards: x.garrison ? [] : (this.lord(x)?.cards ?? []), engines: x.garrison ? [] : (x.engines ?? []), gold: x.garrison ? 0 : (this.lord(x)?.gold ?? 0) });
     const code = this.onBattle ? this.onBattle(info, asSide(att, A.units), asSide(def, D.units)) : `T${Object.keys(this.battles).length + 1}`;
     info.code = code;
     this.battles[code] = info;
@@ -432,14 +432,15 @@ export class Campaign {
     }
     // macchine d'assedio: quelle non distrutte passano al vincitore, con quelle del perdente
     if (siege) {
-      const LA = att && this.lord(att), LD = def && this.lord(def);
+      // le macchine sono dell'esercito che le ha costruite o conquistate, non del capitano
+      const LA = att, LD = def;
       const built = (siege.engines ?? []), burned = new Set(siege.burned ?? []);
       const besieger = siege.side === 'defender' ? LD : LA;
       const winL = side === 'attacker' ? LA : side === 'defender' ? LD : null, loseL = winL === LA ? LD : LA;
       if (winL) {
         winL.engines = [...new Set([...(winL.engines ?? []), ...(loseL?.engines ?? []), ...built])].filter(e => !burned.has(e) || built.includes(e));
         if (loseL) loseL.engines = [];
-        if (built.length || winL.engines.length) this.addLog(`${this.heroName(winL.hero)} tiene le macchine d'assedio: ${winL.engines.join(', ') || 'nessuna'}.`);
+        if (built.length || winL.engines.length) this.addLog(`${winL.sub ? `Il luogotenente ${winL.leader}` : this.heroName(winL.hero)} tiene le macchine d'assedio: ${winL.engines.join(', ') || 'nessuna'}.`);
       } else if (besieger) besieger.engines = [...new Set([...(besieger.engines ?? []), ...built])];
       if (b.garrison && side === 'defender' && LA?.engines?.length) { this.addLog(`Le macchine d'assedio di ${this.heroName(LA.hero)} restano alla guarnigione.`); LA.engines = []; }
     }
@@ -617,7 +618,7 @@ export class Campaign {
       id, hero: a.hero, sub: true, leader, home: c.id, col: spot.col, row: spot.row,
       player: L.player, token: L.token, connected: L.connected,
       mp: 0, status: 'ready', battle: null, routedDays: 0, done: false, wins: 0, losses: 0, lastPath: null,
-      gold: 0, glory: 0, nextUnit: 1,
+      gold: 0, glory: 0, nextUnit: 1, engines: [],
       units: [{ id: `${id}-cmd`, type: 'comandante', men: Array(fullMen('comandante')).fill(maxHp('comandante', 'luogotenente')) }, ...moving],
       service: L.service, banned: L.banned, feud: L.feud,
     };
@@ -636,6 +637,7 @@ export class Campaign {
     const moving = gone.units.filter(u => u.type !== 'comandante');
     if (this.menOf(keep) + moving.reduce((n, u) => n + u.men.length, 0) > ECONOMY.maxMen) throw new Error(`Insieme supererebbero i ${ECONOMY.maxMen} uomini`);
     keep.units.push(...moving);
+    keep.engines = [...new Set([...(keep.engines ?? []), ...(gone.engines ?? [])])];
     this.armies = this.armies.filter(x => x !== gone);
     this.addLog(`Le genti del luogotenente ${gone.leader} si riuniscono all'esercito di ${keep.sub ? keep.leader : this.heroName(keep.hero)}.`);
     return { army: keep.id };

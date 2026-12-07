@@ -458,8 +458,8 @@ function renderSide() {
       ${gloryHTML(me)}
       <div class="c-gold">💰 <b>${me.gold}</b> fiorini <span>+${me.income} al giorno${me.service ? ' (condotta' + (owned(me.hero) ? ' e signorie)' : ')') : owned(me.hero) ? ' dalle tue signorie' : ': senza condotta né città non entra nulla'}</span></div>
       ${payHTML(me, s)}
-      ${me.engines?.length ? `<div class="c-engines" title="Macchine d'assedio pronte: nel prossimo assedio sono subito in campo">🛠 Macchine d'assedio: ${me.engines.map(e => ENGINES[e]?.name ?? e).join(', ')}</div>` : ''}
       ${tabs}
+      ${sel.engines?.length ? `<div class="c-engines" title="Macchine d'assedio di questo esercito: nel prossimo assedio sono subito in campo">🛠 Macchine d'assedio${mine.length > 1 ? ` di ${armyLabel(sel)}` : ''}: ${sel.engines.map(e => ENGINES[e]?.name ?? e).join(', ')}</div>` : ''}
       <div class="c-mp"><small><span>Marcia di oggi${mine.length > 1 ? ` · ${armyLabel(sel)}` : ''}</span><span>${(+sel.mp.toFixed(1))} / ${max}</span></small><div class="bar"><i style="width:${100 * sel.mp / max}%"></i></div></div>${st}`;
     renderTroops(sel);
     renderService(me, s);

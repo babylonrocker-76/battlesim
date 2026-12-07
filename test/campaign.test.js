@@ -334,3 +334,20 @@ test('macchine d\'assedio: restano al vincitore tra una battaglia e l\'altra', (
   const back = Campaign.fromJSON(JSON.parse(JSON.stringify(c)));
   assert.equal(back.army('sforza').engines.length, 3);
 });
+
+test('macchine d\'assedio: appartengono al singolo esercito, il luogotenente parte senza', () => {
+  const c = new Campaign('C12', { rand: () => 0.99 });
+  c.join('Fabio', 'tok', 'sforza');
+  const me = c.army('sforza');
+  c.sign('tok', 'lega');
+  me.engines = ['ariete']; me.gold = 500;
+  const ids = me.units.filter(u => u.type !== 'comandante').slice(0, 2).map(u => u.id);
+  const sub = c.armyById(c.split('tok', ids).army);
+  assert.deepEqual(sub.engines, []);
+  assert.deepEqual(me.engines, ['ariete']);
+  let sides = null;
+  c.onBattle = (info, att, def) => { sides = { att, def }; return 'E1'; };
+  const foe = c.army('acuto');
+  c.startBattle(sub, foe);
+  assert.deepEqual(sides.att.engines, [], 'il luogotenente non porta le macchine del capitano');
+});
