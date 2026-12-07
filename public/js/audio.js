@@ -5,6 +5,10 @@
 //    tamburo a cornice. Due sezioni che si alternano, in loop.
 //  - Effetti: selezione, movimento, corno di guerra, colpi di spada, caduti,
 //    fine turno (campana), trombe di vittoria, corno di sconfitta, errore.
+//  - Clamore lontano della battaglia: urla di uomini (voci sintetiche con
+//    formanti di vocali), grida, cozzare di ferri e brusio della mischia,
+//    filtrati e riverberati come se arrivassero da lontano. Si spegne con
+//    «Effetti sonori» e con il volume.
 // ============================================================================
 const prefs = JSON.parse(localStorage.getItem('bs-audio') || '{"music":true,"sfx":true,"volume":0.7}');
 const save = () => localStorage.setItem('bs-audio', JSON.stringify(prefs));
@@ -35,6 +39,83 @@ function impulse(sec, decay) {
   const len = ctx.sampleRate * sec, buf = ctx.createBuffer(2, len, ctx.sampleRate);
   for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay); }
   return buf;
+}
+
+// ---------------------------------------------------------------- clamore lontano
+// catena "in lontananza": passa-basso, riverbero lungo e molto bagnato, volume basso
+let far = null;
+const FAR_GAIN = 5;
+function farChain() {
+  if (far) return far;
+  const input = ctx.createGain(), lp = ctx.createBiquadFilter(), out = ctx.createGain(), verb = ctx.createConvolver(), wet = ctx.createGain(), dry = ctx.createGain();
+  lp.type = 'lowpass'; lp.frequency.value = 1700; lp.Q.value = 0.4;
+  verb.buffer = impulse(3.6, 2.2); wet.gain.value = 0.85; dry.gain.value = 0.35;
+  input.connect(lp); lp.connect(dry).connect(out); lp.connect(verb).connect(wet).connect(out);
+  out.gain.value = 0; out.connect(sfxBus);
+  far = { input, out };
+  return far;
+}
+const VOWELS = { a: [800, 1150, 2900], o: [450, 800, 2830], e: [400, 1600, 2700], u: [350, 600, 2700] };
+// un uomo che urla: dente di sega con vibrato, contorno di intonazione e tre formanti
+function shout(t, { f0 = 160 + Math.random() * 120, dur = 0.5 + Math.random() * 0.9, vowel = 'aoea'[Math.floor(Math.random() * 4)], vel = 0.16, pan = Math.random() * 2 - 1, scream = false } = {}) {
+  const dst = farChain().input;
+  const o = ctx.createOscillator(), vib = ctx.createOscillator(), vg = ctx.createGain(), p = ctx.createStereoPanner(), g = ctx.createGain();
+  o.type = 'sawtooth';
+  const peak = f0 * (scream ? 1.9 : 1.25);
+  o.frequency.setValueAtTime(f0 * 0.85, t);
+  o.frequency.exponentialRampToValueAtTime(peak, t + dur * 0.25);
+  o.frequency.exponentialRampToValueAtTime(f0 * (scream ? 0.7 : 0.9), t + dur);
+  vib.frequency.value = 5 + Math.random() * 2; vg.gain.value = f0 * 0.03; vib.connect(vg).connect(o.frequency);
+  p.pan.value = pan;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vel, t + 0.06); g.gain.setValueAtTime(vel * 0.8, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  for (const [i, f] of VOWELS[vowel].entries()) {
+    const bp = ctx.createBiquadFilter(), fg = ctx.createGain();
+    bp.type = 'bandpass'; bp.frequency.value = f * (0.95 + Math.random() * 0.1); bp.Q.value = 7; fg.gain.value = [1, 0.55, 0.18][i];
+    o.connect(bp).connect(fg).connect(g);
+  }
+  const br = noiseSrc(t, dur), bpn = ctx.createBiquadFilter(), bg = ctx.createGain(); // fiato
+  bpn.type = 'bandpass'; bpn.frequency.value = VOWELS[vowel][1]; bpn.Q.value = 2; bg.gain.value = 0.12; br.connect(bpn).connect(bg).connect(g);
+  g.connect(p).connect(dst);
+  o.start(t); vib.start(t); o.stop(t + dur + 0.05); vib.stop(t + dur + 0.05);
+}
+// un grido di tanti: un gruppo di voci quasi all'unisono ("Aaah!")
+function warCry(t, n = 6) { const f = 150 + Math.random() * 60, pan = Math.random() * 1.6 - 0.8; for (let i = 0; i < n; i++) shout(t + Math.random() * 0.25, { f0: f * (0.85 + Math.random() * 0.3), dur: 1.1 + Math.random() * 0.6, vowel: 'a', vel: 0.07, pan: pan + Math.random() * 0.4 - 0.2 }); }
+function farClang(t) {
+  const dst = farChain().input, n1 = noiseSrc(t, 0.1), bp = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner();
+  bp.type = 'bandpass'; bp.frequency.value = 1800 + Math.random() * 1500; bp.Q.value = 10; p.pan.value = Math.random() * 2 - 1;
+  g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.1); n1.connect(bp).connect(g).connect(p).connect(dst);
+}
+function rumble(t, dur) { // brusio della mischia: rumore scuro che ondeggia
+  const dst = farChain().input, n1 = noiseSrc(t, dur), lp = ctx.createBiquadFilter(), g = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+  lp.type = 'lowpass'; lp.frequency.value = 380; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 1.2); g.gain.setValueAtTime(0.22, t + dur - 1.5); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  lfo.frequency.value = 0.35; lg.gain.value = 0.08; lfo.connect(lg).connect(g.gain); lfo.start(t); lfo.stop(t + dur);
+  n1.connect(lp).connect(g).connect(dst);
+}
+let ambTimer = null, ambUntil = 0;
+function battleAmbience(sec = 9) {
+  const { out } = farChain(), t0 = ctx.currentTime;
+  out.gain.cancelScheduledValues(t0); out.gain.setTargetAtTime(FAR_GAIN, t0, 0.4);
+  ambUntil = Math.max(ambUntil, t0 + sec);
+  if (ambTimer) return;
+  let next = t0;
+  rumble(t0, sec + 1);
+  const tick = () => {
+    const now = ctx.currentTime;
+    if (now > ambUntil) { out.gain.setTargetAtTime(0, now, 0.8); clearInterval(ambTimer); ambTimer = null; return; }
+    while (next < now + 0.6) {
+      const r = Math.random();
+      if (r < 0.12) warCry(next, 4 + Math.floor(Math.random() * 5));
+      else if (r < 0.22) shout(next, { scream: true, f0: 240 + Math.random() * 120, dur: 0.9 + Math.random() * 0.6, vel: 0.12 });
+      else if (r < 0.6) shout(next);
+      for (let k = 0; k < 2; k++) if (Math.random() < 0.6) farClang(next + Math.random() * 0.3);
+      next += 0.18 + Math.random() * 0.35;
+    }
+  };
+  tick(); ambTimer = setInterval(tick, 250);
+}
+function stopAmbience() {
+  if (!ctx || !far) return;
+  ambUntil = 0; far.out.gain.cancelScheduledValues(ctx.currentTime); far.out.gain.setTargetAtTime(0, ctx.currentTime, 0.6);
 }
 
 // ---------------------------------------------------------------- strumenti
@@ -186,9 +267,12 @@ export const sound = {
   prefs,
   // va chiamato da un gesto dell'utente (regole di autoplay dei browser)
   unlock() { if (!ensure()) return; if (prefs.music) startMusic(); },
+  // urla e clamore in lontananza durante lo scontro (sotto gli effetti sonori)
+  battle(sec) { if (!prefs.sfx || !ensure()) return; try { battleAmbience(sec); } catch { /* audio non disponibile */ } },
+  stopBattle() { try { stopAmbience(); } catch { /* nulla */ } },
   play(name, ...args) { if (!prefs.sfx || !ensure()) return; try { FX[name]?.(...args); } catch { /* audio non disponibile */ } },
   setMusic(on) { prefs.music = on; save(); if (!ensure()) return; musicBus.gain.setTargetAtTime(on ? 0.55 : 0, ctx.currentTime, 0.3); if (on) startMusic(); },
-  setSfx(on) { prefs.sfx = on; save(); if (ctx) sfxBus.gain.setTargetAtTime(on ? 0.9 : 0, ctx.currentTime, 0.05); },
+  setSfx(on) { prefs.sfx = on; save(); if (ctx) sfxBus.gain.setTargetAtTime(on ? 0.9 : 0, ctx.currentTime, 0.05); if (!on) stopAmbience(); },
   setVolume(v) { prefs.volume = v; save(); if (ctx) master.gain.setTargetAtTime(v, ctx.currentTime, 0.05); },
   // per i test: stato del motore audio
   status() { return { ctx: ctx?.state ?? 'none', music: !!musicTimer, ...prefs }; },

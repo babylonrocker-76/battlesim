@@ -137,6 +137,7 @@ socket.on('combat', r => {
   if (r.kind === 'battle') {
     const kills = r.clashes.reduce((a, c) => a + c.losses.red.dead + c.losses.blue.dead, 0);
     sound.play('horn');
+    sound.battle(14); // urla e clamore in lontananza
     setTimeout(() => sound.play('clash', 10), 1500);
     setTimeout(() => sound.play('fall', Math.ceil(kills / 6)), 2600);
     onBattle(r); return;
@@ -481,6 +482,7 @@ $('#battle-report').addEventListener('click', e => {
 function closeBattleReport() {
   if ($('#battle-report').hidden) return;
   $('#battle-report').hidden = true;
+  sound.stopBattle();
   if (app.state?.phase === 'ended' && app.victoryShownFor === app.state.code) $('#victory-modal').hidden = false;
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeBattleReport(); $('#help-modal').hidden = true; } });
