@@ -21,7 +21,15 @@ export const SERVICE = {
   betrayalGlory: -30,  // rompere la condotta
   banDays: 30,         // ...e per un mese quel potere non ti assolda più
 };
-export const GLORY = { win: 15, garrisonWin: 10, ownCity: 40, perCityDay: 1 };
+export const GLORY = { win: 15, garrisonWin: 10, ownCity: 20, perCityDay: 1 };
+// premio di conquista (oro del bottino e onore) per ogni luogo preso, a chiunque lo prenda;
+// chi serve un potere riceve in più il premio del signore (SERVICE.cityGold / cityGlory)
+export const CONQUEST = {
+  gold: { 3: 90, 2: 60, 1: 35, castle: 45, fortress: 80 },
+  glory: { 3: 30, 2: 20, 1: 12, castle: 15, fortress: 25 },
+};
+export const conquestKey = c => (c.kind === 'city' || !c.kind ? c.size : c.kind);
+export function conquestPrize(c) { const k = conquestKey(c); return { gold: CONQUEST.gold[k] ?? 30, glory: CONQUEST.glory[k] ?? 10 }; }
 export const GLORY_TITLES = [
   [0, 'Venturiero'], [40, 'Capo di compagnia'], [120, 'Capitano di ventura'], [250, 'Condottiero'], [450, 'Gran condottiero'], [700, 'Signore della guerra'],
 ];

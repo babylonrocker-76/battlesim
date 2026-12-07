@@ -12,8 +12,8 @@ import { distance, neighbors } from '../shared/hex.js';
 import { ECONOMY, RECRUITABLE, wageOf, daysToPay, maxHp, fullMen, refillCost, newPlatoonCost, cityIncome, cityPlunder, startingUnits } from '../shared/economy.js';
 import { typeName } from '../shared/troops.js';
 import { REALMS, REALM_IDS, CITY_REALM, INITIAL_RELATIONS, relation } from '../shared/realms.js';
-import { armyRealm, isBanned, heroesHostile, cityMaster, masterName, cityStance, moveMods, reachOf, garrisonMen, SERVICE, GLORY, gloryTitle } from '../shared/campaignRules.js';
-import { rollEvents } from './events.js';
+import { armyRealm, isBanned, heroesHostile, cityMaster, masterName, cityStance, moveMods, reachOf, garrisonMen, SERVICE, GLORY, gloryTitle, conquestPrize } from '../shared/campaignRules.js';
+import { rollEvents, CHOICES, resolveChoice, aiChoice } from './events.js';
 
 // città dove ogni condottiero raduna la compagnia
 export const HERO_HOME = {
@@ -32,6 +32,7 @@ const GARRISON = {
   castle: ['picchiere', 'arciere', 'fanteria_leggera'],
   fortress: ['picchiere', 'picchiere', 'arciere', 'arciere', 'spadaccino'],
 };
+export const newDeeds = () => ({ sacks: 0, spared: 0, betrayals: 0, harsh: 0, pious: 0, conquests: 0, served: {}, fiefs: {} });
 const garrisonPlan = c => GARRISON[c.kind === 'city' ? c.size : c.kind] ?? GARRISON[1];
 
 export class Campaign {
@@ -59,7 +60,8 @@ export class Campaign {
         mp: movePointsFor(hero), status: 'ready', battle: null, routedDays: 0, done: false,
         wins: 0, losses: 0, lastPath: null,
         gold: ECONOMY.startGold, units: startingUnits(hero), nextUnit: 100,
-        glory: 0, service: null, banned: {}, feud: {},
+        glory: 0, service: null, banned: {}, feud: {}, pending: [], lastConquest: null,
+        deeds: newDeeds(),
       };
     });
     for (const a of this.armies) this.signService(a, AI_FIRST_SERVICE[a.hero] ?? 'lega', { silent: true });
@@ -150,7 +152,9 @@ export class Campaign {
     return m;
   }
   servicePay(a, realm) {
-    return Math.max(2, Math.round((SERVICE.basePay + this.menOf(a) * SERVICE.payPerMan) * this.realmWealth(realm) * this.payMult(realm)));
+    // fama: chi ha rotto condotte viene pagato meno, chi ha molta gloria di più
+    const fame = Math.max(0.6, 1 - 0.12 * (a.deeds?.betrayals ?? 0)) * (1 + Math.min(0.3, (a.glory ?? 0) / 1000));
+    return Math.max(2, Math.round((SERVICE.basePay + this.menOf(a) * SERVICE.payPerMan) * this.realmWealth(realm) * this.payMult(realm) * fame));
   }
   // le offerte di condotta dei poteri in guerra (chi non è in guerra non assolda)
   offersFor(a) {
@@ -189,6 +193,7 @@ export class Campaign {
     const r = a.service.realm;
     a.service = null;
     a.banned[r] = this.day + SERVICE.banDays;
+    a.deeds.betrayals++;
     a.glory = Math.max(0, a.glory + SERVICE.betrayalGlory);
     this.addLog(`${this.heroName(a.hero)} rompe la condotta con ${REALMS[r].name}: fama di voltagabbana (${SERVICE.betrayalGlory} gloria).`, 'service');
     return { realm: r };
@@ -242,7 +247,7 @@ export class Campaign {
         a.col = best.col; a.row = best.row; a.mp = 0;
         const m = cityMaster(this, city.id);
         if (m.realm) { a.feud[m.realm] = this.day + SERVICE.banDays; if (!armyRealm(a)) a.banned[m.realm] = this.day + SERVICE.banDays; }
-        if (!garrisonMen(g)) { a.col = city.col; a.row = city.row; this.takeCity(a, city); return { moved: true, city: city.id }; }
+        if (!garrisonMen(g)) { a.lastPath = [...a.lastPath, { col: city.col, row: city.row }]; a.col = city.col; a.row = city.row; this.takeCity(a, city); return { moved: true, city: city.id }; }
         return { battle: this.startBattle(a, this.garrisonArmy(city)) };
       }
     }
@@ -257,22 +262,54 @@ export class Campaign {
   // la città cade nelle mani di `a`: per il suo signore (se ne è nemico) oppure per sé
   takeCity(a, city) {
     const prev = cityMaster(this, city.id), lord = armyRealm(a);
-    const loot = cityPlunder(city);
-    a.gold += loot;
+    const prize = conquestPrize(city);
+    a.gold += prize.gold; a.glory += prize.glory;
+    a.deeds.conquests++;
     const was = masterName(prev);
+    const conquest = { city: city.id, name: city.name, kind: city.kind, gold: prize.gold, glory: prize.glory, lordGold: 0, lordGlory: 0, lord: null, day: this.day, t: Date.now() };
     if (lord && (prev.free || prev.hero || (prev.realm && relation(lord, prev.realm, this.relations) === 'war'))) {
       delete this.owners[city.id];
       this.cityRealm[city.id] = lord;
       this.garrisons[city.id] = this.newGarrison(city, 0.4);
       const pay = Math.round(SERVICE.cityGold * this.payMult(lord));
       a.gold += pay; a.glory += SERVICE.cityGlory;
-      this.addLog(`${this.heroName(a.hero)} conquista ${city.name} (${was}) per ${REALMS[lord].name}: bottino ${loot}, premio ${pay} fiorini, +${SERVICE.cityGlory} gloria.`, 'city');
-      return;
+      Object.assign(conquest, { lord, lordGold: pay, lordGlory: SERVICE.cityGlory });
+      this.addLog(`${this.heroName(a.hero)} conquista ${city.name} (${was}) per ${REALMS[lord].name}: bottino ${prize.gold} fiorini e +${prize.glory} onore; dal signore ${pay} fiorini e +${SERVICE.cityGlory} gloria.`, 'city');
+    } else {
+      this.owners[city.id] = a.hero;
+      this.garrisons[city.id] = this.newGarrison(city, 0.3);
+      a.glory += GLORY.ownCity;
+      conquest.glory += GLORY.ownCity;
+      this.addLog(`${this.heroName(a.hero)} si fa signore di ${city.name}, tolta a ${was}: bottino ${prize.gold} fiorini e +${prize.glory + GLORY.ownCity} gloria.`, 'city');
     }
-    this.owners[city.id] = a.hero;
-    this.garrisons[city.id] = this.newGarrison(city, 0.3);
-    a.glory += GLORY.ownCity;
-    this.addLog(`${this.heroName(a.hero)} si fa signore di ${city.name}, tolta a ${was} (bottino ${loot} fiorini, +${GLORY.ownCity} gloria).`, 'city');
+    a.lastConquest = conquest;
+    // la città è presa: saccheggiarla o risparmiarla?
+    this.addDecision(a, 'sacco', { city: city.id });
+  }
+
+  // ---------------------------------------------------------------- scelte del condottiero
+  // decisioni da prendere (saccheggio, ambascerie, sfide...): i giocatori scelgono dal pannello,
+  // il computer subito. Quelle non prese entro fine giornata valgono come rifiuto (ultima opzione).
+  addDecision(a, kind, params = {}) {
+    const def = CHOICES[kind];
+    if (!def) return null;
+    const d = { id: `d${this.day}-${kind}-${Math.floor(this.rand() * 1e6)}`, kind, params, day: this.day, ...def.describe(this, a, params) };
+    if (!a.token) { resolveChoice(this, a, d, aiChoice(this, a, d)); return null; }
+    a.pending.push(d);
+    return d;
+  }
+  choose(token, id, option) {
+    const a = this.armyOf(token);
+    if (!a) throw new Error('Non comandi nessun esercito');
+    const d = a.pending.find(x => x.id === id);
+    if (!d) throw new Error('Decisione già presa');
+    if (!d.options.some(o => o.id === option)) throw new Error('Scelta sconosciuta');
+    a.pending = a.pending.filter(x => x !== d);
+    return { text: resolveChoice(this, a, d, option) };
+  }
+  expireDecisions(a) {
+    for (const d of a.pending) resolveChoice(this, a, d, d.options.at(-1).id, { late: true });
+    a.pending = [];
   }
 
   // ---------------------------------------------------------------- battaglie
@@ -469,6 +506,7 @@ export class Campaign {
     a.glory += own * GLORY.perCityDay;
     if (a.service) {
       a.glory += SERVICE.gloryPerDay;
+      a.deeds.served[a.service.realm] = (a.deeds.served[a.service.realm] ?? 0) + 1;
       if (this.day >= a.service.until) {
         a.glory += SERVICE.endGlory;
         this.addLog(`${this.heroName(a.hero)} conclude con onore la condotta con ${REALMS[a.service.realm].name} (+${SERVICE.endGlory} gloria).`, 'service');
@@ -552,6 +590,7 @@ export class Campaign {
 
   nextDay() {
     const battles = [];
+    for (const a of this.humans()) this.expireDecisions(a);
     for (const a of this.armies.filter(a => !a.token)) {
       if (!a.service && a.status !== 'battle') {
         // fedeltà: rinnova col signore di prima, altrimenti l'offerta più vicina e ricca
@@ -645,7 +684,7 @@ export class Campaign {
     for (const city of c.map.cities) if (!c.garrisons[city.id]) c.garrisons[city.id] = c.newGarrison(city, 1);
     for (const a of c.armies) {
       a.connected = false;
-      a.glory ??= 0; a.banned ??= {}; a.feud ??= {};
+      a.glory ??= 0; a.banned ??= {}; a.feud ??= {}; a.pending ??= []; a.lastConquest ??= null; a.deeds = { ...newDeeds(), ...(a.deeds ?? {}) };
       a.service ??= null;
       if (d.v < 2 && !a.token) c.signService(a, AI_FIRST_SERVICE[a.hero] ?? 'lega', { silent: true });
     }

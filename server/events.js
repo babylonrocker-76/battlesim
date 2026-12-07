@@ -9,7 +9,7 @@
 // ============================================================================
 import { HEROES } from '../shared/heroes.js';
 import { REALMS, REALM_IDS, relation, pairKey } from '../shared/realms.js';
-import { armyRealm } from '../shared/campaignRules.js';
+import { armyRealm, cityMaster, conquestPrize } from '../shared/campaignRules.js';
 import { distance, neighbors } from '../shared/hex.js';
 import { CAMPAIGN } from '../shared/campaignMap.js';
 import { fullMen, maxHp } from '../shared/economy.js';
@@ -366,7 +366,314 @@ export const RANDOM_EVENTS = [
       return `Le galee di ${REALMS[w].name} sconfiggono quelle di ${REALMS[l].name} al largo della Sardegna: ${REALMS[w].short} paga le condotte il 30% in più per 10 giorni, le guarnigioni di ${REALMS[l].short} si indeboliscono.`;
     },
   },
+  {
+    id: 'siccita', name: 'Grande siccità', weight: 2,
+    when: c => [5, 6, 7].includes(month(c.day)) && !c.effectOn('move', e => e.river) ? {} : null,
+    run(c) {
+      c.addEffect({ type: 'move', river: -1, until: c.day + 6, name: 'Fiumi in secca', icon: '☀️', text: 'I fiumi si guadano senza fatica.' });
+      for (const city of c.map.cities.filter(x => x.kind === 'city')) if (c.rand() < 0.3) thinGarrison(c, city.id, 0.08);
+      return 'Non piove da settimane: il Po si guada a piedi asciutti (per 7 giorni attraversare i fiumi non costa nulla in più), ma nelle città si soffre la sete.';
+    },
+  },
+  {
+    id: 'zecca', name: 'Nuova moneta', weight: 2,
+    when: c => { const r = realmsWithCities(c); return r.length ? { realm: pick(c, r) } : null; },
+    run(c, { realm }) {
+      c.addEffect({ type: 'pay', realm, mult: 1.2, until: c.day + 9, name: `Zecca di ${REALMS[realm].short}`, icon: '🪙', text: `${REALMS[realm].name} paga il 20% in più.` });
+      return `${REALMS[realm].name} conia una nuova moneta d'argento: per 10 giorni paga le condotte il 20% in più.`;
+    },
+  },
+  {
+    id: 'trovatori', name: 'Trovatori', weight: 2,
+    when: c => { const list = c.armies.filter(a => a.glory >= 30); return list.length ? { a: list.sort((x, y) => y.glory - x.glory)[0] } : null; },
+    run(c, { a }) { a.glory += 10; return `Un trovatore provenzale canta nelle corti le imprese di ${heroName(a.hero)}: +10 gloria.`; },
+  },
+  {
+    id: 'mercenari', name: 'Mercenari brabantini', weight: 2,
+    when: c => { const list = c.armies.filter(a => !a.token && a.units.length < 10 && a.status !== 'battle'); return list.length ? { a: pick(c, list) } : null; },
+    run(c, { a }) {
+      const type = 'spadaccino';
+      a.units.push({ id: `${a.hero}-${a.nextUnit++}`, type, men: Array(fullMen(type)).fill(maxHp(type, a.hero)) });
+      return `Una banda di mercenari brabantini scende dalle Alpi e si vende a ${heroName(a.hero)}: un plotone di spadaccini in più per lui.`;
+    },
+  },
+  {
+    id: 'inverno', name: 'Inverno rigido', weight: 3,
+    when: c => [11, 0, 1].includes(month(c.day)) && !c.effectOn('mp') ? {} : null,
+    run(c) {
+      c.addEffect({ type: 'mp', delta: -1, until: c.day + 4, name: 'Gelo', icon: '🥶', text: 'Tutti gli eserciti marciano 1 punto in meno.' });
+      return 'Gela il Po e le strade sono lastre di ghiaccio: per 5 giorni tutti gli eserciti marciano 1 punto in meno.';
+    },
+  },
 ];
+
+// ---------------------------------------------------------------- scelte del condottiero
+// describe → { title, icon, text, options: [{ id, label, hint }] } (l'ultima opzione è il rifiuto)
+// resolve(c, a, params, option, { late }) → testo per la cronaca; ai → opzione scelta dal computer
+// when(c, a) → parametri, se la scelta può presentarsi oggi a quel condottiero (eventi casuali)
+const gold = (a, n) => { a.gold = Math.max(0, a.gold + n); };
+const glory = (a, n) => { a.glory = Math.max(0, a.glory + n); };
+const enemyRealmsOf = (c, r) => REALM_IDS.filter(x => relation(r, x, c.relations) === 'war' && c.realmCities(x).length);
+export const CHOICES = {
+  sacco: {
+    describe(c, a, { city }) {
+      const C = c.cityById[city], loot = conquestPrize(C).gold * 2;
+      return { icon: '🔥', title: `${C.name} è presa`, text: `I soldati aspettano il tuo ordine davanti alle case di ${C.name}. Un sacco riempie le casse, ma la gente non dimentica.`,
+        options: [
+          { id: 'sacco', label: `Saccheggia (+${loot} fiorini)`, hint: '−15 gloria; i cittadini ricorderanno: rivolte nelle tue terre' },
+          { id: 'risparmia', label: 'Risparmia la città', hint: '+10 gloria; la guarnigione si arruola con te (+30% uomini)' },
+        ] };
+    },
+    resolve(c, a, { city }, opt) {
+      const C = c.cityById[city];
+      if (opt === 'sacco') {
+        const loot = conquestPrize(C).gold * 2;
+        gold(a, loot); glory(a, -15); a.deeds.sacks++;
+        thinGarrison(c, city, 0.5);
+        c.addEffect({ type: 'income', city, mult: 0.3, until: c.day + 9, name: `${C.name} saccheggiata`, icon: '🔥', text: `${C.name} rende poco per 10 giorni.` });
+        return `${heroName(a.hero)} abbandona ${C.name} al saccheggio: ${loot} fiorini di bottino, ma il nome del condottiero ora è maledetto (−15 gloria).`;
+      }
+      glory(a, 10); a.deeds.spared++;
+      bolsterGarrison(c, city, 3);
+      return `${heroName(a.hero)} risparmia ${C.name}: la gente lo acclama e molti si arruolano nella guarnigione (+10 gloria).`;
+    },
+    ai: (c, a) => c.rand() < 0.3 ? 'sacco' : 'risparmia',
+  },
+  tradimento: {
+    weight: 3,
+    when(c, a) {
+      if (!a.service) return null;
+      const foes = enemyRealmsOf(c, a.service.realm).filter(r => !(a.banned?.[r] >= c.day));
+      return foes.length ? { realm: pick(c, foes), bribe: 120 + Math.floor(c.rand() * 5) * 20 } : null;
+    },
+    describe(c, a, { realm, bribe }) {
+      const R = REALMS[realm], L = REALMS[a.service?.realm] ?? R;
+      return { icon: '🗝️', title: `Un'ambasceria di ${R.short}`, text: `Di notte un messo di ${R.ruler} entra nella tua tenda: ${bribe} fiorini se passi subito al servizio di ${R.name}, abbandonando ${L.name}.`,
+        options: [
+          { id: 'tradisci', label: `Accetta (+${bribe} fiorini)`, hint: `rompi la condotta: −30 gloria, ${L.short} ti sarà nemico` },
+          { id: 'rifiuta', label: 'Rimanda indietro il messo', hint: '+15 gloria per la fedeltà; il tuo signore lo saprà' },
+        ] };
+    },
+    resolve(c, a, { realm, bribe }, opt, { late } = {}) {
+      if (opt === 'tradisci' && a.service && !late) {
+        const old = a.service.realm;
+        a.service = null; a.banned[old] = c.day + 30; a.feud[old] = c.day + 30; a.deeds.betrayals++; glory(a, -30);
+        gold(a, bribe);
+        c.signService(a, realm);
+        return `${heroName(a.hero)} vende la sua spada: lascia ${REALMS[old].name} e passa con ${REALMS[realm].name} per ${bribe} fiorini.`;
+      }
+      glory(a, 15);
+      if (a.service) a.service.until += 3;
+      return `${heroName(a.hero)} rimanda indietro l'ambasciatore di ${REALMS[realm].short}: la sua fedeltà è lodata (+15 gloria) e il signore allunga la condotta di 3 giorni.`;
+    },
+    ai: (c, a) => c.rand() < 0.15 ? 'tradisci' : 'rifiuta',
+  },
+  vescovo: {
+    weight: 3,
+    when: (c, a) => a.gold >= 40 ? {} : null,
+    describe(c, a) {
+      return { icon: '⛪', title: 'Il vescovo chiede un dono', text: 'Il vescovo della diocesi chiede un\'offerta per la nuova cattedrale e promette preghiere per i tuoi soldati.',
+        options: [
+          { id: 'dona', label: 'Dona 40 fiorini', hint: '+15 gloria, i feriti vengono curati nell\'ospedale dei canonici' },
+          { id: 'rifiuta', label: 'Non dare nulla', hint: a.deeds?.sacks ? 'chi ha saccheggiato rischia la scomunica' : 'nessuna conseguenza' },
+        ] };
+    },
+    resolve(c, a, p, opt) {
+      if (opt === 'dona' && a.gold >= 40) {
+        gold(a, -40); glory(a, 15); a.deeds.pious++;
+        for (const u of a.units) u.men = u.men.map(() => maxHp(u.type, a.hero));
+        return `${heroName(a.hero)} dona 40 fiorini per la cattedrale: i canonici curano i feriti (+15 gloria).`;
+      }
+      if (a.deeds.sacks) { glory(a, -10); const n = thin(a.units, 0.05, c.rand); return `Il vescovo scaglia l'anatema contro ${heroName(a.hero)}, saccheggiatore di città: ${n} soldati disertano (−10 gloria).`; }
+      return `${heroName(a.hero)} non dà nulla al vescovo.`;
+    },
+    ai: (c, a) => a.gold > 200 && c.rand() < 0.5 ? 'dona' : 'rifiuta',
+  },
+  disertori: {
+    weight: 3,
+    when: (c, a) => a.units.length < 10 && a.status === 'ready' ? {} : null,
+    describe() {
+      return { icon: '🏳️', title: 'Disertori nemici', text: 'Una ventina di fanti affamati, fuggiti da un altro esercito, chiedono di servire sotto la tua bandiera.',
+        options: [
+          { id: 'accogli', label: 'Accoglili', hint: 'un plotone di fanteria leggera gratis; ma tra loro potrebbe esserci una spia' },
+          { id: 'cacciali', label: 'Cacciali', hint: 'nessun rischio' },
+        ] };
+    },
+    resolve(c, a, p, opt) {
+      if (opt !== 'accogli') return `${heroName(a.hero)} caccia i disertori.`;
+      const type = 'fanteria_leggera';
+      a.units.push({ id: `${a.hero}-${a.nextUnit++}`, type, men: Array(fullMen(type)).fill(maxHp(type, a.hero)) });
+      if (c.rand() < 0.25) { const stolen = Math.min(a.gold, 60); gold(a, -stolen); return `${heroName(a.hero)} accoglie i disertori... ma una spia fugge nella notte con ${stolen} fiorini della cassa.`; }
+      return `${heroName(a.hero)} accoglie i disertori: un plotone di fanteria leggera in più.`;
+    },
+    ai: () => 'accogli',
+  },
+  mercante: {
+    weight: 3,
+    when: (c, a) => a.status === 'ready' ? { pay: 60 + Math.floor(c.rand() * 4) * 10 } : null,
+    describe(c, a, { pay }) {
+      return { icon: '🐫', title: 'Un mercante chiede scorta', text: `Un mercante di panni fiorentino chiede di essere scortato fino alla prossima città: paga ${pay} fiorini.`,
+        options: [
+          { id: 'scorta', label: `Scortalo (+${pay} fiorini)`, hint: 'l\'esercito non marcia più per oggi' },
+          { id: 'rifiuta', label: 'Rifiuta', hint: 'nessuna conseguenza' },
+        ] };
+    },
+    resolve(c, a, { pay }, opt, { late } = {}) {
+      if (opt !== 'scorta' || late) return `${heroName(a.hero)} non scorta il mercante.`;
+      gold(a, pay); a.mp = 0;
+      return `${heroName(a.hero)} scorta il mercante e incassa ${pay} fiorini.`;
+    },
+    ai: () => 'rifiuta',
+  },
+  sfida: {
+    weight: 2,
+    when: (c, a) => {
+      const foes = c.armies.filter(o => o !== a && o.status !== 'battle' && distance(o, a) <= 8);
+      return foes.length ? { foe: pick(c, foes).hero } : null;
+    },
+    describe(c, a, { foe }) {
+      return { icon: '🤺', title: 'Una sfida a singolar tenzone', text: `Un campione di ${heroName(foe)} ti sfida a duello davanti ai due eserciti.`,
+        options: [
+          { id: 'accetta', label: 'Accetta la sfida', hint: '60%: +30 gloria e 40 fiorini; altrimenti sei ferito e perdi gloria' },
+          { id: 'rifiuta', label: 'Rifiuta', hint: '−5 gloria' },
+        ] };
+    },
+    resolve(c, a, { foe }, opt) {
+      if (opt !== 'accetta') { glory(a, -5); return `${heroName(a.hero)} rifiuta il duello con il campione di ${heroName(foe)} (−5 gloria).`; }
+      if (c.rand() < 0.6) { glory(a, 30); gold(a, 40); return `${heroName(a.hero)} disarciona il campione di ${heroName(foe)}: +30 gloria e 40 fiorini di riscatto.`; }
+      const cmd = a.units.find(u => u.type === 'comandante');
+      if (cmd) cmd.men = cmd.men.map((h, i) => i === 0 ? 1 : h);
+      glory(a, -10);
+      return `${heroName(a.hero)} cade da cavallo sotto la lancia del campione di ${heroName(foe)}: ferito (−10 gloria).`;
+    },
+    ai: (c, a) => c.rand() < 0.5 ? 'accetta' : 'rifiuta',
+  },
+  vettovaglie: {
+    weight: 3,
+    when: (c, a) => !c.friendlyCityAt(a) && a.status === 'ready' ? {} : null,
+    describe() {
+      return { icon: '🌾', title: 'Vettovaglie', text: 'I viveri scarseggiano. I villaggi intorno hanno grano e bestiame.',
+        options: [
+          { id: 'requisisci', label: 'Requisisci con la forza', hint: '+35 fiorini risparmiati, −10 gloria; i contadini se ne ricorderanno' },
+          { id: 'paga', label: 'Paga il giusto (−20 fiorini)', hint: '+5 gloria, i feriti guariscono meglio' },
+          { id: 'niente', label: 'Stringete la cinghia', hint: 'qualche soldato se ne va' },
+        ] };
+    },
+    resolve(c, a, p, opt) {
+      if (opt === 'requisisci') { gold(a, 35); glory(a, -10); a.deeds.harsh++; return `${heroName(a.hero)} fa razziare i villaggi: viveri in abbondanza, ma i contadini lo maledicono (−10 gloria).`; }
+      if (opt === 'paga' && a.gold >= 20) {
+        gold(a, -20); glory(a, 5);
+        for (const u of a.units) { const m = maxHp(u.type, a.hero); u.men = u.men.map(h => Math.min(m, h + Math.ceil(m / 3))); }
+        return `${heroName(a.hero)} paga il grano ai contadini: soldati sazi e feriti in via di guarigione (+5 gloria).`;
+      }
+      const n = thin(a.units, 0.05, c.rand);
+      return n ? `Le genti di ${heroName(a.hero)} patiscono la fame: ${n} soldati se ne vanno.` : `Le genti di ${heroName(a.hero)} stringono la cinghia e tirano avanti.`;
+    },
+    ai: (c, a) => a.gold > 100 ? 'paga' : 'requisisci',
+  },
+  reliquiario: {
+    weight: 2,
+    when: (c, a) => a.gold >= 80 ? {} : null,
+    describe() {
+      return { icon: '✝️', title: 'Una reliquia in vendita', text: 'Un frate girovago vende un frammento della Vera Croce: i soldati che la vedono combattono senza paura.',
+        options: [
+          { id: 'compra', label: 'Comprala (−80 fiorini)', hint: '+25 gloria; forse è falsa...' },
+          { id: 'rifiuta', label: 'Lascia perdere', hint: 'nessuna conseguenza' },
+        ] };
+    },
+    resolve(c, a, p, opt) {
+      if (opt !== 'compra' || a.gold < 80) return `${heroName(a.hero)} non compra la reliquia.`;
+      gold(a, -80); a.deeds.pious++;
+      if (c.rand() < 0.2) return `${heroName(a.hero)} compra la reliquia... ma è un osso di pecora: il frate è sparito con 80 fiorini.`;
+      glory(a, 25);
+      return `${heroName(a.hero)} porta la reliquia della Vera Croce in testa all'esercito (+25 gloria).`;
+    },
+    ai: () => 'rifiuta',
+  },
+  cavalli: {
+    weight: 2,
+    when: (c, a) => c.friendlyCityAt(a) && a.units.length < 10 && a.gold >= 70 ? {} : null,
+    describe() {
+      return { icon: '🐎', title: 'Fiera dei cavalli', text: 'Mercanti ungheresi vendono destrieri da guerra a buon prezzo.',
+        options: [
+          { id: 'compra', label: 'Arma cinque cavalieri (−70 fiorini)', hint: 'un plotone di cavalleria pesante a metà prezzo' },
+          { id: 'rifiuta', label: 'Non comprare', hint: 'nessuna conseguenza' },
+        ] };
+    },
+    resolve(c, a, p, opt) {
+      if (opt !== 'compra' || a.gold < 70 || a.units.length >= 10) return `${heroName(a.hero)} non compra cavalli.`;
+      gold(a, -70);
+      const type = 'cavalleria_pesante';
+      a.units.push({ id: `${a.hero}-${a.nextUnit++}`, type, men: Array(fullMen(type)).fill(maxHp(type, a.hero)) });
+      return `${heroName(a.hero)} compra destrieri ungheresi: un plotone di cavalleria pesante per 70 fiorini.`;
+    },
+    ai: (c, a) => a.gold > 250 ? 'compra' : 'rifiuta',
+  },
+};
+export function resolveChoice(c, a, d, option, opts = {}) {
+  const def = CHOICES[d.kind];
+  const text = def.resolve(c, a, d.params, option, opts);
+  if (text && (a.token || option !== d.options.at(-1).id)) c.addLog(`${d.title}. ${text}`, 'choice');
+  return text;
+}
+export const aiChoice = (c, a, d) => CHOICES[d.kind].ai?.(c, a, d.params) ?? d.options.at(-1).id;
+
+// ---------------------------------------------------------------- conseguenze delle proprie azioni
+// eventi che accadono a un condottiero per quello che ha fatto (saccheggi, fedeltà, fama, tradimenti)
+export const REPUTATION = [
+  {
+    id: 'vendetta', chance: 0.08,
+    when: (c, a) => {
+      if (!a.deeds.sacks) return null;
+      const mine = c.map.cities.filter(x => c.owners[x.id] === a.hero && !c.armyAt(x.col, x.row) && !c.garrisons[x.id]?.battle);
+      return mine.length ? { city: pick(c, mine) } : null;
+    },
+    run(c, a, { city }) {
+      delete c.owners[city.id]; c.cityRealm[city.id] = null;
+      thinGarrison(c, city.id, 0.4);
+      return `I cittadini di ${city.name}, che non hanno dimenticato i saccheggi di ${heroName(a.hero)}, si ribellano e cacciano i suoi uomini: la città torna libera.`;
+    },
+  },
+  {
+    id: 'feudo', chance: 0.5,
+    when: (c, a) => {
+      const r = a.service?.realm;
+      if (!r || (a.deeds.served[r] ?? 0) < 28 || a.deeds.fiefs[r]) return null;
+      const castles = c.realmCities(r).filter(x => x.kind !== 'city' && !c.armyAt(x.col, x.row) && !c.garrisons[x.id]?.battle);
+      return castles.length ? { realm: r, city: castles.sort((x, y) => distance(x, a) - distance(y, a))[0] } : null;
+    },
+    run(c, a, { realm, city }) {
+      a.deeds.fiefs[realm] = city.id;
+      c.owners[city.id] = a.hero; glory(a, 25);
+      return `Per i suoi lunghi e fedeli servigi, ${REALMS[realm].name} concede a ${heroName(a.hero)} il feudo di ${city.name}: ora è una sua signoria (+25 gloria).`;
+    },
+  },
+  {
+    id: 'fama', chance: 0.06,
+    when: (c, a) => a.glory >= 120 && a.units.length < 10 && a.status !== 'battle' ? {} : null,
+    run(c, a) {
+      const type = pick(c, ['fanteria_leggera', 'arciere', 'cavalleria_leggera']);
+      a.units.push({ id: `${a.hero}-${a.nextUnit++}`, type, men: Array(fullMen(type)).fill(maxHp(type, a.hero)) });
+      return `La fama di ${heroName(a.hero)} corre per le contrade: giovani in cerca di gloria si presentano al campo (un plotone in più, gratis).`;
+    },
+  },
+  {
+    id: 'pieta', chance: 0.06,
+    when: (c, a) => a.deeds.pious >= 2 ? {} : null,
+    run(c, a) { gold(a, 40); return `I monaci pregano per ${heroName(a.hero)}, benefattore della Chiesa, e i fedeli raccolgono 40 fiorini per lui.`; },
+  },
+  {
+    id: 'sfiducia', chance: 0.07,
+    when: (c, a) => a.deeds.betrayals >= 2 && a.status !== 'battle' ? {} : null,
+    run(c, a) { const n = thin(a.units, 0.06, c.rand); return `I soldati di ${heroName(a.hero)} non si fidano di un capitano che cambia bandiera: ${n} se ne vanno.`; },
+  },
+  {
+    id: 'rivolta_contadina', chance: 0.07,
+    when: (c, a) => a.deeds.harsh >= 2 && !c.friendlyCityAt(a) ? {} : null,
+    run(c, a) { const loss = Math.min(a.gold, 50); gold(a, -loss); const n = thin(a.units, 0.04, c.rand); return `I contadini razziati da ${heroName(a.hero)} tendono un'imboscata ai carriaggi: perduti ${loss} fiorini e ${n} uomini.`; },
+  },
+];
+export const CHOICE_CHANCE = 0.3; // probabilità al giorno che a un giocatore capiti una scelta
 
 // eventi del giorno: prima quelli storici, poi forse uno casuale
 export function rollEvents(c) {
@@ -377,7 +684,19 @@ export function rollEvents(c) {
     c.flags[ev.id] = true;
     note(ev, ev.run(c));
   }
-  if (out.length || c.rand() >= DAILY_EVENT_CHANCE) return out;
+  // conseguenze delle proprie azioni e scelte per i condottieri
+  for (const a of c.armies) {
+    for (const ev of REPUTATION) {
+      if (c.rand() >= ev.chance) continue;
+      const ctx = ev.when(c, a);
+      if (ctx) { const text = ev.run(c, a, ctx); c.addLog(text, 'event'); out.push({ id: ev.id, text, day: c.day, hero: a.hero }); break; }
+    }
+    if (a.status === 'battle' || c.rand() >= (a.token ? CHOICE_CHANCE : 0.1)) continue;
+    const opts = Object.entries(CHOICES).filter(([, d]) => d.when).map(([k, d]) => ({ k, d, ctx: d.when(c, a) })).filter(x => x.ctx);
+    let roll = c.rand() * opts.reduce((n, x) => n + x.d.weight, 0);
+    for (const x of opts) { roll -= x.d.weight; if (roll < 0) { c.addDecision(a, x.k, x.ctx); break; } }
+  }
+  if (out.some(e => !e.hero) || c.rand() >= DAILY_EVENT_CHANCE) return out;
   const options = RANDOM_EVENTS.map(ev => ({ ev, ctx: ev.when(c) })).filter(x => x.ctx);
   let roll = c.rand() * options.reduce((n, x) => n + x.ev.weight, 0);
   for (const { ev, ctx } of options) {

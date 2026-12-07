@@ -169,6 +169,7 @@ io.on('connection', socket => {
   socket.on('campaign:recruit', campAction((c, { unitId }) => c.recruit(camp.token, String(unitId))));
   socket.on('campaign:raise', campAction((c, { type }) => c.raise(camp.token, String(type))));
   socket.on('campaign:sign', campAction((c, { realm }) => c.sign(camp.token, String(realm))));
+  socket.on('campaign:choose', campAction((c, { id, option }) => c.choose(camp.token, String(id), String(option))));
   socket.on('campaign:quit', campAction(c => c.quit(camp.token)));
   socket.on('campaign:endDay', campAction(c => ({ next: c.endDay(camp.token) })));
 

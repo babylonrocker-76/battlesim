@@ -453,6 +453,7 @@ function renderSide() {
     <div class="score"><b>${a.glory}</b> gloria · ${a.men} uomini<br>💰 ${a.gold} · ${owned(a.hero)} sign. · ${a.wins}V ${a.losses}S</div></div>`).join('')}`;
   renderRealms(s, me);
   renderEffects(s);
+  renderDecision(me);
   document.querySelector('[data-z="borders"]')?.classList.toggle('on', app.showBorders);
   $('#c-log').innerHTML = [...s.log].reverse().map(l => `<li class="${l.kind}">${l.text}</li>`).join('');
   const cannot = !me || me.done || me.status === 'battle';
@@ -463,6 +464,46 @@ function renderSide() {
   // quando la marcia di oggi è finita il pulsante sulla mappa lampeggia
   $('#c-endday-map').classList.toggle('ready', !!me && !cannot && me.mp <= 0);
 }
+// scelte del condottiero (e annuncio della conquista appena fatta)
+const KIND_ART = { city: 'la città di', castle: 'il castello di', fortress: 'la fortezza di' };
+function renderDecision(me) {
+  const el = $('#c-decision'), d = me?.pending?.[0];
+  if (!d) { el.hidden = true; el.dataset.id = ''; return; }
+  if (el.dataset.id === d.id && !el.hidden) return;
+  el.dataset.id = d.id;
+  const q = me.lastConquest, conq = d.kind === 'sacco' && q?.city === d.params.city ? q : null;
+  el.innerHTML = `${conq ? `<div class="cd-conquest"><div class="cd-big">🏰 Hai conquistato ${KIND_ART[conq.kind] ?? ''} ${conq.name}!</div>
+      <div class="cd-prize"><span>💰 +${conq.gold} fiorini di bottino</span><span>🏆 +${conq.glory} onore</span>
+      ${conq.lord ? `<span>${REALMS[conq.lord].emblem} premio di ${REALMS[conq.lord].short}: +${conq.lordGold} fiorini, +${conq.lordGlory} gloria</span>` : '<span>⚑ ora è una tua signoria: rende ogni giorno</span>'}</div></div>` : ''}
+    <div class="cd-head"><span class="cd-ic">${d.icon ?? '❓'}</span><div><b>${d.title}</b>${me.pending.length > 1 ? `<small>1 di ${me.pending.length} decisioni</small>` : ''}</div></div>
+    <p>${d.text}</p>
+    <div class="cd-opts">${d.options.map(o => `<button data-opt="${o.id}"><b>${o.label}</b><small>${o.hint ?? ''}</small></button>`).join('')}</div>
+    <small class="cd-note">Se non scegli entro fine giornata vale «${d.options.at(-1).label}».</small>`;
+  el.hidden = false;
+  if (conq) sound.play('victory');
+}
+$('#c-decision').addEventListener('click', e => {
+  const b = e.target.closest('[data-opt]'); if (!b) return;
+  const id = $('#c-decision').dataset.id;
+  $('#c-decision').hidden = true;
+  socket.emit('campaign:choose', { id, option: b.dataset.opt }, res => {
+    if (!res.ok) { toast(res.error); sound.play('error'); return; }
+    sound.play('select'); toast(res.text);
+  });
+});
+
+// sezioni del pannello destro comprimibili (clic sul titolo); lo stato resta salvato
+const collapsed = new Set(JSON.parse(localStorage.getItem('bs-collapsed') || '[]'));
+for (const id of collapsed) document.getElementById(id)?.classList.add('collapsed');
+$('#c-side-scroll').addEventListener('click', e => {
+  const h = e.target.closest('.panel > h3');
+  if (!h || e.target.closest('button')) return;
+  const p = h.parentElement;
+  p.classList.toggle('collapsed');
+  if (p.classList.contains('collapsed')) collapsed.add(p.id); else collapsed.delete(p.id);
+  localStorage.setItem('bs-collapsed', JSON.stringify([...collapsed]));
+});
+
 // gloria e titolo, con la soglia del prossimo
 function gloryHTML(me) {
   const next = GLORY_TITLES.find(([k]) => k > me.glory);

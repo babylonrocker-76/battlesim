@@ -107,6 +107,15 @@ Dalla lobby: **Nuova campagna** (o *Entra* con il codice di un amico, *Riprendi 
   Po, neve sui passi, predicazione della crociata, fiere, banchieri, briganti, tornei, reliquie, comuni che si ribellano,
   guerre tra i poteri, tregue, matrimoni dinastici, scomunica, eclissi, cavalieri erranti, incendi, raccolti, doni del doge,
   febbri di palude, guide locali, monaci, giuramento della Lega, guerra per la Sardegna.
+- **Premio di conquista**: ogni città, castello o fortezza presa dà bottino e onore (`CONQUEST` in `shared/campaignRules.js`:
+  città grande 90 fiorini/+30, media 60/+20, piccola 35/+12, castello 45/+15, fortezza 80/+25), più il premio del signore se si serve un potere.
+- **Scelte del condottiero** (`CHOICES` in `server/events.js`): dopo ogni conquista *saccheggia o risparmia*; ogni giorno può capitare
+  una scelta (ambasceria che offre oro per tradire, il vescovo che chiede un dono, disertori, un mercante da scortare,
+  una sfida a duello, vettovaglie da requisire o pagare, una reliquia in vendita, una fiera dei cavalli). Se non si sceglie
+  entro fine giornata vale il rifiuto.
+- **Conseguenze delle scelte** (`REPUTATION`): i saccheggi fanno ribellare le tue signorie, 28 giorni di fedeltà allo stesso
+  potere valgono un feudo (un suo castello diventa tuo), la gloria attira volontari, la pietà porta doni, chi tradisce due
+  volte perde soldati e viene pagato meno, chi razzia i contadini subisce imboscate.
 - **Castelli, fortezze e torri**: castelli su poggio con mastio e torri, fortezze stellate (Gavi, Lerici), torri di guardia
   sulle alture e sulle coste.
 - Per estendere: città/castelli, strade e fiumi in `shared/campaignMap.js`; regole della campagna in `server/campaign.js`.

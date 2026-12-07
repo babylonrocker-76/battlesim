@@ -201,3 +201,46 @@ test('eventi del XII secolo: Legnano e eventi casuali', async () => {
   c.day = 1000; c.expireEffects();
   assert.equal(c.effects.length, 0);
 });
+
+test('conquista con premio, scelte del condottiero e conseguenze', async () => {
+  const { CHOICES, REPUTATION, rollEvents } = await import('../server/events.js');
+  const { conquestPrize } = await import('../shared/campaignRules.js');
+  const c = new Campaign('C5', { rand: () => 0.1 });
+  c.join('Fabio', 'tok', 'sforza');
+  const me = c.army('sforza');
+  const lodi = c.cityById.lodi;
+  const g0 = me.gold, gl0 = me.glory;
+  c.takeCity(me, lodi);
+  const p = conquestPrize(lodi);
+  assert.ok(me.gold >= g0 + p.gold && me.glory >= gl0 + p.glory, 'premio in oro e onore');
+  assert.equal(me.lastConquest.city, 'lodi');
+  assert.equal(me.pending.length, 1, 'saccheggiare o risparmiare?');
+  const d = me.pending[0];
+  const gold = me.gold;
+  c.choose('tok', d.id, 'sacco');
+  assert.ok(me.gold > gold && me.deeds.sacks === 1);
+  assert.throws(() => c.choose('tok', d.id, 'sacco'), /già/);
+  // i saccheggi si pagano: la città può ribellarsi
+  const v = REPUTATION.find(r => r.id === 'vendetta');
+  const ctx = v.when(c, me);
+  v.run(c, me, ctx);
+  assert.equal(c.owners.lodi, undefined);
+  // ogni scelta si risolve con ogni opzione
+  for (const [k, def] of Object.entries(CHOICES)) {
+    const params = def.when ? def.when(c, me) : { city: 'lodi' };
+    if (!params) continue;
+    const dd = { kind: k, params, ...def.describe(c, me, params) };
+    for (const o of dd.options) assert.equal(typeof def.resolve(c, me, params, o.id, {}), 'string', `${k}/${o.id}`);
+  }
+  // decisioni non prese: a fine giornata valgono come rifiuto
+  c.addDecision(me, 'vescovo', {});
+  c.nextDay();
+  assert.ok(!me.pending.some(x => x.kind === 'vescovo' && x.day < c.day));
+  // fedeltà premiata: feudo dopo 28 giorni al servizio
+  me.service = { realm: 'lega', pay: 10, since: 1, until: 99 }; me.deeds.served.lega = 30;
+  const f = REPUTATION.find(r => r.id === 'feudo');
+  const fx = f.when(c, me); assert.ok(fx);
+  f.run(c, me, fx);
+  assert.equal(c.owners[fx.city.id], 'sforza');
+  assert.ok(Array.isArray(rollEvents(c)));
+});
