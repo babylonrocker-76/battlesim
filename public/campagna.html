@@ -20,20 +20,24 @@
       <div id="c-target" hidden></div>
       <div id="c-banner" hidden></div>
       <button id="c-endday-map" class="c-endday-map">☾ Fine giornata</button>
-      <div id="map-help">Trascina: sposta la mappa · Rotellina o pizzico: zoom · Clic su un esagono illuminato: marcia · Clic su un esercito nemico: attacca</div>
+      <div id="map-help">Trascina: sposta la mappa · Rotellina o pizzico: zoom · Clic su un esagono illuminato: marcia · Clic su un nemico o una città cerchiata di rosso: attacca · Clic su una città: chi la tiene</div>
       <div id="map-controls">
         <button data-z="in" title="Ingrandisci (anche con la rotellina)">＋</button>
         <button data-z="out" title="Riduci">－</button>
         <button data-z="me" title="Centra sul tuo esercito">⚑</button>
         <button data-z="fit" title="Mostra tutta la mappa">▣</button>
+        <button data-z="borders" class="on" title="Mostra o nascondi i confini dei regni">⛉</button>
       </div>
       <div id="c-loading"><div class="c-load-box"><div class="c-seal">⚑</div><b>Si disegna la mappa d'Italia…</b><span class="muted">Alpi, Appennino, il Po e le sue città</span></div></div>
     </section>
     <aside id="c-side">
       <div id="c-side-scroll">
         <div class="panel" id="c-me"></div>
+        <div class="panel" id="c-service"></div>
+        <div class="panel" id="c-effects" hidden></div>
         <div class="panel" id="c-troops"></div>
         <div class="panel" id="c-armies"></div>
+        <div class="panel" id="c-realms"></div>
         <div class="panel" id="c-log-panel"><h3>Cronaca della campagna</h3><ol id="c-log" reversed></ol></div>
       </div>
       <div class="actions">

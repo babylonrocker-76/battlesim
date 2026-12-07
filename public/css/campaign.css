@@ -121,3 +121,43 @@
 .c-endday-map:disabled { background: #2b2119e8; color: #c8b78f; opacity: .9; }
 .c-endday-map.ready { animation: cend 1.3s ease-in-out infinite; }
 @keyframes cend { 50% { box-shadow: 0 0 22px #ffcf70, 0 4px 16px #000c; } }
+
+/* ---- regni, condotte, gloria, eventi ---- */
+.realm-tag { display: inline-block; padding: 0 5px; border-radius: 3px; background: var(--rc); color: var(--ri); font-size: 12px; font-weight: 600; border: 1px solid #0006; }
+#map-tooltip .ok { color: #b8f09a; } #map-tooltip .bad { color: #ff9c86; }
+.c-glory { margin-top: 8px; font-size: 14px; }
+.c-glory > div:first-child { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.c-glory b { color: #ffe9a0; font-size: 16px; } .c-glory i { color: #f2e3bb; } .c-glory small { color: #b8a888; font-size: 11.5px; }
+.c-glory .bar { height: 5px; margin-top: 3px; border-radius: 3px; background: #0008; border: 1px solid #6b5338; overflow: hidden; }
+.c-glory .bar i { display: block; height: 100%; background: linear-gradient(90deg, #8a5fd0, #e2c8ff); }
+.c-realm-card, .c-offer { display: flex; gap: 8px; align-items: center; padding: 6px; border-radius: 7px; background: linear-gradient(90deg, color-mix(in srgb, var(--rc) 28%, transparent), #0003); border: 1px solid color-mix(in srgb, var(--rc) 70%, #000); }
+.c-realm-card .emb, .c-offer .emb, .c-city-head .emb { width: 32px; height: 36px; flex: 0 0 32px; display: grid; place-items: center; font-size: 19px; background: var(--rc); color: var(--ri, #fff);
+  clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%); }
+.c-realm-card b { font-family: 'Cinzel', serif; color: #f7e08a; font-size: 13px; display: block; }
+.c-realm-card small, .c-offer small { display: block; color: #c8b78f; font-size: 12px; line-height: 1.2; }
+.c-svc-row { font-size: 13px; margin-top: 5px; } .c-svc-row b { color: #ffd65a; } .c-svc-row.small { font-size: 12px; color: #b8a888; }
+.c-quit { margin-top: 8px; font-size: 12px; padding: 4px 9px; } .c-quit[data-quit="go"] { background: #7a2a1d; color: #fff; border-color: #ff9c86; }
+#c-service small.warn { display: block; color: #ff9c86; font-size: 12px; margin-top: 3px; }
+.c-free { font-size: 13px; margin: 0 0 6px; line-height: 1.3; color: #d8c8a0; } .c-free b { color: #f7e08a; }
+.c-offers { display: flex; flex-direction: column; gap: 5px; max-height: 32vh; overflow-y: auto; }
+.c-offer .txt { flex: 1; min-width: 0; } .c-offer .txt b { font-family: 'Cinzel', serif; font-size: 12px; color: #f2e3bb; }
+.c-offer button { padding: 4px 10px; font-size: 12px; font-weight: 700; }
+.c-realm { display: flex; gap: 8px; align-items: center; padding: 4px; border-radius: 6px; cursor: pointer; }
+.c-realm:hover { background: #fff2b012; }
+.c-realm .sw { width: 24px; height: 28px; flex: 0 0 24px; display: grid; place-items: center; font-size: 14px; background: var(--rc); color: var(--ri); clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%); }
+.c-realm .txt { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.2; }
+.c-realm .txt b { font-family: 'Cinzel', serif; font-size: 12px; color: #f2e3bb; }
+.c-realm .txt small { display: block; color: #b8a888; font-size: 11.5px; }
+.c-realm em { font-style: normal; font-size: 11px; padding: 0 4px; border-radius: 3px; background: #0005; color: #c8b78f; }
+.c-realm em.war { color: #ff9c86; } .c-realm em.ally { color: #b8f09a; } .c-realm em.self { color: #f7e08a; }
+#c-realms h3 { display: flex; justify-content: space-between; align-items: center; }
+.c-mini { font-size: 11px; padding: 2px 7px; font-family: 'EB Garamond', serif; letter-spacing: 0; text-transform: none; }
+.c-effect { display: flex; gap: 7px; align-items: flex-start; padding: 3px 0; border-bottom: 1px dotted #6b533855; font-size: 12.5px; }
+.c-effect .ic { font-size: 17px; width: 22px; text-align: center; } .c-effect b { color: #f2e3bb; font-family: 'Cinzel', serif; font-size: 11.5px; }
+.c-effect small { display: block; color: #b8a888; }
+#c-effects[hidden] { display: none; }
+#c-log li.event { color: #e2c8ff; } #c-log li.service { color: #9fd3ff; }
+#c-banner li.event { color: #e2c8ff; }
+.c-city-head { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
+#c-target .sub b { color: #ffd65a; }
+#map-controls button.on { color: #f7e08a; }

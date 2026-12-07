@@ -87,6 +87,28 @@ Dalla lobby: **Nuova campagna** (o *Entra* con il codice di un amico, *Riprendi 
 - **Caricamento veloce**: il rilievo si calcola in parallelo in più worker (`public/js/reliefWorker.js`) e la mappa
   disegnata si salva nel browser (IndexedDB, `public/js/mapCache.js`): dalla seconda apertura si carica in meno di un secondo.
   Se si cambia la geografia o il disegno, aumentare `MAP_VERSION` in `public/js/campaignRenderer.js`.
+### Regni, condotte, guarnigioni ed eventi (1176)
+- **Regni documentati** (`shared/realms.js`): Sacro Romano Impero (Barbarossa), Lega Lombarda, Venezia, Stato della Chiesa,
+  Monferrato, Savoia, Genova, Pisa, Firenze, Lucca. Ogni città, castello e fortezza parte da un potere; i confini sono
+  disegnati sulla mappa (tinta e linea del colore del potere, pulsante ⛉ per nasconderli). Guerre e alleanze iniziali:
+  Impero contro Lega, Venezia, Chiesa e Savoia; Pisa contro Genova e Lucca; Lucca contro Firenze...
+- **Condotte** (`shared/campaignRules.js`, `SERVICE`): il giocatore parte come *cavaliere di ventura libero*. Può firmare
+  una condotta con un potere in guerra: fiorini ogni giorno (8 + 0,15 per uomo, secondo la ricchezza del potere),
+  caparra di 3 giorni, +1 gloria al giorno, +15 a fine condotta (14 giorni), premi per ogni nemico battuto (+40 fiorini,
+  +20 gloria) e per ogni città presa per il signore (+60, +30). Al servizio si entra e si arruola nelle città del signore e
+  dei suoi alleati; non si possono attaccare i poteri in pace col signore. Rompere la condotta costa 30 di gloria e un mese
+  senza offerte da quel potere. Da liberi si può assaltare chiunque: la città presa diventa una *signoria* del condottiero.
+- **Guarnigioni**: ogni luogo ha una guarnigione (capitano + plotoni secondo città, castello o fortezza) che si rinforza
+  ogni giorno. Assaltare una città nemica apre una battaglia tattica contro la guarnigione.
+- **Gloria e titoli**: Venturiero, Capo di compagnia (40), Capitano di ventura (120), Condottiero (250), Gran condottiero (450),
+  Signore della guerra (700).
+- **Eventi del XII secolo** (`server/events.js`): storici a data fissa (rinforzi tedeschi, **Legnano 29 maggio 1176**,
+  il Barbarossa a Pavia, accordi di Anagni, Pace di Venezia 1177) e casuali (45% al giorno): carestia, pestilenza, piena del
+  Po, neve sui passi, predicazione della crociata, fiere, banchieri, briganti, tornei, reliquie, comuni che si ribellano,
+  guerre tra i poteri, tregue, matrimoni dinastici, scomunica, eclissi, cavalieri erranti, incendi, raccolti, doni del doge,
+  febbri di palude, guide locali, monaci, giuramento della Lega, guerra per la Sardegna.
+- **Castelli, fortezze e torri**: castelli su poggio con mastio e torri, fortezze stellate (Gavi, Lerici), torri di guardia
+  sulle alture e sulle coste.
 - Per estendere: città/castelli, strade e fiumi in `shared/campaignMap.js`; regole della campagna in `server/campaign.js`.
 
 ## Interfaccia

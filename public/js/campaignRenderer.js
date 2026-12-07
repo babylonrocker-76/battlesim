@@ -9,7 +9,7 @@ import { pixelToHex } from '/shared/hex.js';
 export const CHEX = 26;
 // Versione del disegno: aumentala quando cambiano la geografia o il disegno della mappa,
 // così i browser scartano la copia in cache e ridisegnano.
-export const MAP_VERSION = 2;      // raggio esagono in pixel del mondo
+export const MAP_VERSION = 3;      // raggio esagono in pixel del mondo
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const mix = (c1, c2, t) => [lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t)];
@@ -178,7 +178,7 @@ export async function renderCampaign(map = generateCampaignMap()) {
   for (const rd of map.roads) { smoothLine(roadPts(rd.path)); ctx.stroke(); }
   ctx.setLineDash([]);
   each((c, r, t, p, i) => {
-    if (!map.road[i] || !map.river[i] || t === 'city' || t === 'castle') return;
+    if (!map.road[i] || !map.river[i] || t === 'city' || t === 'castle' || t === 'fortress') return;
     ctx.save(); ctx.translate(p.x, p.y);
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(-S * 0.28 + 2, -S * 0.14 + 2, S * 0.56, S * 0.28);
     ctx.fillStyle = '#b3a68e'; ctx.fillRect(-S * 0.28, -S * 0.14, S * 0.56, S * 0.28);
@@ -210,10 +210,14 @@ export async function renderCampaign(map = generateCampaignMap()) {
     if (rand() > 0.5) { ctx.fillStyle = '#d8d0bf'; ctx.fillRect(p.x - 1.5, p.y - S * 0.2, 3, 6); } // campanile
   }
 
-  // città e castelli
+  // torri di guardia sui colli e sulle coste
+  for (const T of map.towers ?? []) { const p = center(T.col, T.row, S); drawTower(ctx, p.x, p.y, S, T.coast); }
+  // città, castelli e fortezze
   for (const C of map.cities) {
     const p = center(C.col, C.row, S);
-    if (C.kind === 'castle') drawCastle(ctx, p.x, p.y, S, rand); else drawCity(ctx, p.x, p.y, S, C.size, rand);
+    if (C.kind === 'castle') drawCastle(ctx, p.x, p.y, S, rand);
+    else if (C.kind === 'fortress') drawFortress(ctx, p.x, p.y, S, rand);
+    else drawCity(ctx, p.x, p.y, S, C.size, rand);
   }
 
   // griglia esagonale appena visibile
@@ -245,8 +249,10 @@ export async function renderCampaign(map = generateCampaignMap()) {
   }
   for (const C of map.cities) {
     const p = center(C.col, C.row, S);
-    const sz = C.kind === 'castle' ? 11 : 11 + C.size * 2.5;
-    label(C.name, p.x, p.y + S * (C.kind === 'castle' ? 0.75 : 0.62 + C.size * 0.18), sz);
+    const fort = C.kind !== 'city';
+    const sz = C.kind === 'castle' ? 12 : C.kind === 'fortress' ? 13 : 11 + C.size * 2.5;
+    label(C.name, p.x, p.y + S * (C.kind === 'castle' ? 0.92 : C.kind === 'fortress' ? 1.05 : 0.62 + C.size * 0.18), sz,
+      fort ? { color: '#ffe7b0', italic: C.kind === 'castle' } : {});
   }
 
   // vignettatura e cornice
@@ -305,19 +311,83 @@ function drawCity(ctx, x, y, S, size, rand) {
   }
 }
 
+// castello: rocca su un poggio, mura con quattro torri e mastio
 function drawCastle(ctx, x, y, S, rand) {
-  const s = S * 0.36;
-  ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(x + 3, y + 4, s * 1.2, s, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#9a8f78'; ctx.beginPath(); ctx.ellipse(x, y, s * 1.15, s * 0.95, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#5c5345'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.fillStyle = '#c9bc9e'; ctx.fillRect(x - s * 0.45, y - s * 0.45, s * 0.9, s * 0.9);
-  ctx.strokeStyle = '#4e4639'; ctx.lineWidth = 1; ctx.strokeRect(x - s * 0.45, y - s * 0.45, s * 0.9, s * 0.9);
-  ctx.fillStyle = '#e8dec6'; ctx.fillRect(x - s * 0.22, y - s * 0.22, s * 0.44, s * 0.44);
+  const s = S * 0.5;
+  // poggio
+  const g = ctx.createRadialGradient(x - s * 0.3, y - s * 0.3, s * 0.2, x, y, s * 1.6);
+  g.addColorStop(0, 'rgba(170,160,110,0.9)'); g.addColorStop(1, 'rgba(110,100,60,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y + s * 0.1, s * 1.6, s * 1.3, 0, 0, Math.PI * 2); ctx.fill();
+  for (let k = 0; k < 3; k++) house(ctx, x + (rand() - .5) * s * 2.6, y + s * (0.9 + rand() * 0.4), S * 0.08, rand);
+  // mura
+  const w = s * 1.5, h = s * 1.2;
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(x - w / 2 + 4, y - h / 2 + 5, w, h);
+  ctx.fillStyle = '#a89b80'; ctx.fillRect(x - w / 2, y - h / 2, w, h);
+  ctx.fillStyle = '#7f745f'; ctx.fillRect(x - w / 2 + 3, y - h / 2 + 3, w - 6, h - 6);
+  ctx.strokeStyle = '#3e372c'; ctx.lineWidth = 1.5; ctx.strokeRect(x - w / 2, y - h / 2, w, h);
+  // merli
+  ctx.fillStyle = '#d9cdb0';
+  for (let k = 0; k < 7; k++) { ctx.fillRect(x - w / 2 + k * w / 7 + 1, y - h / 2 - 2, w / 14, 3); ctx.fillRect(x - w / 2 + k * w / 7 + 1, y + h / 2 - 1, w / 14, 3); }
+  // mastio
+  ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x - s * 0.28 + 3, y - s * 0.38 + 4, s * 0.56, s * 0.66);
+  ctx.fillStyle = '#e9dfc6'; ctx.fillRect(x - s * 0.28, y - s * 0.38, s * 0.56, s * 0.66);
+  ctx.fillStyle = '#b9ad92'; ctx.fillRect(x - s * 0.28, y + s * 0.12, s * 0.56, s * 0.16);
+  ctx.strokeStyle = '#3e372c'; ctx.lineWidth = 1; ctx.strokeRect(x - s * 0.28, y - s * 0.38, s * 0.56, s * 0.66);
+  // torri d'angolo
   for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    ctx.fillStyle = '#d6cab0'; ctx.beginPath(); ctx.arc(x + dx * s * 0.8, y + dy * s * 0.62, s * 0.2, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#4e4639'; ctx.stroke();
+    const tx = x + dx * w / 2, ty = y + dy * h / 2;
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(tx + 2.5, ty + 3.5, s * 0.26, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ddd1b4'; ctx.beginPath(); ctx.arc(tx, ty, s * 0.26, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#3e372c'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.fillStyle = '#8b5a3c'; ctx.beginPath(); ctx.arc(tx, ty, s * 0.12, 0, Math.PI * 2); ctx.fill();
   }
-  house(ctx, x + s * 1.3, y + s * 0.6, S * 0.08, rand); house(ctx, x - s * 1.2, y + s * 0.8, S * 0.08, rand);
+  // porta
+  ctx.fillStyle = '#3a2a18'; ctx.fillRect(x - s * 0.12, y + h / 2 - 2, s * 0.24, 4);
+}
+
+// fortezza: cinta stellata a bastioni, doppio fossato, cittadella centrale
+function drawFortress(ctx, x, y, S, rand) {
+  const R = S * 0.82, n = 5;
+  const star = (r1, r2, dx = 0, dy = 0) => {
+    ctx.beginPath();
+    for (let k = 0; k < n * 2; k++) {
+      const a = -Math.PI / 2 + k * Math.PI / n, r = k % 2 ? r2 : r1;
+      const px = x + dx + Math.cos(a) * r, py = y + dy + Math.sin(a) * r * 0.9;
+      k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+    }
+    ctx.closePath();
+  };
+  // fossato
+  star(R * 1.22, R * 0.92); ctx.fillStyle = 'rgba(60,80,70,0.55)'; ctx.fill();
+  star(R * 1.08, R * 0.8); ctx.fillStyle = '#8c8a6c'; ctx.fill();
+  // bastioni
+  star(R, R * 0.66, 4, 5); ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fill();
+  star(R, R * 0.66); ctx.fillStyle = '#b6aa8c'; ctx.fill(); ctx.strokeStyle = '#3e372c'; ctx.lineWidth = 2; ctx.stroke();
+  star(R * 0.84, R * 0.56); ctx.fillStyle = '#8f846d'; ctx.fill();
+  // cittadella
+  ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x - R * 0.3 + 3, y - R * 0.3 + 4, R * 0.6, R * 0.6);
+  ctx.fillStyle = '#e4d9bd'; ctx.fillRect(x - R * 0.3, y - R * 0.3, R * 0.6, R * 0.6);
+  ctx.strokeStyle = '#3e372c'; ctx.lineWidth = 1.2; ctx.strokeRect(x - R * 0.3, y - R * 0.3, R * 0.6, R * 0.6);
+  ctx.fillStyle = '#f3ead4'; ctx.fillRect(x - R * 0.12, y - R * 0.16, R * 0.24, R * 0.3);
+  for (let k = 0; k < n; k++) {
+    const a = -Math.PI / 2 + k * 2 * Math.PI / n, px = x + Math.cos(a) * R * 0.9, py = y + Math.sin(a) * R * 0.81;
+    ctx.fillStyle = '#e0d4b6'; ctx.beginPath(); ctx.arc(px, py, R * 0.1, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#3e372c'; ctx.lineWidth = 1; ctx.stroke();
+  }
+  for (let k = 0; k < 4; k++) house(ctx, x + (rand() - .5) * R * 2.4, y + R * (1.15 + rand() * 0.3), S * 0.08, rand);
+}
+
+// torre di guardia: torre rotonda in pietra con il tetto, la sua ombra e un fuoco di segnalazione
+function drawTower(ctx, x, y, S, coast) {
+  const r = S * 0.17, h = S * 0.55;
+  ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(x + h * 0.45, y + r * 0.6, h * 0.55, r * 0.55, -0.35, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#cfc3a6'; ctx.fillRect(x - r, y - h, r * 2, h);
+  ctx.fillStyle = '#9d9178'; ctx.fillRect(x + r * 0.25, y - h, r * 0.75, h);
+  ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.45, 0, 0, Math.PI); ctx.fillStyle = '#9d9178'; ctx.fill();
+  ctx.fillStyle = '#e8dfca'; ctx.fillRect(x - r * 1.25, y - h - r * 0.4, r * 2.5, r * 0.5);
+  for (let k = 0; k < 3; k++) ctx.fillRect(x - r * 1.25 + k * r * 0.95, y - h - r * 0.8, r * 0.55, r * 0.45);
+  ctx.strokeStyle = '#3e372c'; ctx.lineWidth = 0.8; ctx.strokeRect(x - r, y - h, r * 2, h);
+  ctx.fillStyle = '#2a2016'; ctx.fillRect(x - r * 0.18, y - h * 0.6, r * 0.36, r * 0.6);
+  if (coast) { ctx.fillStyle = 'rgba(255,170,60,0.9)'; ctx.beginPath(); ctx.arc(x, y - h - r * 0.9, r * 0.35, 0, Math.PI * 2); ctx.fill(); }
 }
 
 export { hexPath };

@@ -55,7 +55,7 @@ test('campagna: movimento, conquista e battaglia tattica con esito', () => {
   assert.equal(foe.status, 'routed');
   assert.ok(foe.col !== me.col || foe.row !== me.row, 'lo sconfitto non resta sul vincitore');
   assert.equal(c.armies.filter(a => a.col === me.col && a.row === me.row).length, 1);
-  assert.equal(c.owners.padova, 'sforza', "chi vince in città la conquista");
+  assert.equal(c.cityRealm.padova, 'lega', 'la città resta del suo potere: la difende la guarnigione');
   assert.equal(me.wins, 1);
   // fine giornata (l'altro giocatore non ha finito) poi giorno successivo
   assert.equal(c.endDay('tok'), null);
@@ -90,12 +90,11 @@ test('campagna: perdite tra battaglie, feriti che guariscono, oro e reclutamento
   const u = me.units[1];
   assert.equal(u.men.length, 3, 'i morti restano morti');
   assert.ok(u.men.some(h => h < 8), 'i feriti restano feriti');
-  assert.ok(c.owners.bergamo === 'sforza');
   assert.ok(me.gold > ECONOMY.startGold, 'bottino');
   // guarigione: in 3 giorni di marcia tutti guariti
   for (let d = 0; d < 3; d++) c.dailyUpkeep(me);
   assert.ok(u.men.every(h => h === 8), 'feriti guariti');
-  // reintegro: solo in una propria città, pagando
+  // reintegro: solo in una città amica (all'inizio anche nell'accampamento di partenza), pagando
   Object.assign(me, { col: n.col, row: n.row });
   assert.throws(() => c.recruit('tok', u.id), /città/);
   const milano = c.map.cities.find(x => x.id === 'milano');
@@ -122,4 +121,83 @@ test('campagna: perdite tra battaglie, feriti che guariscono, oro e reclutamento
   assert.equal(me.units.find(x => x.type === 'comandante').men.length, cmdMen);
   me.gold = 1000; const w = c.wageOf(me);
   c.payday(me); assert.equal(me.gold, 1000 - w);
+});
+
+test('regni e condotte: servire un potere per oro e gloria, assalto a una guarnigione', async () => {
+  const { SERVICE, cityStance, reachOf, targetsOf } = await import('../shared/campaignRules.js');
+  const c = new Campaign('C3', { rand: () => 0.99 });
+  c.join('Fabio', 'tok', 'sforza');
+  const me = c.army('sforza');
+  assert.equal(me.service, null, 'il giocatore comincia libero');
+  assert.ok(c.armies.filter(a => !a.token).every(a => a.service), 'i condottieri del computer servono già qualcuno');
+  const offers = c.offersFor(me);
+  assert.ok(offers.some(o => o.realm === 'lega') && offers.some(o => o.realm === 'impero'));
+  const city = id => c.cityById[id];
+  // da libero ogni città di un potere è da assaltare
+  assert.equal(cityStance(c, me, city('lodi')), 'assault');
+  const g0 = me.gold;
+  c.sign('tok', 'lega');
+  assert.equal(me.service.realm, 'lega');
+  assert.ok(me.gold > g0, 'caparra');
+  assert.throws(() => c.sign('tok', 'impero'), /già/);
+  assert.equal(cityStance(c, me, city('lodi')), 'friendly');
+  assert.equal(cityStance(c, me, city('venezia')), 'friendly', 'alleato');
+  assert.equal(cityStance(c, me, city('pavia')), 'assault', 'nemico');
+  assert.equal(cityStance(c, me, city('genova')), 'forbidden', 'in pace');
+  // in una città della Lega si arruola
+  Object.assign(me, { col: city('lodi').col, row: city('lodi').row });
+  c.day = 10;
+  assert.doesNotThrow(() => c.raise('tok', 'arciere'));
+  // paga e gloria giornaliere
+  const before = { gold: me.gold, glory: me.glory };
+  c.day = 2; c.dailyUpkeep(me);
+  assert.equal(me.gold, before.gold + me.service.pay);
+  assert.equal(me.glory, before.glory + SERVICE.gloryPerDay);
+  // assalto a Pavia (imperiale): battaglia contro la guarnigione
+  const pavia = city('pavia');
+  const n = neighbors(pavia.col, pavia.row, c.map.cols, c.map.rows).find(h => ['plain', 'farmland', 'forest', 'hill'].includes(c.map.terrain[h.row * c.map.cols + h.col]) && !c.armyAt(h.col, h.row));
+  for (const a of c.armies) if (a !== me && a.col === pavia.col && a.row === pavia.row) a.col = 0;
+  Object.assign(me, { col: n.col, row: n.row, mp: 6 });
+  const t = targetsOf(c.map, c, me, reachOf(c.map, c, me));
+  assert.ok(t.cities.has('pavia'));
+  let info = null;
+  c.onBattle = (i, att, def) => { info = { i, def }; return 'A1'; };
+  const r = c.move('tok', pavia.col, pavia.row);
+  assert.equal(r.battle.garrison, 'pavia');
+  assert.equal(info.def.hero, 'capitano');
+  assert.match(info.def.npcName, /Pavia/);
+  assert.throws(() => c.move('tok', pavia.col, pavia.row));
+  const glory = me.glory;
+  c.finishBattle('A1', 'sforza');
+  assert.equal(c.cityRealm.pavia, 'lega', 'conquistata per il signore');
+  assert.equal(me.col, pavia.col);
+  assert.ok(me.glory >= glory + SERVICE.cityGlory);
+  // rompere la condotta: niente offerte per un mese, meno gloria
+  const gl = me.glory;
+  c.quit('tok');
+  assert.equal(me.service, null);
+  assert.ok(me.glory < gl);
+  assert.ok(!c.offersFor(me).some(o => o.realm === 'lega'));
+  // salvataggio e ripristino
+  const back = Campaign.fromJSON(JSON.parse(JSON.stringify(c)));
+  assert.equal(back.cityRealm.pavia, 'lega');
+  assert.ok(back.garrisons.pavia.units.length);
+});
+
+test('eventi del XII secolo: Legnano e eventi casuali', async () => {
+  const { rollEvents, RANDOM_EVENTS } = await import('../server/events.js');
+  const c = new Campaign('C4', { rand: () => 0.5 });
+  const pavia = () => c.garrisons.pavia.units.reduce((n, u) => n + u.men.length, 0);
+  const men = pavia();
+  c.day = 59; c.flags.rinforzi_tedeschi = true;
+  const ev = rollEvents(c);
+  assert.equal(ev[0].id, 'legnano');
+  assert.ok(pavia() < men, 'le guarnigioni imperiali perdono uomini');
+  assert.ok(c.effects.some(e => e.type === 'pay' && e.realm === 'lega'));
+  assert.deepEqual(rollEvents(c).filter(e => e.id === 'legnano'), [], 'una volta sola');
+  // ogni evento casuale si applica senza errori
+  for (const e of RANDOM_EVENTS) { const ctx = e.when(c); if (ctx) assert.equal(typeof e.run(c, ctx), 'string', e.id); }
+  // gli effetti scadono
+  c.day = 1000; c.expireEffects();
+  assert.equal(c.effects.length, 0);
 });

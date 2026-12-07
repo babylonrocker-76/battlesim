@@ -117,7 +117,21 @@ export const HEROES = {
   },
 };
 
-export const HERO_IDS = Object.keys(HEROES);
+// comandante non giocabile delle guarnigioni cittadine (campagna)
+HEROES.capitano = {
+  id: 'capitano', npc: true,
+  name: 'Capitano della guarnigione', epithet: 'al soldo del comune', years: 'XII secolo', company: 'Milizie cittadine',
+  motto: '«Le mura prima di tutto.»',
+  palette: { bg1: '#2a0d0d', bg2: '#6b1a1a', accent: '#d8c8a0', glow: '#ffb070' },
+  rarity: 'Comune',
+  stats: { armorClass: 14, damage: '1d8', hp: 10, move: 5 },
+  passive: { name: 'Difesa delle mura', text: 'Combatte per la sua città.' },
+  active: { name: 'Campane a martello', text: 'Chiama a raccolta la milizia.' },
+  lore: 'Ogni comune affidava la difesa delle mura a un capitano e alla milizia dei cittadini.',
+};
+
+// eroi giocabili (lobby, campagna)
+export const HERO_IDS = Object.keys(HEROES).filter(id => !HEROES[id].npc);
 
 // ---------------------------------------------------------------- passivi
 // ctx: { units, heroes: { red, blue }, effects: { red: {...}, blue: {...} } }

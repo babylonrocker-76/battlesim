@@ -71,7 +71,7 @@ export class Game {
   assignHero(side, wanted) {
     const other = this.heroes[side === 'red' ? 'blue' : 'red'];
     const free = HERO_IDS.filter(h => h !== other);
-    const hero = free.includes(wanted) ? wanted : free[Math.floor(Math.random() * free.length)];
+    const hero = free.includes(wanted) || (HEROES[wanted]?.npc && wanted !== other) ? wanted : free[Math.floor(Math.random() * free.length)];
     this.heroes[side] = hero;
     const cmd = this.units.find(u => u.side === side && u.type === 'comandante');
     cmd.heroId = hero;

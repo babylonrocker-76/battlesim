@@ -66,6 +66,10 @@ function blazon(id, uid) {
       charges = cat(50, 62, 2.1, '#d9a441') +
         `<g fill="#e8b04a" stroke="#7a4a10" stroke-width="0.6"><path d="M18,96 C14,90 18,86 18,86 C18,86 22,90 18,96Z"/><path d="M82,30 C78,24 82,20 82,20 C82,20 86,24 82,30Z"/></g>`;
       break;
+    default: // capitano di guarnigione: torre d'argento merlata in campo rosso
+      field = `<rect width="100" height="120" fill="#8e1b1b"/>`;
+      charges = `<g fill="#e8e4da" stroke="#2a1a08" stroke-width="1.2"><path d="M32,98 V44 H38 V36 H46 V44 H54 V36 H62 V44 H68 V98Z"/>
+        <path d="M44,98 V82 C44,76 56,76 56,82 V98Z" fill="#2a1a08"/><rect x="47" y="54" width="6" height="10" fill="#2a1a08"/></g>`;
   }
   return `<defs>${clip}</defs><g clip-path="url(#sh-${uid})">${field}${charges}</g>
     <path d="${SHIELD}" fill="url(#gloss-${uid})"/>

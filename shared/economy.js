@@ -8,9 +8,9 @@ import { HEROES } from './heroes.js';
 export const ECONOMY = {
   startGold: 150,
   // entrate giornaliere per città posseduta (per grandezza) e per castello
-  cityIncome: { 3: 20, 2: 12, 1: 6, castle: 4 },
+  cityIncome: { 3: 20, 2: 12, 1: 6, castle: 4, fortress: 6 },
   // bottino una tantum quando si conquista una città
-  cityPlunder: { 3: 40, 2: 25, 1: 12, castle: 8 },
+  cityPlunder: { 3: 40, 2: 25, 1: 12, castle: 8, fortress: 15 },
   // PAGA: ogni payEvery giorni i soldati pretendono il soldo; chi non viene pagato se ne va
   payEvery: 7,
   wage: { milizia: 1, fanteria_leggera: 1, arciere: 1, picchiere: 1, spadaccino: 2, cavalleria_leggera: 3, cavalleria_pesante: 4, comandante: 0 }, // per uomo
@@ -44,10 +44,10 @@ export function wageOf(units) { return units.reduce((n, u) => n + u.men.length *
 export function daysToPay(day) { return ECONOMY.payEvery - 1 - ((day - 1) % ECONOMY.payEvery); }
 
 export function cityIncome(city) {
-  return city.kind === 'castle' ? ECONOMY.cityIncome.castle : ECONOMY.cityIncome[city.size] ?? 0;
+  return ECONOMY.cityIncome[city.kind === 'city' || !city.kind ? city.size : city.kind] ?? 0;
 }
 export function cityPlunder(city) {
-  return city.kind === 'castle' ? ECONOMY.cityPlunder.castle : ECONOMY.cityPlunder[city.size] ?? 0;
+  return ECONOMY.cityPlunder[city.kind === 'city' || !city.kind ? city.size : city.kind] ?? 0;
 }
 
 // esercito iniziale della campagna: stesso esercito della battaglia libera

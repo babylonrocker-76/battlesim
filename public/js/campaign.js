@@ -10,6 +10,9 @@ import { heroArtSVG } from './heroArt.js';
 import { sound } from './audio.js';
 import { ECONOMY, RECRUITABLE, maxHp, fullMen, refillCost, newPlatoonCost } from '/shared/economy.js';
 import { typeInfo, typeName } from '/shared/troops.js';
+import { REALMS, REALM_IDS, relation } from '/shared/realms.js';
+import { armyRealm, cityMaster, masterName, cityStance, reachOf, targetsOf, garrisonMen, SERVICE, GLORY_TITLES } from '/shared/campaignRules.js';
+import { buildRealmLayer, realmSignature, masterColor } from './realmOverlay.js';
 
 const $ = s => document.querySelector(s);
 const socket = io();
@@ -25,7 +28,7 @@ let token = localStorage.getItem('bs-token');
 if (!token) { token = newToken(); localStorage.setItem('bs-token', token); }
 
 const map = generateCampaignMap();
-const app = { state: null, hero: null, hover: null, target: null, anim: new Map(), terrain: null };
+const app = { state: null, hero: null, hover: null, target: null, anim: new Map(), terrain: null, showBorders: localStorage.getItem('bs-borders') !== '0', realmLayer: null, realmSig: null };
 window.bsCampaign = app;
 
 function toast(msg) {
@@ -106,6 +109,7 @@ $('#map-controls').addEventListener('click', e => {
   if (b.dataset.z === 'out') zoomAt(0.77, viewW() / 2, viewH() / 2);
   if (b.dataset.z === 'fit') fit();
   if (b.dataset.z === 'me' && myArmy()) centerOn(myArmy().col, myArmy().row, Math.max(cam.zoom, 1.1));
+  if (b.dataset.z === 'borders') { app.showBorders = !app.showBorders; localStorage.setItem('bs-borders', app.showBorders ? '1' : '0'); b.classList.toggle('on', app.showBorders); }
 });
 
 // ------------------------------------------------------------------ stato e regole lato client
@@ -114,21 +118,38 @@ const armyAt = (col, row) => app.state?.armies.find(a => a.col === col && a.row 
 function myReach() {
   const me = myArmy();
   if (!me || me.status !== 'ready' || me.mp <= 0 || me.done) return null;
-  const others = app.state.armies.filter(o => o !== me && o.status !== 'routed');
-  return campaignReach(map, me, me.mp, others);
+  return reachOf(map, app.state, me);
 }
-// nemici attaccabili oggi: adiacenti a un esagono raggiungibile
-function attackable(reach) {
-  if (!reach) return new Set();
-  const me = myArmy();
-  return new Set(app.state.armies.filter(o => o !== me && o.status === 'ready').filter(o =>
-    [...reach.values()].some(n => distance(n, o) === 1)).map(o => o.hero));
+// bersagli di oggi (eserciti nemici e città da assaltare), ricalcolati solo quando serve
+let targetsCache = { st: null, reach: null, t: { armies: new Set(), cities: new Set() } };
+function targets(reach) {
+  if (!reach) return { armies: new Set(), cities: new Set() };
+  if (targetsCache.st === app.state && targetsCache.reach?.size === reach.size) return targetsCache.t;
+  const t = targetsOf(map, app.state, myArmy(), reach);
+  targetsCache = { st: app.state, reach, t };
+  return t;
+}
+let reachCache = { st: null, r: null };
+function reachNow() {
+  if (reachCache.st !== app.state) reachCache = { st: app.state, r: myReach() };
+  return reachCache.r;
 }
 function approachPath(reach, foe) {
   let best = null;
   for (const n of reach.values()) if (distance(n, foe) === 1 && (!best || n.cost < best.cost)) best = n;
   return best ? [...pathTo(reach, best.col, best.row), { col: foe.col, row: foe.row }] : null;
 }
+const KIND = { city: 'città', castle: 'castello', fortress: 'fortezza' };
+const realmTag = r => r ? `<span class="realm-tag" style="--rc:${REALMS[r].color};--ri:${REALMS[r].ink}">${REALMS[r].emblem} ${REALMS[r].short}</span>` : '';
+const towerAt = (col, row) => map.towers?.find(t => t.col === col && t.row === row);
+const cityEffects = c => (app.state?.effects ?? []).filter(e => e.city === c.id);
+const STANCE_TEXT = {
+  own: '<span class="ok">tua signoria</span>',
+  friendly: '<span class="ok">amica: puoi entrare e arruolare</span>',
+  capture: '<span class="bad">indifesa: entra per prenderla</span>',
+  assault: '<span class="bad">nemica: ⚔ assalto alla guarnigione</span>',
+  forbidden: '<span class="muted">in pace col tuo signore: non attaccabile</span>',
+};
 
 function eventHex(e) {
   const p = local(e);
@@ -144,20 +165,30 @@ canvas.addEventListener('mousemove', e => {
   const tip = $('#map-tooltip');
   if (!h || pointers.size) { tip.hidden = true; return; }
   const i = h.row * map.cols + h.col, t = campaignTerrainInfo(map.terrain[i]);
-  const c = cityAt(h.col, h.row), a = armyAt(h.col, h.row);
-  const reach = myReach(), n = reach?.get(`${h.col},${h.row}`);
-  const owner = c && app.state?.owners[c.id];
-  const parts = [c ? `<b>${c.name}</b> (${c.kind === 'castle' ? 'castello' : 'città'}${owner ? ` di ${heroName(owner)}` : ', libera'})` : t.name];
-  if (map.river[i]) parts.push(map.road[i] ? 'ponte' : 'fiume');
-  if (map.road[i]) parts.push('strada');
-  if (a) parts.push(`⚑ <b>${heroName(a.hero)}</b>${a.human ? ` (${a.player})` : ' (computer)'}${a.status === 'routed' ? ' · in riordino' : a.status === 'battle' ? ' · in battaglia' : ''}`);
+  const c = cityAt(h.col, h.row), a = armyAt(h.col, h.row), me = myArmy();
+  const reach = reachNow(), n = reach?.get(`${h.col},${h.row}`), tg = targets(reach);
+  const parts = [];
+  if (c && app.state) {
+    const m = cityMaster(app.state, c.id), g = app.state.garrisons?.[c.id];
+    parts.push(`<b>${c.name}</b> (${KIND[c.kind] ?? 'città'})`);
+    parts.push(m.realm ? realmTag(m.realm) : m.hero ? `signoria di ${heroName(m.hero)}` : 'comune libero');
+    if (g) parts.push(`🛡 guarnigione: ${g.men} uomini`);
+    if (me) parts.push(STANCE_TEXT[c.col === me.col && c.row === me.row && cityStance(app.state, me, c) === 'assault' ? 'friendly' : cityStance(app.state, me, c)]);
+    for (const e of cityEffects(c)) parts.push(`${e.icon ?? '•'} ${e.name}`);
+  } else {
+    parts.push(towerAt(h.col, h.row) ? `<b>Torre di guardia</b> · ${t.name.toLowerCase()}` : t.name);
+    if (map.river[i]) parts.push(map.road[i] ? 'ponte' : 'fiume');
+    if (map.road[i]) parts.push('strada');
+  }
+  if (a) parts.push(`⚑ <b>${heroName(a.hero)}</b>${a.human ? ` (${a.player})` : ' (computer)'} ${realmTag(armyRealm(a))}${a.status === 'routed' ? ' · in riordino' : a.status === 'battle' ? ' · in battaglia' : ''}`);
+  const canHit = (a && tg.armies.has(a.hero)) || (c && !a && tg.cities.has(c.id));
   if (n && n.cost > 0) parts.push(`marcia: ${n.cost % 1 ? n.cost.toFixed(1) : n.cost} punti`);
-  else if (a && attackable(reach).has(a.hero)) parts.push('<span style="color:#ff9c86">⚔ clic per attaccare</span>');
+  else if (canHit) parts.push(`<span style="color:#ff9c86">⚔ clic per ${a ? 'attaccare' : 'assaltare'}</span>`);
   tip.innerHTML = parts.join(' · ');
   const r = $('#mapwrap').getBoundingClientRect();
-  tip.style.left = `${e.clientX - r.left + 14}px`; tip.style.top = `${e.clientY - r.top + 14}px`; tip.hidden = false;
+  tip.style.left = `${Math.min(e.clientX - r.left + 14, r.width - 260)}px`; tip.style.top = `${e.clientY - r.top + 14}px`; tip.hidden = false;
   canvas.classList.toggle('can-move', !!(n && n.cost > 0));
-  canvas.classList.toggle('can-attack', !!(a && attackable(reach).has(a.hero)));
+  canvas.classList.toggle('can-attack', !!canHit);
 });
 canvas.addEventListener('mouseleave', () => { app.hover = null; $('#map-tooltip').hidden = true; });
 
@@ -165,9 +196,11 @@ canvas.addEventListener('click', e => {
   if (dragged) { dragged = false; return; }
   const h = eventHex(e); if (!h || !app.state) return;
   $('#c-target').hidden = true; app.target = null;
-  const reach = myReach(), a = armyAt(h.col, h.row);
-  if (a && a.hero !== app.hero) { showTarget(a, e, attackable(reach).has(a.hero)); return; }
+  const reach = reachNow(), a = armyAt(h.col, h.row), tg = targets(reach);
+  if (a && a.hero !== app.hero) { showTarget(a, e, tg.armies.has(a.hero)); return; }
+  const c = cityAt(h.col, h.row), me = myArmy();
   const n = reach?.get(`${h.col},${h.row}`);
+  if (c && !a && me && !(me.col === c.col && me.row === c.row) && !(n && n.cost > 0)) { showCity(c, e, tg.cities.has(c.id)); return; }
   if (n && n.cost > 0) march(h.col, h.row);
 });
 
@@ -184,9 +217,13 @@ function showTarget(a, e, canAttack) {
   app.target = a.hero;
   const owned = Object.values(app.state.owners).filter(x => x === a.hero).length;
   const why = a.status === 'battle' ? 'È già impegnato in battaglia.' : a.status === 'routed' ? 'Si sta riordinando dopo una sconfitta.'
-    : myArmy()?.status !== 'ready' ? 'Il tuo esercito non può muovere ora.' : !canAttack ? 'Troppo lontano per oggi: avvicinati.' : '';
+    : myArmy()?.status !== 'ready' ? 'Il tuo esercito non può muovere ora.'
+    : !canAttack && myArmy() && !heroesHostileUI(myArmy(), a) ? 'Serve un potere amico del tuo signore: non puoi attaccarlo.'
+    : !canAttack ? 'Troppo lontano per oggi: avvicinati.' : '';
   box.innerHTML = `<div class="c-hero"><div class="portrait">${heroArtSVG(a.hero, 'tg' + a.hero)}</div>
-    <div><h4>${h.name}</h4><div class="sub">${a.human ? `guidato da ${a.player}` : 'guidato dal computer'} · ${owned} ${owned === 1 ? 'città' : 'città'}</div>
+    <div><h4>${h.name}</h4><div class="sub">${a.human ? `guidato da ${a.player}` : 'guidato dal computer'} · ${owned} ${owned === 1 ? 'signoria' : 'signorie'}</div>
+    <div class="sub">${armyRealm(a) ? `al servizio di ${realmTag(armyRealm(a))}` : 'libero, senza condotta'} · ${a.title} (${a.glory} gloria)</div>
+    <div class="sub">${a.men} uomini</div>
     <div class="sub">${a.wins} vittorie · ${a.losses} sconfitte</div></div></div>
     ${why ? `<div class="c-status">${why}</div>` : `<div class="c-status">Battaglia: <b>${SCENARIOS[scenarioPreview(a)]?.name ?? ''}</b></div>`}
     <div class="ct-btns">${canAttack ? '<button class="ct-attack" data-ct="attack">⚔ Attacca</button>' : ''}<button data-ct="close">Chiudi</button></div>`;
@@ -195,11 +232,40 @@ function showTarget(a, e, canAttack) {
   box.hidden = false;
 }
 const scenarioPreview = a => battleScenarioFor(map, a.col, a.row);
+function heroesHostileUI(me, o) {
+  const ra = armyRealm(me), rb = armyRealm(o);
+  return !(ra && rb && (ra === rb || relation(ra, rb, app.state.relations) === 'ally'));
+}
+// scheda di una città, castello o fortezza: padrone, guarnigione, assalto
+function showCity(c, e, canAssault) {
+  const box = $('#c-target'), me = myArmy(), st = app.state;
+  const m = cityMaster(st, c.id), g = st.garrisons?.[c.id], stance = me ? cityStance(st, me, c) : null;
+  app.target = { city: c.id };
+  const R = m.realm ? REALMS[m.realm] : null;
+  const why = !me ? '' : stance === 'forbidden' ? (m.hero ? 'Il suo signore serve un potere amico.' : `Il tuo signore non è in guerra con ${R.name}.`)
+    : stance === 'friendly' || stance === 'own' ? 'Città amica: entra per arruolare e curare i feriti.'
+    : g?.battle ? 'È già sotto assedio.'
+    : !canAssault && (stance === 'assault' || stance === 'capture') ? (me.status !== 'ready' ? 'Il tuo esercito non può muovere ora.' : 'Troppo lontana per oggi: avvicinati.') : '';
+  const prize = me && armyRealm(me) && m.realm && relation(armyRealm(me), m.realm, st.relations) === 'war'
+    ? `<div class="sub">Se la prendi: premio di ${SERVICE.cityGold} fiorini e +${SERVICE.cityGlory} gloria dal tuo signore.</div>`
+    : me && !armyRealm(me) && stance === 'assault' ? '<div class="sub">Se la prendi da libero diventa tua signoria (+40 gloria), ma quel potere ti sarà nemico.</div>' : '';
+  box.innerHTML = `<div class="c-city-head" style="--rc:${masterColor(m)}"><div class="emb">${R ? R.emblem : m.hero ? '⚑' : '⛫'}</div>
+    <div><h4>${c.name}</h4><div class="sub">${KIND[c.kind] ?? 'città'} · ${masterName(m)}${R ? ` (${R.ruler})` : ''}</div></div></div>
+    ${g ? `<div class="sub">🛡 Guarnigione: <b>${g.men}</b> uomini in ${g.platoons} plotoni</div>` : ''}
+    ${cityEffects(c).map(x => `<div class="sub">${x.icon ?? '•'} ${x.name}: ${x.text}</div>`).join('')}
+    ${prize}
+    ${why ? `<div class="c-status">${why}</div>` : canAssault ? `<div class="c-status">Battaglia: <b>${SCENARIOS[battleScenarioFor(map, c.col, c.row)]?.name ?? ''}</b></div>` : ''}
+    <div class="ct-btns">${canAssault ? '<button class="ct-attack" data-ct="assault">⚔ Assalta</button>' : ''}<button data-ct="close">Chiudi</button></div>`;
+  const r = $('#mapwrap').getBoundingClientRect();
+  box.style.left = `${Math.min(r.width - 270, e.clientX - r.left + 12)}px`; box.style.top = `${Math.min(r.height - 220, e.clientY - r.top + 12)}px`;
+  box.hidden = false;
+}
 $('#c-target').addEventListener('click', e => {
   const b = e.target.closest('[data-ct]'); if (!b) return;
   const foe = app.state.armies.find(x => x.hero === app.target);
   $('#c-target').hidden = true;
   if (b.dataset.ct === 'attack' && foe) march(foe.col, foe.row);
+  if (b.dataset.ct === 'assault' && app.target?.city) { const c = map.cities.find(x => x.id === app.target.city); march(c.col, c.row); }
 });
 
 const endDay = () => socket.emit('campaign:endDay', {}, res => {
@@ -274,6 +340,42 @@ function drawFlag(c, hero) {
   ctx.fillStyle = h.palette.bg2; ctx.strokeStyle = h.palette.accent; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(x, y - S * 0.8); ctx.lineTo(x - S * 0.5, y - S * 0.68); ctx.lineTo(x, y - S * 0.52); ctx.closePath(); ctx.fill(); ctx.stroke();
 }
+// scudo del potere che tiene la città (o del comune libero), con l'emblema
+function drawShield(c, m) {
+  const p = center(c.col, c.row, S), big = c.kind === 'city' ? c.size : 1;
+  const w = S * (0.42 + big * 0.06), h = w * 1.18;
+  const x = p.x + S * (c.kind === 'fortress' ? 0.75 : c.kind === 'castle' ? 0.62 : 0.5 + big * 0.14), y = p.y - S * (0.55 + big * 0.1);
+  const R = m.realm ? REALMS[m.realm] : null;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x - w / 2, y - h / 2); ctx.lineTo(x + w / 2, y - h / 2); ctx.lineTo(x + w / 2, y);
+  ctx.quadraticCurveTo(x + w / 2, y + h * 0.35, x, y + h / 2); ctx.quadraticCurveTo(x - w / 2, y + h * 0.35, x - w / 2, y); ctx.closePath();
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1.5;
+  ctx.fillStyle = R ? R.color : '#cfc8b4'; ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = '#1e1408'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.font = `${w * 0.62}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = R ? R.ink : '#3a3020';
+  ctx.fillText(R ? R.emblem : '⛫', x, y + h * 0.02);
+  ctx.restore();
+}
+// cerchio d'assedio attorno a una città (sotto attacco) e simboli degli eventi
+function drawCityMarks(c) {
+  const p = center(c.col, c.row, S), st = app.state;
+  if (st.garrisons?.[c.id]?.battle) { ctx.font = `${S * 0.8}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('⚔', p.x, p.y - S * 1.1); }
+  const ev = cityEffects(c);
+  ev.forEach((e, k) => {
+    const x = p.x - S * 0.7 + k * S * 0.55, y = p.y + S * 0.15;
+    ctx.fillStyle = 'rgba(20,12,4,0.75)'; ctx.beginPath(); ctx.arc(x, y, S * 0.28, 0, Math.PI * 2); ctx.fill();
+    ctx.font = `${S * 0.34}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(e.icon ?? '•', x, y + 1);
+  });
+}
+
+function realmLayer() {
+  const sig = realmSignature(app.state);
+  if (sig !== app.realmSig) { app.realmSig = sig; app.realmLayer = buildRealmLayer(map, app.state, S, WORLD_W, WORLD_H); }
+  return app.realmLayer;
+}
 
 function loop() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -284,28 +386,35 @@ function loop() {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(app.terrain, 0, 0);
     if (app.state) {
-      for (const [id, hero] of Object.entries(app.state.owners)) { const c = map.cities.find(x => x.id === id); if (c) drawFlag(c, hero); }
-      const reach = myReach();
+      if (app.showBorders) { const L = realmLayer(); ctx.drawImage(L.canvas, 0, 0, L.canvas.width / L.scale, L.canvas.height / L.scale); }
+      for (const c of map.cities) {
+        const m = cityMaster(app.state, c.id);
+        if (m.hero) drawFlag(c, m.hero); else drawShield(c, m);
+        drawCityMarks(c);
+      }
+      const reach = reachNow();
       if (reach) {
+        const tg = targets(reach);
         ctx.fillStyle = 'rgba(255,245,200,0.16)'; ctx.strokeStyle = 'rgba(255,240,190,0.35)'; ctx.lineWidth = 1;
         for (const n of reach.values()) { if (!n.cost) continue; const p = center(n.col, n.row, S); hexPath(ctx, p.x, p.y, S * 0.94); ctx.fill(); ctx.stroke(); }
         // percorso verso l'esagono sotto il mouse
         const h = app.hover;
-        let path = null;
+        let path = null, atk = false;
         if (h) {
-          const foe = armyAt(h.col, h.row);
-          if (foe && attackable(reach).has(foe.hero)) path = approachPath(reach, foe);
+          const foe = armyAt(h.col, h.row), c = cityAt(h.col, h.row);
+          if (foe && tg.armies.has(foe.hero)) { path = approachPath(reach, foe); atk = true; }
+          else if (c && !foe && tg.cities.has(c.id)) { path = approachPath(reach, c); atk = true; }
           else if (reach.get(`${h.col},${h.row}`)?.cost > 0) path = pathTo(reach, h.col, h.row);
         }
         if (path?.length > 1) {
-          const atk = !!armyAt(path.at(-1).col, path.at(-1).row);
           ctx.strokeStyle = atk ? 'rgba(255,90,60,0.95)' : 'rgba(255,226,122,0.95)'; ctx.lineWidth = 3.5; ctx.setLineDash([8, 6]); ctx.lineCap = 'round';
           ctx.beginPath(); path.forEach((n, i) => { const p = center(n.col, n.row, S); i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }); ctx.stroke(); ctx.setLineDash([]);
         }
-        for (const o of app.state.armies) if (attackable(reach).has(o.hero)) {
-          const p = center(o.col, o.row, S);
-          ctx.strokeStyle = 'rgba(255,64,64,0.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x, p.y, S * 1.08, 0, Math.PI * 2); ctx.stroke();
-        }
+        ctx.strokeStyle = 'rgba(255,64,64,0.9)'; ctx.lineWidth = 3;
+        for (const o of app.state.armies) if (tg.armies.has(o.hero)) { const p = center(o.col, o.row, S); ctx.beginPath(); ctx.arc(p.x, p.y, S * 1.08, 0, Math.PI * 2); ctx.stroke(); }
+        ctx.setLineDash([5, 4]);
+        for (const c of map.cities) if (tg.cities.has(c.id) && !armyAt(c.col, c.row)) { const p = center(c.col, c.row, S); ctx.beginPath(); ctx.arc(p.x, p.y, S * 1.15, 0, Math.PI * 2); ctx.stroke(); }
+        ctx.setLineDash([]);
       }
       if (app.hover) { const p = center(app.hover.col, app.hover.row, S); ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.5; hexPath(ctx, p.x, p.y, S * 0.97); ctx.stroke(); }
       const armies = [...app.state.armies].sort((a, b) => a.row - b.row);
@@ -327,19 +436,24 @@ function renderSide() {
     const st = me.status === 'battle' ? `<div class="c-status battle">⚔ In battaglia ${s.battles[me.battle]?.place ?? ''}. <a href="/?partita=${me.battle}">Vai al campo</a></div>`
       : me.status === 'routed' ? `<div class="c-status routed">Le tue genti si riordinano: ancora ${me.routedDays} ${me.routedDays === 1 ? 'giorno' : 'giorni'}.</div>`
       : me.done ? '<div class="c-status">Hai concluso la giornata: attendi gli altri condottieri.</div>'
-      : me.mp > 0 ? '<div class="c-status">Clic su un esagono illuminato per marciare, o su un nemico cerchiato di rosso per attaccarlo.</div>'
+      : me.mp > 0 ? '<div class="c-status">Clic su un esagono illuminato per marciare, su un nemico o una città cerchiati di rosso per attaccare.</div>'
       : '<div class="c-status">Marcia conclusa per oggi: premi <b>Fine giornata</b>.</div>';
     $('#c-me').innerHTML = `<h3>Il tuo esercito</h3><div class="c-hero">${portrait(me.hero)}<div><div class="name">${h.name}</div>
-      <div class="sub">${h.company} · ${owned(me.hero)} città</div><div class="sub">${me.wins} vittorie · ${me.losses} sconfitte</div></div></div>
-      <div class="c-gold">💰 <b>${me.gold}</b> fiorini <span>+${me.income} al giorno dalle tue città</span></div>
+      <div class="sub">${h.company} · ${owned(me.hero)} ${owned(me.hero) === 1 ? 'signoria' : 'signorie'}</div><div class="sub">${me.wins} vittorie · ${me.losses} sconfitte</div></div></div>
+      ${gloryHTML(me)}
+      <div class="c-gold">💰 <b>${me.gold}</b> fiorini <span>+${me.income} al giorno${me.service ? ' (condotta' + (owned(me.hero) ? ' e signorie)' : ')') : owned(me.hero) ? ' dalle tue signorie' : ': senza condotta né città non entra nulla'}</span></div>
       ${payHTML(me, s)}
       <div class="c-mp"><small><span>Marcia di oggi</span><span>${(+me.mp.toFixed(1))} / ${max}</span></small><div class="bar"><i style="width:${100 * me.mp / max}%"></i></div></div>${st}`;
     renderTroops(me);
+    renderService(me, s);
   } else $('#c-me').innerHTML = '<h3>Spettatore</h3><p class="muted">Tutti i condottieri sono già guidati da qualcuno.</p>';
   $('#c-armies').innerHTML = `<h3>Condottieri</h3>${s.armies.map(a => `<div class="c-army ${a.hero === app.hero ? 'me' : ''}" data-hero="${a.hero}">
     <div class="dot" style="border-color:${HEROES[a.hero].palette.accent}">${heroArtSVG(a.hero, 'dt' + a.hero)}</div>
-    <div class="info"><b>${HEROES[a.hero].name}</b><span>${a.human ? a.player + (a.connected ? '' : ' (assente)') : 'computer'}${a.status === 'battle' ? ' · ⚔ in battaglia' : a.status === 'routed' ? ' · in riordino' : a.human && a.done ? ' · ha finito' : ''}</span></div>
-    <div class="score"><b>${owned(a.hero)}</b> città · ${a.units.reduce((n, u) => n + u.men.length, 0)} uomini<br>💰 ${a.gold} · ${a.wins}V ${a.losses}S</div></div>`).join('')}`;
+    <div class="info"><b>${HEROES[a.hero].name}</b><span>${armyRealm(a) ? REALMS[armyRealm(a)].emblem + ' ' + REALMS[armyRealm(a)].short : 'libero'} · ${a.title}</span><span>${a.human ? a.player + (a.connected ? '' : ' (assente)') : 'computer'}${a.status === 'battle' ? ' · ⚔ in battaglia' : a.status === 'routed' ? ' · in riordino' : a.human && a.done ? ' · ha finito' : ''}</span></div>
+    <div class="score"><b>${a.glory}</b> gloria · ${a.men} uomini<br>💰 ${a.gold} · ${owned(a.hero)} sign. · ${a.wins}V ${a.losses}S</div></div>`).join('')}`;
+  renderRealms(s, me);
+  renderEffects(s);
+  document.querySelector('[data-z="borders"]')?.classList.toggle('on', app.showBorders);
   $('#c-log').innerHTML = [...s.log].reverse().map(l => `<li class="${l.kind}">${l.text}</li>`).join('');
   const cannot = !me || me.done || me.status === 'battle';
   for (const b of [$('#c-endday'), $('#c-endday-map')]) {
@@ -349,6 +463,85 @@ function renderSide() {
   // quando la marcia di oggi è finita il pulsante sulla mappa lampeggia
   $('#c-endday-map').classList.toggle('ready', !!me && !cannot && me.mp <= 0);
 }
+// gloria e titolo, con la soglia del prossimo
+function gloryHTML(me) {
+  const next = GLORY_TITLES.find(([k]) => k > me.glory);
+  const prev = [...GLORY_TITLES].reverse().find(([k]) => k <= me.glory);
+  const pct = next ? 100 * (me.glory - prev[0]) / (next[0] - prev[0]) : 100;
+  return `<div class="c-glory" title="La gloria si guadagna vincendo battaglie, prendendo città e servendo con onore. Rompere una condotta la fa perdere.">
+    <div><span>🏆 <b>${me.glory}</b> gloria · <i>${me.title}</i></span>${next ? `<small>${next[1]} a ${next[0]}</small>` : ''}</div>
+    <div class="bar"><i style="width:${pct}%"></i></div></div>`;
+}
+
+// condotta: al servizio di chi, paga, giorni; oppure le offerte dei poteri in guerra
+function renderService(me, s) {
+  const el = $('#c-service');
+  if (me.service) {
+    const R = REALMS[me.service.realm], left = me.service.until - s.day + 1;
+    const foes = REALM_IDS.filter(r => relation(me.service.realm, r, s.relations) === 'war').map(r => realmTag(r)).join(' ');
+    el.innerHTML = `<h3>Condotta</h3><div class="c-realm-card" style="--rc:${R.color};--ri:${R.ink}"><div class="emb">${R.emblem}</div>
+      <div><b>Al servizio di ${R.name}</b><small>${R.ruler}</small></div></div>
+      <div class="c-svc-row">💰 <b>${me.service.pay}</b> fiorini al giorno · 🏆 +${SERVICE.gloryPerDay} gloria al giorno</div>
+      <div class="c-svc-row">⏳ ${left > 1 ? `ancora <b>${left}</b> giorni` : '<b>ultimo giorno</b>'} · a fine condotta +${SERVICE.endGlory} gloria</div>
+      <div class="c-svc-row">⚔ Nemici: ${foes || 'nessuno'}</div>
+      <div class="c-svc-row small">Ogni nemico sconfitto: +${SERVICE.victoryGold} fiorini e +${SERVICE.victoryGlory} gloria. Ogni città presa per ${R.short}: +${SERVICE.cityGold} fiorini e +${SERVICE.cityGlory} gloria. Puoi entrare e arruolare nelle città di ${R.short} e dei suoi alleati.</div>
+      <button class="c-quit" data-quit="${app.quitArmed ? 'go' : 'arm'}">${app.quitArmed ? 'Conferma: rompi la condotta' : 'Rompi la condotta'}</button>
+      ${app.quitArmed ? `<small class="warn">Perderai ${-SERVICE.betrayalGlory} gloria e ${R.short} non ti assolderà per ${SERVICE.banDays} giorni.</small>` : ''}`;
+    return;
+  }
+  const offers = me.offers ?? [];
+  el.innerHTML = `<h3>Condotta</h3><p class="c-free">Sei un <b>cavaliere di ventura libero</b>: puoi assaltare chiunque, ma solo le città che prendi diventano tue e nessuno ti paga. Al servizio di un potere ricevi oro ogni giorno e gloria, e puoi arruolare nelle sue città.</p>
+    ${offers.length ? `<div class="c-offers">${offers.map(o => { const R = REALMS[o.realm]; return `<div class="c-offer" style="--rc:${R.color};--ri:${R.ink}">
+      <div class="emb">${R.emblem}</div><div class="txt"><b>${R.name}</b><small>${o.pay} fiorini/giorno × ${o.days} giorni · caparra ${o.advance} · +${o.glory} gloria/giorno</small>
+      <small>Nemici: ${REALM_IDS.filter(r => relation(o.realm, r, s.relations) === 'war').map(r => REALMS[r].short).join(', ')}</small></div>
+      <button data-sign="${o.realm}" ${me.status === 'battle' ? 'disabled' : ''}>Firma</button></div>`; }).join('')}</div>`
+      : '<p class="muted">Nessun potere ti offre una condotta in questo momento.</p>'}`;
+}
+$('#c-service').addEventListener('click', e => {
+  const sg = e.target.closest('[data-sign]'), q = e.target.closest('[data-quit]');
+  if (sg) socket.emit('campaign:sign', { realm: sg.dataset.sign }, res => {
+    if (!res.ok) { toast(res.error); sound.play('error'); return; }
+    sound.play('horn'); toast(`Condotta firmata con ${REALMS[sg.dataset.sign].name}: caparra di ${res.advance} fiorini`);
+  });
+  if (q) {
+    if (q.dataset.quit === 'arm') { app.quitArmed = true; renderSide(); clearTimeout(app.quitT); app.quitT = setTimeout(() => { app.quitArmed = false; renderSide(); }, 6000); return; }
+    app.quitArmed = false;
+    socket.emit('campaign:quit', {}, res => { if (!res.ok) { toast(res.error); sound.play('error'); } else toast('Hai rotto la condotta: ora sei libero.'); });
+  }
+});
+
+// i regni d'Italia: colori, signori, città, guerre e alleanze
+function renderRealms(s, me) {
+  const mine = me && armyRealm(me);
+  const counts = {};
+  for (const c of map.cities) { const m = cityMaster(s, c.id); const k = m.realm ?? (m.hero ? 'h' : 'free'); counts[k] = (counts[k] ?? 0) + 1; }
+  const rel = r => !mine ? '' : r === mine ? '<em class="self">il tuo signore</em>' : relation(mine, r, s.relations) === 'war' ? '<em class="war">nemico</em>' : relation(mine, r, s.relations) === 'ally' ? '<em class="ally">alleato</em>' : '<em>in pace</em>';
+  $('#c-realms').innerHTML = `<h3>Regni d'Italia, 1176 <button class="c-mini" data-borders>${app.showBorders ? 'Nascondi confini' : 'Mostra confini'}</button></h3>
+    ${REALM_IDS.filter(r => counts[r]).map(r => { const R = REALMS[r];
+      const wars = REALM_IDS.filter(x => relation(r, x, s.relations) === 'war').map(x => REALMS[x].short);
+      const allies = REALM_IDS.filter(x => relation(r, x, s.relations) === 'ally').map(x => REALMS[x].short);
+      return `<div class="c-realm" data-realm="${r}" title="${R.note}"><span class="sw" style="--rc:${R.color};--ri:${R.ink}">${R.emblem}</span>
+        <div class="txt"><b>${R.name}</b> ${rel(r)}<small>${R.ruler} · ${counts[r]} ${counts[r] === 1 ? 'luogo' : 'luoghi'}</small>
+        <small>${wars.length ? `⚔ ${wars.join(', ')}` : 'in pace con tutti'}${allies.length ? ` · 🤝 ${allies.join(', ')}` : ''}</small></div></div>`; }).join('')}
+    ${counts.free ? `<div class="c-realm"><span class="sw" style="--rc:#cfc8b4;--ri:#3a3020">⛫</span><div class="txt"><b>Comuni liberi</b><small>${counts.free} ${counts.free === 1 ? 'città' : 'città'} senza signore</small></div></div>` : ''}
+    ${counts.h ? `<div class="c-realm"><span class="sw" style="--rc:#3a2a14;--ri:#f7e08a">⚑</span><div class="txt"><b>Signorie dei condottieri</b><small>${counts.h} ${counts.h === 1 ? 'luogo' : 'luoghi'}</small></div></div>` : ''}`;
+}
+$('#c-realms').addEventListener('click', e => {
+  if (e.target.closest('[data-borders]')) { app.showBorders = !app.showBorders; localStorage.setItem('bs-borders', app.showBorders ? '1' : '0'); renderSide(); return; }
+  const r = e.target.closest('[data-realm]'); if (!r) return;
+  const c = map.cities.filter(x => cityMaster(app.state, x.id).realm === r.dataset.realm).sort((a, b) => (b.kind === 'city' ? b.size : 0) - (a.kind === 'city' ? a.size : 0))[0];
+  if (c) centerOn(c.col, c.row, Math.max(cam.zoom, 0.8));
+});
+
+// eventi in corso
+function renderEffects(s) {
+  const list = (s.effects ?? []).filter(e => e.until >= s.day);
+  const el = $('#c-effects');
+  el.hidden = !list.length;
+  el.innerHTML = `<h3>Eventi in corso</h3>${list.map(e => `<div class="c-effect"><span class="ic">${e.icon ?? '•'}</span><div><b>${e.name}</b>
+    <small>${e.text ?? ''} ${e.until - s.day + 1 > 1 ? `(ancora ${e.until - s.day + 1} giorni)` : '(fino a stasera)'}</small></div></div>`).join('')}`;
+}
+
 // giorno di paga: conto alla rovescia e avviso se l'oro non basterà
 function payHTML(me, s) {
   const n = s.payIn, when = n === 0 ? 'stasera, a fine giornata' : n === 1 ? 'domani sera' : `fra ${n} giorni`;
@@ -361,7 +554,10 @@ function payHTML(me, s) {
 
 // truppe dell'esercito: forza, feriti, reintegro e nuovi plotoni (solo in una propria città)
 function renderTroops(me) {
-  const city = map.cities.find(c => c.col === me.col && c.row === me.row && app.state.owners[c.id] === me.hero);
+  const here = cityAt(me.col, me.row), stance = here && cityStance(app.state, me, here);
+  const camp = here && here.id === me.home && !me.service && !app.state.owners[here.id] && app.state.day <= 7;
+  const plague = here && cityEffects(here).some(e => e.type === 'norecruit');
+  const city = here && (stance === 'own' || stance === 'friendly' || camp) && !plague ? here : null;
   const canBuy = city && me.status !== 'battle';
   const rows = me.units.map(u => {
     const info = typeInfo(u.type), full = fullMen(u.type), m = maxHp(u.type, me.hero);
@@ -376,11 +572,11 @@ function renderTroops(me) {
       <div class="c-shop-grid">${RECRUITABLE.map(t => `<button data-raise="${t}" ${newPlatoonCost(t) <= me.gold && me.units.length < ECONOMY.maxPlatoons ? '' : 'disabled'} title="${typeName(t)}: ${fullMen(t)} uomini">
         ${typeInfo(t).icon} ${typeInfo(t).name.replace('Fanteria pesante — ', '')}<b>${newPlatoonCost(t)}💰</b></button>`).join('')}</div></div>`
     : (() => {
-      const mine = map.cities.filter(c => app.state.owners[c.id] === me.hero).sort((x, y) => distance(x, me) - distance(y, me));
+      const mine = map.cities.filter(c => { const k = cityStance(app.state, me, c); return k === 'own' || k === 'friendly'; }).sort((x, y) => distance(x, me) - distance(y, me));
       const near = mine[0];
-      return `<div class="c-shop-note"><b>Per arruolare</b> porta l'esercito dentro una tua città o un tuo castello (quelli con la tua bandiera).
-        ${near ? `<button data-goto="${near.id}">⚑ La più vicina: ${near.name}</button>` : 'Non hai più città: conquistane una (basta entrarci).'}
-        <small>I feriti guariscono in 3 giorni (2 fermi in una tua città).</small></div>`;
+      return `<div class="c-shop-note">${plague ? `<b>A ${here.name} c'è la pestilenza</b>: non si arruola nessuno.` : '<b>Per arruolare</b> porta l\'esercito in una tua signoria o in una città del tuo signore o dei suoi alleati.'}
+        ${near ? `<button data-goto="${near.id}">⚑ La più vicina: ${near.name}</button>` : me.service ? '' : 'Da libero arruoli solo nelle città che conquisti: oppure firma una condotta.'}
+        <small>I feriti guariscono in 3 giorni (2 fermi in una città amica).</small></div>`;
     })();
   $('#c-troops').innerHTML = `<h3>Truppe e arruolamento · ${me.units.reduce((n, u) => n + u.men.length, 0)} uomini</h3>${rows}${shop}`;
 }
@@ -407,11 +603,12 @@ function checkBattle() {
   app.battleShown = me.battle;
   const b = app.state.battles[me.battle];
   const foe = b.attacker === me.hero ? b.defender : b.attacker;
+  const garrison = b.garrison ? map.cities.find(c => c.id === b.garrison) : null;
   const box = $('#c-battle .cb-box');
   let n = 5;
-  box.innerHTML = `<h2>⚔ Battaglia!</h2><div class="cb-place">${b.attacker === me.hero ? `Attacchi ${heroName(foe)}` : `${heroName(foe)} ti attacca`} ${b.place} · ${SCENARIOS[b.scenario]?.name ?? ''}</div>
+  box.innerHTML = `<h2>⚔ Battaglia!</h2><div class="cb-place">${garrison ? `Assalto a ${garrison.name}: ti affronta la guarnigione` : b.attacker === me.hero ? `Attacchi ${heroName(foe)}` : `${heroName(foe)} ti attacca`} ${garrison ? '' : b.place} · ${SCENARIOS[b.scenario]?.name ?? ''}</div>
     <div class="cb-vs">${portrait(b.attacker)}<span class="sw">⚔</span>${portrait(b.defender)}</div>
-    <div class="cb-names"><span>${heroName(b.attacker)}</span><span>${heroName(b.defender)}</span></div>
+    <div class="cb-names"><span>${heroName(b.attacker)}</span><span>${garrison ? `Guarnigione di ${garrison.name}` : heroName(b.defender)}</span></div>
     <button class="primary cb-go">Al campo di battaglia</button><div class="cb-count">Gli eserciti si schierano… <span>${n}</span></div>`;
   $('#c-battle').hidden = false;
   sound.play('horn');
@@ -436,12 +633,13 @@ socket.on('campaign', s => {
 // annuncio del nuovo giorno: cosa è successo nella notte (marce del computer, paga)
 function dayBanner(prev, s) {
   const seen = new Set(prev.log.map(l => l.t + l.text));
-  const news = s.log.filter(l => !seen.has(l.t + l.text) && l.kind !== 'day').slice(-4);
+  const fresh = s.log.filter(l => !seen.has(l.t + l.text) && l.kind !== 'day');
+  const news = [...fresh.filter(l => l.kind === 'event'), ...fresh.filter(l => l.kind !== 'event').slice(-3)].slice(0, 5);
   const el = $('#c-banner');
   el.innerHTML = `<div class="cbn-date">${s.date}</div><div class="cbn-day">Giorno ${s.day} · tocca a te</div>
     ${news.length ? `<ul>${news.map(l => `<li class="${l.kind}">${l.text}</li>`).join('')}</ul>` : ''}`;
   el.hidden = false; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
-  clearTimeout(dayBanner.h); dayBanner.h = setTimeout(() => (el.hidden = true), news.length ? 5000 : 2600);
+  clearTimeout(dayBanner.h); dayBanner.h = setTimeout(() => (el.hidden = true), news.some(l => l.kind === 'event') ? 9000 : news.length ? 5000 : 2600);
   sound.play('yourTurn');
 }
 $('#c-banner')?.addEventListener('click', () => ($('#c-banner').hidden = true));

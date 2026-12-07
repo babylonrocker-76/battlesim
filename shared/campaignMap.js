@@ -55,6 +55,7 @@ export const CAMPAIGN_TERRAIN = {
   sea:      { name: 'Mare',             cost: Infinity },
   city:     { name: 'Città',            cost: 1 },
   castle:   { name: 'Castello',         cost: 1 },
+  fortress: { name: 'Fortezza',         cost: 1 },
 };
 export const ROAD_COST = 0.5;
 export const RIVER_CROSS_COST = 1; // in più per entrare in un esagono di fiume senza strada
@@ -174,6 +175,18 @@ export const CITIES = [
   { id: 'san_leo', name: 'San Leo', lon: 12.34, lat: 43.9, size: 1, kind: 'castle' },
   { id: 'trezzo', name: 'Trezzo', lon: 9.52, lat: 45.61, size: 1, kind: 'castle' },
   { id: 'garda', name: 'Rocca di Garda', lon: 10.77, lat: 45.57, size: 1, kind: 'castle' },
+  { id: 'seprio', name: 'Castelseprio', lon: 8.86, lat: 45.72, size: 1, kind: 'castle' },
+  { id: 'castell_arquato', name: 'Castell\'Arquato', lon: 9.87, lat: 44.85, size: 1, kind: 'castle' },
+  { id: 'vignola', name: 'Vignola', lon: 11.0, lat: 44.48, size: 1, kind: 'castle' },
+  { id: 'soave', name: 'Soave', lon: 11.25, lat: 45.42, size: 1, kind: 'castle' },
+  { id: 'pontremoli', name: 'Pontremoli', lon: 9.88, lat: 44.38, size: 1, kind: 'castle' },
+  { id: 'ivrea', name: 'Ivrea', lon: 7.88, lat: 45.47, size: 1, kind: 'castle' },
+  { id: 'gavi', name: 'Fortezza di Gavi', lon: 8.81, lat: 44.69, size: 2, kind: 'fortress' },
+  { id: 'lerici', name: 'Fortezza di Lerici', lon: 9.92, lat: 44.09, size: 2, kind: 'fortress' },
+  { id: 'castel_san_pietro', name: 'Castel San Pietro', lon: 11.59, lat: 44.40, size: 1, kind: 'castle' },
+  { id: 'rocca_san_casciano', name: 'Rocca San Casciano', lon: 11.84, lat: 44.06, size: 1, kind: 'castle' },
+  { id: 'montefeltro', name: 'Montefeltro', lon: 12.56, lat: 43.8, size: 1, kind: 'castle' },
+  { id: 'bassano', name: 'Bassano', lon: 11.73, lat: 45.77, size: 1, kind: 'castle' },
 ];
 export const ROADS = [
   ['torino', 'asti'], ['torino', 'vercelli'], ['asti', 'alessandria'], ['alessandria', 'genova'], ['alessandria', 'pavia'],
@@ -184,6 +197,9 @@ export const ROADS = [
   ['reggio', 'modena'], ['modena', 'bologna'], ['bologna', 'imola'], ['imola', 'rimini'], ['bologna', 'ferrara'], ['ferrara', 'ravenna'],
   ['ravenna', 'rimini'], ['rimini', 'san_leo'], ['mantova', 'modena'], ['bologna', 'firenze'], ['firenze', 'pisa'], ['lucca', 'pisa'],
   ['lucca', 'firenze'], ['parma', 'lucca'], ['genova', 'lucca'], ['reggio', 'canossa'], ['piacenza', 'bardi'],
+  ['como', 'seprio'], ['piacenza', 'castell_arquato'], ['modena', 'vignola'], ['verona', 'soave'], ['parma', 'pontremoli'],
+  ['torino', 'ivrea'], ['vercelli', 'ivrea'], ['alessandria', 'gavi'], ['genova', 'lerici'], ['bologna', 'castel_san_pietro'],
+  ['firenze', 'rocca_san_casciano'], ['vicenza', 'bassano'], ['treviso', 'bassano'],
 ];
 
 const geoNoise = makeNoise(CAMPAIGN.seed);
@@ -261,6 +277,10 @@ export function riverPath(R) {
 
 // ---------------------------------------------------------------- generazione
 let cached = null;
+function export_check_dupes(cities) {
+  const seen = new Map();
+  for (const c of cities) { const k = `${c.col},${c.row}`; if (seen.has(k)) throw new Error(`${c.name} e ${seen.get(k)} nello stesso esagono`); seen.set(k, c.name); }
+}
 export function generateCampaignMap() {
   if (cached) return cached;
   const cols = COLS, rows = ROWS, N = cols * rows;
@@ -302,12 +322,13 @@ export function generateCampaignMap() {
   }
   // città
   const cities = CITIES.map(C => ({ ...C, kind: C.kind ?? 'city', ...geoHex(C.lon, C.lat) }));
+  export_check_dupes(cities);
   for (const C of cities) { const i = idx(C.col, C.row); terrain[i] = C.kind; wooded[i] = false; }
   // campi coltivati attorno alle città
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const i = idx(c, r);
     if (terrain[i] !== 'plain' && terrain[i] !== 'forest' && !(terrain[i] === 'hill' && !wooded[i])) continue;
-    const d = Math.min(...cities.map(C => distance(C, { col: c, row: r }) - (C.kind === 'castle' ? 2 : C.size)));
+    const d = Math.min(...cities.map(C => distance(C, { col: c, row: r }) - (C.kind !== 'city' ? 2 : C.size)));
     const p = center(c, r, 1);
     if (d <= 0.6 + detailNoise.noise(p.x * 0.4, p.y * 0.4) * 1.8 + (road[i] ? 0.5 : 0) && terrain[i] !== 'hill') terrain[i] = 'farmland';
     else if (terrain[i] === 'forest' && d <= 0) terrain[i] = 'plain';
@@ -316,7 +337,7 @@ export function generateCampaignMap() {
   const roadCost = i => {
     const t = terrain[i];
     if (t === 'sea' || t === 'lake') return Infinity;
-    let k = { plain: 1, farmland: 1, city: 1, castle: 1.2, forest: 2, marsh: 4, hill: 2.4, mountain: 5, peak: 40, lagoon: 6 }[t] ?? 1;
+    let k = { plain: 1, farmland: 1, city: 1, castle: 1.2, fortress: 1.2, forest: 2, marsh: 4, hill: 2.4, mountain: 5, peak: 40, lagoon: 6 }[t] ?? 1;
     if (river[i]) k += 2.5;
     return road[i] ? Math.min(k, 0.6) : k;
   };
@@ -335,7 +356,20 @@ export function generateCampaignMap() {
     if (!['plain', 'farmland', 'hill'].includes(terrain[i])) continue;
     if (detailNoise.noise(c * 7.7, r * 3.3) > (road[i] ? 0.8 : 0.9)) villages.push({ col: c, row: r, name: null });
   }
-  cached = { cols, rows, terrain, elev, river, road, wooded, rivers, roads, cities, villages };
+  // torri di guardia: sulle alture lungo le strade e sulle coste (decorative)
+  const towers = [];
+  const taken = new Set(cities.map(C => `${C.col},${C.row}`));
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const i = idx(c, r), t = terrain[i];
+    if (taken.has(`${c},${r}`) || !['hill', 'mountain', 'plain', 'farmland'].includes(t)) continue;
+    const coast = neighbors(c, r, cols, rows).some(n => terrain[idx(n.col, n.row)] === 'sea');
+    const watch = (t === 'hill' || t === 'mountain') && neighbors(c, r, cols, rows).some(n => road[idx(n.col, n.row)]);
+    if (!coast && !watch) continue;
+    if (cities.some(C => distance(C, { col: c, row: r }) < 3) || towers.some(T => distance(T, { col: c, row: r }) < 5)) continue;
+    if (detailNoise.noise(c * 5.1 + 3, r * 4.3) > 0.62) towers.push({ col: c, row: r, coast });
+  }
+  for (const T of towers) villages.splice(0, villages.length, ...villages.filter(v => v.col !== T.col || v.row !== T.row));
+  cached = { cols, rows, terrain, elev, river, road, wooded, rivers, roads, cities, villages, towers };
   return cached;
 }
 
@@ -370,14 +404,17 @@ export function terrainAt(map, col, row) { return map.terrain[row * map.cols + c
 export function campaignTerrainInfo(t) { return CAMPAIGN_TERRAIN[t] ?? CAMPAIGN_TERRAIN.plain; }
 
 // costo per passare da a a b (vicini); heroId per i bonus dei condottieri
-export function stepCost(map, a, b, heroId) {
+// mods: { river, mountain, hill } costi extra dovuti agli eventi (piene, neve)
+export function stepCost(map, a, b, heroId, mods = null) {
   const ia = a.row * map.cols + a.col, ib = b.row * map.cols + b.col;
   const t = map.terrain[ib], info = campaignTerrainInfo(t);
   if (!isFinite(info.cost)) return Infinity;
-  if (map.road[ia] && map.road[ib]) return ROAD_COST;
-  let k = info.cost;
-  if (heroId === 'gattamelata' && info.rough) k = Math.max(1, k - 1);
-  if (map.river[ib] && !map.river[ia]) k += RIVER_CROSS_COST;
+  const roadBoth = map.road[ia] && map.road[ib];
+  let k = roadBoth ? ROAD_COST : info.cost;
+  if (!roadBoth && heroId === 'gattamelata' && info.rough) k = Math.max(1, k - 1);
+  // guado (il ponte della strada evita il costo, ma non le piene)
+  if (map.river[ib] && !map.river[ia]) k += roadBoth ? (mods?.river ?? 0) / 2 : RIVER_CROSS_COST + (mods?.river ?? 0);
+  if (mods) { const extra = t === 'mountain' ? mods.mountain : t === 'hill' ? mods.hill : 0; k += roadBoth ? extra / 2 : extra; }
   return k;
 }
 export function movePointsFor(heroId) { return CAMPAIGN.mpPerDay + (heroId === 'bande_nere' ? 1 : 0); }
@@ -385,9 +422,9 @@ export function movePointsFor(heroId) { return CAMPAIGN.mpPerDay + (heroId === '
 // Esagoni raggiungibili con mp punti. Gli eserciti nemici bloccano il passaggio e
 // fermano chi entra nella loro zona di controllo (esagoni adiacenti).
 // Restituisce Map key -> { col, row, cost, prev }
-export function campaignReach(map, army, mp, others = []) {
+export function campaignReach(map, army, mp, others = [], { block = [], mods = null } = {}) {
   const k = (c, r) => `${c},${r}`;
-  const occupied = new Set(others.map(o => k(o.col, o.row)));
+  const occupied = new Set([...others, ...block].map(o => k(o.col, o.row)));
   const zoc = new Set();
   for (const o of others) for (const n of neighbors(o.col, o.row, map.cols, map.rows)) zoc.add(k(n.col, n.row));
   const best = new Map([[k(army.col, army.row), { col: army.col, row: army.row, cost: 0, prev: null }]]);
@@ -401,7 +438,7 @@ export function campaignReach(map, army, mp, others = []) {
     for (const n of neighbors(cur.col, cur.row, map.cols, map.rows)) {
       const nk = k(n.col, n.row);
       if (occupied.has(nk)) continue;
-      const c = cur.cost + stepCost(map, cur, n, army.hero);
+      const c = cur.cost + stepCost(map, cur, n, army.hero, mods);
       if (c > mp + 1e-9 || c >= (best.get(nk)?.cost ?? Infinity)) continue;
       const node = { col: n.col, row: n.row, cost: c, prev: ck };
       best.set(nk, node); open.push(node);
@@ -419,7 +456,7 @@ export function pathTo(reach, col, row) {
 export function battleScenarioFor(map, col, row) {
   const i = row * map.cols + col, t = map.terrain[i];
   if (t === 'city') return 'citta_murata';
-  if (t === 'castle') return 'castello';
+  if (t === 'castle' || t === 'fortress') return 'castello';
   if (map.river[i]) return map.road[i] ? 'ponte' : (map.river[i] >= 0.6 ? 'fiume' : 'guado');
   if (t === 'forest' || map.wooded[i]) return 'foresta';
   if (t === 'hill' || t === 'mountain') return 'castello';
