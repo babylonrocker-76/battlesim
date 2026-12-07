@@ -88,16 +88,23 @@ export function generateMap(scenarioId, seed = 1) {
       break;
     }
     case 'castello': {
-      const kx = cx, ky = 6;
+      // il castello in alto, sul suo colle; le porte guardano a valle, sul campo
+      // dove i due eserciti si schierano uno di fronte all'altro
+      const kx = cx, ky = 3;
       each((c, r) => {
         const d = distance({ col: c, row: r }, { col: kx, row: ky });
         if (d <= 1) set(c, r, 'castle');
         else if (d === 2) set(c, r, (r === ky + 2 && c === kx) || (r === ky + 2 && c === kx - 1) ? 'gate' : 'wall');
         else if (d <= 4) set(c, r, 'hill');
       });
-      // villaggio ai piedi del castello
-      each((c, r) => { if (r >= ky + 5 && r <= ky + 7 && Math.abs(c - kx) <= 2 && rand() > 0.3) set(c, r, 'city'); });
-      forestWhere((c, r) => n2(c, r, 0.2, 13) > 0.7 && distance({ col: c, row: r }, { col: kx, row: ky }) > 5);
+      // strada che scende dalle porte attraverso il campo
+      for (let r = ky + 3; r < rows; r++) set(kx, r, 'road');
+      // borgo a fianco del colle, fuori dal campo di battaglia
+      each((c, r) => { if (r >= 1 && r <= 4 && c >= kx - 10 && c <= kx - 7 && rand() > 0.3) set(c, r, 'city'); });
+      // boschi solo ai margini: davanti alle porte il campo resta aperto
+      const field = (c, r) => r >= ky + 3 && Math.abs(c - kx) <= 10;
+      forestWhere((c, r) => n2(c, r, 0.2, 13) > 0.7 && distance({ col: c, row: r }, { col: kx, row: ky }) > 5 && !field(c, r) && get(c, r) !== 'city');
+      each((c, r) => { if (field(c, r) && get(c, r) === 'hill' && distance({ col: c, row: r }, { col: kx, row: ky }) > 4) set(c, r, 'grass'); });
       break;
     }
     case 'radura': {
