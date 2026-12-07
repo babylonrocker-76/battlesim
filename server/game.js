@@ -447,9 +447,10 @@ export class Game {
     } else {
       this.retreatInside(side);
       const days = provisionDays(this.scenario, this.campaign?.citySize, this.units.filter(u => u.side === side).reduce((a, u) => a + aliveMen(u), 0));
-      this.siege = { attacker: att, defender: side, turns: 0, days, provisions: Math.ceil(days / SIEGE_RULES.daysPerTurn), built: [], building: null, shots: 0, breach: false, sick: 0, starved: 0, bombarded: 0,
+      this.siege = { attacker: att, defender: side, turns: 0, days, provisions: Math.ceil(days / SIEGE_RULES.daysPerTurn), built: [...new Set((this.campaign?.engines?.[att] ?? []).filter(e => ENGINES[e]))], burned: [], building: null, shots: 0, breach: false, sick: 0, starved: 0, bombarded: 0,
         gold: this.campaign ? (this.campaign.gold?.[att] ?? 0) : SIEGE_RULES.warChest, spent: 0 };
       this.addLog(`${SIDE_NAME[side]} si ritira dietro le mura! ${SIDE_NAME[att]} sceglie: assalto alle mura o assedio.`, 'turn');
+      if (this.siege.built.length) this.addLog(`${SIDE_NAME[att]} ha già con sé: ${this.siege.built.map(e => ENGINES[e].name.toLowerCase()).join(', ')}.`, 'order');
       this.stage = 'siegeChoice';
     }
     this.botChoices();
@@ -608,7 +609,8 @@ export class Game {
   siegeReport() {
     const S = this.siege ?? this.lastSiege;
     if (!S) return null;
-    return { attacker: this.heroes[S.attacker], spent: S.spent ?? 0, days: S.turns * SIEGE_RULES.daysPerTurn };
+    // macchine pronte e non distrutte: nella campagna passano al vincitore
+    return { attacker: this.heroes[S.attacker], spent: S.spent ?? 0, days: S.turns * SIEGE_RULES.daysPerTurn, engines: [...(S.built ?? [])], burned: [...(S.burned ?? [])] };
   }
 
   checkStage(side, stage) {
@@ -706,10 +708,16 @@ export class Game {
       result.reveal = reveal;
       if (P.raid) {
         result.raid = { side, burned: null };
-        if (result.winner === side && this.siege?.building) {
-          result.raid.burned = this.siege.building.engine;
-          this.addLog(`La sortita incendia ${ENGINES[this.siege.building.engine].name.toLowerCase()} in costruzione!`, 'combat');
-          this.siege.building = null;
+        const S = this.siege;
+        if (result.winner === side && S?.building) {
+          result.raid.burned = S.building.engine;
+          this.addLog(`La sortita incendia ${ENGINES[S.building.engine].name.toLowerCase()} in costruzione!`, 'combat');
+          (S.burned ??= []).push(S.building.engine); S.building = null;
+        } else if (result.winner === side && S?.built.length) {
+          // niente in costruzione: brucia una macchina già pronta
+          const e = S.built.splice(Math.floor(Math.random() * S.built.length), 1)[0];
+          result.raid.burned = e; (S.burned ??= []).push(e);
+          this.addLog(`La sortita incendia ${ENGINES[e].name.toLowerCase()}!`, 'combat');
         }
         if (this.phase === 'playing') { this.retreatInside(side); this.addLog(`I cavalieri ${SIDE_NAME[side] === 'Rosso' ? 'rossi' : 'blu'} rientrano dietro le mura.`, 'combat'); }
       }

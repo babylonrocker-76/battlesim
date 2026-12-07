@@ -343,7 +343,7 @@ test('mura: ritirata, assedio con macchine, sortita della cavalleria, fame e res
   g.action('red', { type: 'build', engine: 'trabucco' });
   assert.throws(() => g.action('red', { type: 'build', engine: 'torre' }));
   assert.equal(g.siege.gold, 60);
-  assert.deepEqual(g.siegeReport(), { attacker: 'bande_nere', spent: 190, days: g.siege.turns * 15 });
+  assert.deepEqual(g.siegeReport(), { attacker: 'bande_nere', spent: 190, days: g.siege.turns * 15, engines: ['ariete'], burned: [] });
   const blueMen = () => g.units.filter(u => u.side === 'blue').reduce((a, u) => a + aliveMen(u), 0);
   g.action('blue', { type: 'raid' });
   assert.equal(g.stage, 'deploy');
@@ -386,4 +386,14 @@ test('mura: modificatori di assalto e difesa', async () => {
   assert.equal(sum(siegeDefenseMods({}, {}, { walls: { ...S, built: ['ariete'] } })), 1);
   assert.equal(sum(siegeDefenseMods({}, {}, { walls: { ...S, breach: true } })), 0);
   assert.equal(sum(siegeAttackMods({ type: 'arciere' }, { clash: 2 }, { walls: { ...S, built: ['torre'], turns: 6 } }, CAV)), -1, 'torre e fame');
+});
+
+test('macchine d\'assedio portate dalla campagna e resoconto per il vincitore', () => {
+  const g = new Game('T', 'castello', 9);
+  g.join('A', 'a', 'bande_nere'); g.join('B', 'b', 'colleoni');
+  g.campaign = { code: 'C', place: 'a Pavia', engines: { red: ['ariete', 'torre', 'bombarda'] } };
+  g.action('red', { type: 'challenge' });
+  g.action('blue', { type: 'refuge', choice: 'walls' });
+  assert.deepEqual(g.siege.built, ['ariete', 'torre'], 'pronte subito (le sconosciute si scartano)');
+  assert.deepEqual(g.siegeReport().engines, ['ariete', 'torre']);
 });

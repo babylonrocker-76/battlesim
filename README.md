@@ -276,6 +276,8 @@ dietro le mura, fare la **sortita della cavalleria** (escono solo i cavalieri; s
 incendiano la macchina in costruzione, poi rientrano) o la **sortita generale** (esce tutto
 l'esercito e l'assedio finisce). Nella campagna, a fine battaglia, l'oro speso viene tolto all'esercito
 e il diario riporta quanti giorni è durato l'assedio.
+Le macchine pronte e non distrutte (la sortita della cavalleria che vince ne incendia una) passano al
+vincitore e restano a sua disposizione: chi le porta con sé all'assedio successivo le ha pronte da subito.
 
 ## Combattimento (`shared/combat.js`, `shared/battle.js`)
 

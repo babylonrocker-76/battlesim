@@ -19,6 +19,7 @@ import { sound } from './audio.js';
 import { troopIconSVG } from './troopArt.js';
 import { initTraining, lastTrainingRequest } from './training.js';
 import { DIFFICULTIES } from '/shared/training.js';
+import { siegeSceneSVG } from './siegeArt.js';
 import { ENGINES, ENGINE_IDS, WALLS, SIEGE_RULES, provisionDays, daysText } from '/shared/siege.js';
 
 const $ = s => document.querySelector(s);
@@ -786,10 +787,25 @@ function renderFlow() {
       ${sc?.target === 'unit' ? `<div class="fl-units"><span>Su quale plotone?</span>${eligible.length ? eligible.map(u => `<button class="${pick.unitId === u.id ? 'sel' : ''}" data-prep-unit="${u.id}">${troopIconSVG(u.type, 18)} ${typeName(u.type).replace('Fanteria pesante — ', '')} <small>${alive(u)}/${u.men.length}</small></button>`).join('') : '<i>nessun plotone adatto</i>'}</div>` : ''}
       <div class="fl-confirm"><button class="primary" data-prep-go ${ready ? '' : 'disabled'}>⚔ Conferma e combatti</button></div>`;
   }
-  el.innerHTML = head + body;
+  el.innerHTML = (P.assault ? '<div class="ss-slot"></div>' : '') + head + body;
+  if (P.assault && s.siege) mountScene(el, siegeScene({ built: s.siege.built, breach: s.siege.breach, hungry: s.siege.turns > s.siege.provisions, assault: true, attacker: s.siege.attacker, defender: s.siege.defender },
+    'All\'assalto delle mura!', 'fanti e arcieri: Assalta contro Difendi'));
   el.classList.toggle('folded', flowFolded);
   el.hidden = false;
 }
+// scena animata in testa al riquadro: si ridisegna solo se cambia qualcosa (le animazioni non ripartono)
+function siegeScene(opts, title, sub) {
+  const key = JSON.stringify([opts, title, sub]);
+  if (app.siegeSceneKey !== key || !app.siegeSceneNode) {
+    const d = document.createElement('div');
+    d.className = 'siege-scene';
+    d.innerHTML = siegeSceneSVG({ ...opts, uid: 'fp' }) + `<div class="ss-title">${title}<small>${sub}</small></div>`;
+    app.siegeSceneKey = key; app.siegeSceneNode = d;
+  }
+  return app.siegeSceneNode;
+}
+function mountScene(el, node) { const ph = el.querySelector('.ss-slot'); if (ph) ph.replaceWith(node); }
+
 // sotto le mura: il difensore sceglie campo o mura, poi l'attaccante assalto o assedio
 function renderWallsChoice(el, st) {
   const s = app.state, P = s.pending, me = app.side;
@@ -809,7 +825,9 @@ function renderWallsChoice(el, st) {
     : `<div class="fl-grid walls">
       ${opt('data-siege="assault"', '🪜', 'Assalto alle mura', `Subito, con le sole scale: combattono solo fanti e arcieri, ${WALLS.climb} al colpire nel primo scontro, arcieri ${WALLS.archersUp}. I difensori hanno le mura e il tiro dall'alto.`)}
       ${opt('data-siege="siege"', '⛺', 'Assedio', `I difensori hanno viveri per ${prov}, poi la fame li consuma e alla fine si arrendono. Le macchine costano care (${chest}). Un turno = ${SIEGE_RULES.daysPerTurn} giorni; attento alla dissenteria nel campo.`)}</div>`;
-  el.innerHTML = head + body;
+  el.innerHTML = '<div class="ss-slot"></div>' + head + body;
+  mountScene(el, siegeScene({ attacker: P.challenger, defender: P.challenger === 'red' ? 'blue' : 'red', assault: st === 'siegeChoice' },
+    st === 'refuge' ? 'Sotto le mura' : 'Assalto o assedio?', st === 'refuge' ? 'campo aperto o dietro le mura' : 'il nemico si è chiuso nella fortezza'));
   el.classList.remove('folded');
   el.hidden = false;
 }
@@ -832,10 +850,12 @@ function renderSiegePanel(el) {
   if (myT && me === S.attacker) actions = `<div class="fl-confirm siege"><span>${S.building ? 'I carpentieri lavorano: «Fine turno» per continuare.' : 'Scegli una macchina da costruire (passa il turno) oppure:'}</span><button class="primary" data-siege-go="assault">🪜 Assalto alle mura</button></div>`;
   else if (myT && me === S.defender) actions = `<div class="fl-confirm siege"><span>Resta dietro le mura con «Fine turno», oppure:</span>
     <button data-siege-go="raid" ${riders ? '' : 'disabled title="Non hai cavalleria"'}>🐎 Sortita della cavalleria</button><button class="primary" data-siege-go="sortie">⚔ Sortita generale</button></div>`;
-  el.innerHTML = `<div class="fl-head"><button class="fl-fold" data-siege-fold>${siegeFolded ? '▴ Apri' : '▾ Riduci'}</button><h3>🏰 Assedio · giorno ${day}</h3>
+  el.innerHTML = `<div class="ss-slot"></div><div class="fl-head"><button class="fl-fold" data-siege-fold>${siegeFolded ? '▴ Apri' : '▾ Riduci'}</button><h3>🏰 Assedio · giorno ${day}</h3>
     <p>${SIDE_NAME[S.attacker]} assedia, ${SIDE_NAME[S.defender]} difende le mura${S.breach ? ' · <b>breccia aperta!</b>' : ''}. Macchine pronte: ${S.built.length ? S.built.map(e => ENGINES[e].name.toLowerCase()).join(', ') : 'nessuna'}.</p>
     <div class="fl-status"><span class="fl-who ${S.defender}">${food}</span><span class="fl-who ${S.attacker}">💰 ${s.campaign ? 'oro' : 'cassa di guerra'}: ${S.gold} fiorini</span>${S.bombarded ? `<span class="fl-who ${S.defender}">🪨 uccisi dal bombardamento: ${S.bombarded}</span>` : ''}${S.starved ? `<span class="fl-who ${S.defender}">☠ morti di fame: ${S.starved}</span>` : ''}${S.sick ? `<span class="fl-who ${S.attacker}">🤢 morti di dissenteria: ${S.sick}</span>` : ''}</div></div>
     <div class="fl-grid">${engines}</div>${actions}`;
+  mountScene(el, siegeScene({ built: S.built, building: S.building?.engine ?? null, breach: S.breach, hungry: left <= 0, attacker: S.attacker, defender: S.defender },
+    `Assedio · giorno ${day}`, left > 0 ? `viveri per ${daysText(left)}` : 'la fame stringe gli assediati'));
   el.classList.toggle('folded', siegeFolded);
   el.hidden = false;
 }
