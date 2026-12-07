@@ -244,3 +244,16 @@ test('conquista con premio, scelte del condottiero e conseguenze', async () => {
   assert.equal(c.owners[fx.city.id], 'sforza');
   assert.ok(Array.isArray(rollEvents(c)));
 });
+
+test('partite salvate: file importato controllato e ripulito', async () => {
+  const { validateImport } = await import('../server/saves.js');
+  assert.throws(() => validateImport({ hello: 1 }), /non è una partita/);
+  const c = new Campaign('C9');
+  const file = JSON.parse(JSON.stringify({ format: 'battlesim-salvataggio', kind: 'campaign', name: 'x', owner: 'PROPRIETARIO', data: { campaign: c, games: [] } }));
+  file.data.campaign.__proto__ = { evil: true };
+  const s = validateImport(JSON.parse(JSON.stringify(file).replace('"code":"C9"', '"code":"C9","__proto__":{"evil":true}')));
+  assert.equal(s.from, 'PROPRIETARIO');
+  assert.equal(Object.getPrototypeOf(s.data.campaign), Object.prototype);
+  const back = Campaign.fromJSON(s.data.campaign);
+  assert.equal(back.day, 1);
+});

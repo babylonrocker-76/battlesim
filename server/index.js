@@ -8,6 +8,10 @@ import { Game } from './game.js';
 import { SCENARIOS } from '../shared/scenarios.js';
 import { Campaign } from './campaign.js';
 import { loadState, scheduleSave } from './store.js';
+import { listSaves, getSave, writeSave, deleteSave, validateImport } from './saves.js';
+import { HEROES } from '../shared/heroes.js';
+import { gloryTitle } from '../shared/campaignRules.js';
+import { REALMS } from '../shared/realms.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 5000;
@@ -18,7 +22,7 @@ app.use('/shared', express.static(path.join(__dirname, '../shared')));
 app.get('/health', (_req, res) => res.json({ ok: true, games: games.size }));
 
 const server = http.createServer(app);
-const io = new Server(server);
+const io = new Server(server, { maxHttpBufferSize: 8e6 }); // i salvataggi caricati da file possono essere grandi
 const games = new Map();
 const campaigns = new Map();
 
@@ -68,6 +72,61 @@ function campaignBattle(c) {
   };
 }
 
+// ---------------------------------------------------------------- partite salvate
+const clone = x => JSON.parse(JSON.stringify(x));
+function campaignSnapshot(c, token) {
+  const data = { campaign: clone(c), games: Object.keys(c.battles).filter(k => !c.battles[k].over && games.has(k)).map(k => clone(games.get(k))) };
+  const a = c.armyOf(token);
+  const summary = a ? {
+    hero: a.hero, heroName: HEROES[a.hero].name, player: a.player, day: c.day, date: c.publicState().date,
+    gold: a.gold, glory: a.glory, title: gloryTitle(a.glory), men: c.menOf(a), cities: Object.values(c.owners).filter(h => h === a.hero).length,
+    service: a.service ? REALMS[a.service.realm].name : null, battle: a.status === 'battle',
+  } : { day: c.day };
+  return { kind: 'campaign', summary, data };
+}
+function gameSnapshot(g, token) {
+  const side = ['red', 'blue'].find(s => g.players[s]?.token === token);
+  return { kind: 'game', summary: { hero: side ? g.heroes[side] : null, heroName: side ? HEROES[g.heroes[side]]?.name : null, turn: g.turn, scenario: g.scenario, scenarioName: SCENARIOS[g.scenario]?.name, phase: g.phase }, data: { game: clone(g) } };
+}
+// riprende un salvataggio come nuova partita (nuovi codici); il proprietario del salvataggio diventa chi lo carica
+function restoreSave(save, token) {
+  const oldToken = save.from ?? save.owner;
+  const retoken = t => (t && t === oldToken ? token : t);
+  if (save.kind === 'game') {
+    const d = clone(save.data.game);
+    d.code = newCode(); d.createdAt = Date.now(); d.campaign = null; d.campaignDone = false;
+    for (const s of ['red', 'blue']) if (d.players?.[s]) d.players[s].token = retoken(d.players[s].token);
+    const g = Game.fromJSON(d);
+    games.set(g.code, g);
+    broadcast(g);
+    return { kind: 'game', code: g.code };
+  }
+  const d = clone(save.data.campaign);
+  const code = newCode();
+  d.code = code; d.createdAt = Date.now();
+  const remap = {};
+  for (const gd of save.data.games ?? []) remap[gd.code] = newCode();
+  d.battles = Object.fromEntries(Object.entries(d.battles ?? {}).map(([k, b]) => [remap[k] ?? k, { ...b, code: remap[k] ?? b.code }]));
+  for (const a of d.armies) { a.token = retoken(a.token); if (a.battle) a.battle = remap[a.battle] ?? a.battle; }
+  for (const g of Object.values(d.garrisons ?? {})) if (g.battle) g.battle = remap[g.battle] ?? g.battle;
+  const c = Campaign.fromJSON(d);
+  c.onBattle = campaignBattle(c);
+  campaigns.set(c.code, c);
+  for (const gd0 of save.data.games ?? []) {
+    const gd = clone(gd0);
+    gd.code = remap[gd0.code]; gd.createdAt = Date.now(); gd.campaignDone = false;
+    gd.campaign = { ...gd.campaign, code };
+    for (const s of ['red', 'blue']) if (gd.players?.[s]) gd.players[s].token = retoken(gd.players[s].token);
+    const g = Game.fromJSON(gd);
+    games.set(g.code, g);
+    scheduleBot(g);
+  }
+  for (const k of Object.keys(c.battles)) if (!c.battles[k].over && !games.has(k)) c.cancelBattle(k);
+  c.addLog(`Partita ripresa dal salvataggio «${save.name}».`);
+  broadcastCampaign(c);
+  return { kind: 'campaign', code };
+}
+
 // turno dell'avversario computer, con una breve pausa per leggibilità
 function scheduleBot(g) {
   if (!g.bot || g.phase !== 'playing' || g.active !== g.bot || g.botPending || (g.stage ?? 'facing') !== 'facing') return;
@@ -95,6 +154,45 @@ io.on('connection', socket => {
   };
 
   socket.on('lobby:list', ack => ack?.(lobby()));
+
+  // ---------------------------------------------------------------- salvataggi
+  const safe = fn => (data = {}, ack) => { try { ack?.({ ok: true, ...fn(data) }); } catch (e) { ack?.({ ok: false, error: e.message }); } };
+  const who = data => camp?.token ?? current?.token ?? String(data.token || '');
+  // salva la partita in corso: la campagna (anche da una sua battaglia) oppure la battaglia libera
+  const snapshotNow = token => {
+    const g = current?.game, c = camp?.c ?? (g?.campaign ? campaigns.get(g.campaign.code) : null);
+    if (c) return campaignSnapshot(c, token);
+    if (g) return gameSnapshot(g, token);
+    throw new Error('Non sei in una partita');
+  };
+  socket.on('save:create', safe(({ name, token }) => {
+    const t = who({ token });
+    if (!t) throw new Error('Giocatore sconosciuto');
+    const snap = snapshotNow(t);
+    return { save: writeSave(t, { ...snap, name }) };
+  }));
+  socket.on('save:export', safe(({ id, token }) => {
+    const t = who({ token });
+    // nel file il codice personale del giocatore è sostituito da un segnaposto
+    const anon = f => JSON.parse(JSON.stringify(f).split(t).join('PROPRIETARIO'));
+    if (id) { const s = getSave(id, t); if (!s) throw new Error('Salvataggio non trovato'); const { id: _, from, ...rest } = s; return { file: anon({ ...rest, owner: t }) }; }
+    const snap = snapshotNow(t);
+    return { file: anon({ format: 'battlesim-salvataggio', version: 1, owner: t, savedAt: Date.now(), name: snap.summary.heroName ?? 'Partita', ...snap }) };
+  }));
+  socket.on('save:list', safe(({ token }) => ({ saves: listSaves(String(token || '')) })));
+  socket.on('save:delete', safe(({ id, token }) => { deleteSave(String(id), String(token || '')); return {}; }));
+  socket.on('save:import', safe(({ file, token }) => {
+    const t = String(token || '');
+    if (!t) throw new Error('Giocatore sconosciuto');
+    return { save: writeSave(t, validateImport(file)) };
+  }));
+  socket.on('save:load', safe(({ id, token }) => {
+    const t = String(token || ''), s = getSave(String(id), t);
+    if (!s) throw new Error('Salvataggio non trovato');
+    const r = restoreSave(s, t);
+    io.emit('lobby', lobby());
+    return r;
+  }));
   socket.on('scenarios', ack => ack?.(SCENARIOS));
 
   socket.on('game:create', ({ name, scenario, token, hero } = {}, ack) => {

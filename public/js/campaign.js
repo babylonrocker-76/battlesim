@@ -12,6 +12,7 @@ import { ECONOMY, RECRUITABLE, maxHp, fullMen, refillCost, newPlatoonCost } from
 import { typeInfo, typeName } from '/shared/troops.js';
 import { REALMS, REALM_IDS, relation } from '/shared/realms.js';
 import { armyRealm, cityMaster, masterName, cityStance, reachOf, targetsOf, garrisonMen, SERVICE, GLORY_TITLES } from '/shared/campaignRules.js';
+import { openSaveDialog } from './saveUI.js';
 import { buildRealmLayer, realmSignature, masterColor } from './realmOverlay.js';
 
 const $ = s => document.querySelector(s);
@@ -275,6 +276,10 @@ const endDay = () => socket.emit('campaign:endDay', {}, res => {
 });
 $('#c-endday').onclick = endDay;
 $('#c-endday-map').onclick = endDay;
+$('#c-save').onclick = () => {
+  const me = myArmy(), s = app.state;
+  openSaveDialog(socket, token, { defaultName: `${me ? heroName(me.hero) : 'Campagna'} — ${s?.date ?? ''}`, toast });
+};
 $('#c-lobby').onclick = () => { location.href = '/'; };
 
 // ------------------------------------------------------------------ disegno

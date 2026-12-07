@@ -122,6 +122,9 @@ Dalla lobby: **Nuova campagna** (o *Entra* con il codice di un amico, *Riprendi 
   volte perde soldati e viene pagato meno, chi razzia i contadini subisce imboscate.
 - **Castelli, fortezze e torri**: castelli su poggio con mastio e torri, fortezze stellate (Gavi, Lerici), torri di guardia
   sulle alture e sulle coste.
+- **Salvare e riprendere**: 💾 *Salva* nella campagna (o in battaglia) crea un salvataggio con nome: mappa, oro, truppe,
+  carte, eventi, condotta e battaglie in corso. Nella lobby, *Partite salvate*: Riprendi (riparte con un nuovo codice),
+  scarica come file ⬇, elimina, *Carica da file* (anche su un altro server). File in `data/salvataggi/` (`server/saves.js`).
 - Per estendere: città/castelli, strade e fiumi in `shared/campaignMap.js`; regole della campagna in `server/campaign.js`.
 
 ## Interfaccia

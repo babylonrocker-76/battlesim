@@ -8,6 +8,7 @@ import { TERRAIN, terrainInfo } from '/shared/terrain.js';
 import { SPECIAL_CARDS } from '/shared/specialCards.js';
 import { FORMATIONS, ROLE_NAMES, formationOf } from '/shared/formations.js';
 import { TACTICS } from '/shared/tactics.js';
+import { openSaveDialog, mountSavesList } from './saveUI.js';
 import { reachable, attackTargets, movePoints, attackRange } from '/shared/rules.js';
 import { renderTerrain, drawFrame, HEX, SCALE } from './mapRenderer.js';
 import { renderCardbar } from './cards.js';
@@ -495,6 +496,12 @@ function showTab(t) {
 }
 document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) showTab(b.dataset.tab); });
 $('#btn-endturn').onclick = () => { send({ type: 'endTurn' }); app.sel.unitId = null; app.sel.cardUid = null; };
+$('#btn-save').onclick = () => {
+  const s = app.state, me = s?.heroes?.[app.side];
+  const name = s?.campaign ? `Campagna — ${HEROES[me]?.name ?? ''} ${s.campaign.place ?? ''}`.trim() : `Battaglia — ${SCENARIOS[s?.scenario]?.name ?? ''}, turno ${s?.turn ?? 1}`;
+  openSaveDialog(socket, token, { defaultName: name, toast });
+};
+mountSavesList($('#saves-list'), socket, token, { toast });
 $('#btn-lobby').onclick = () => { location.href = app.state?.campaign ? `/campagna.html?campagna=${app.state.campaign.code}` : '/'; };
 $('#btn-deselect').onclick = () => { app.sel.unitId = null; app.sel.cardUid = null; app.sel.group = []; refresh(); };
 
