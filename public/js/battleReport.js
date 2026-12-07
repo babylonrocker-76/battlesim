@@ -1,5 +1,7 @@
 // Rapporto di battaglia — stile "carta da guerra": cornice in oro, stendardi
 // araldici, dadi incisi negli scudi, schede di scontro come carte da gioco.
+import { ENGINES } from '/shared/siege.js';
+import { SPECIAL_CARDS } from '/shared/specialCards.js';
 import { typeName } from '/shared/troops.js';
 import { HEROES } from '/shared/heroes.js';
 import { troopIconSVG } from './troopArt.js';
@@ -153,10 +155,13 @@ export function battleReportHTML(r, { units = [], heroes = {}, turn, mySide, end
   return `${corners}<button class="br-close" title="Chiudi (Esc)">✕</button>
     <div class="br-body"><header class="br-head">
       <div class="br-crest">${crossedSwords}</div>
-      <h2>Battaglia campale</h2>
+      <h2>${r.assault ? 'Assalto alle mura' : r.raid ? 'Sortita della cavalleria' : 'Battaglia campale'}</h2>
       <p>Turno ${turn ?? r.turn ?? ''} · all'assalto <b class="t-${r.attackerSide}">${SIDE[r.attackerSide]}</b> · ${r.formations ? `${SIDE.red} ${r.formations.red.name.toLowerCase()}, ${SIDE.blue} ${r.formations.blue.name.toLowerCase()}` : 'eserciti schierati in linea'}</p>
       <div class="br-ribbon ${winner ?? r.winner ?? ''}"><b>${verdict}</b><small>${sub}</small></div>
     </header>
+      ${r.assault ? `<div class="br-siege">🏰 <b>Assalto alle mura</b>${r.assault.turns ? ` dopo ${r.assault.turns} ${r.assault.turns === 1 ? 'turno' : 'turni'} d'assedio` : ' senza assedio'} · macchine: ${r.assault.built.length ? r.assault.built.map(e => `${ENGINES[e].icon} ${ENGINES[e].name.toLowerCase()}`).join(', ') : 'solo le scale'}${r.assault.breach ? ' · breccia nelle mura' : ''}${r.assault.hungry ? ' · difensori affamati' : ''}. La cavalleria dei difensori non combatte sulle mura.</div>` : ''}
+      ${r.raid ? `<div class="br-siege">🐎 <b>Sortita della cavalleria</b> ${SIDE[r.raid.side]}${r.raid.burned ? `: incendiata la macchina in costruzione (${ENGINES[r.raid.burned].name.toLowerCase()})` : ''}. I cavalieri superstiti rientrano dietro le mura.</div>` : ''}
+      ${r.cardWon && SPECIAL_CARDS[r.cardWon.card] ? `<div class="br-siege">🎴 <b>Carta trovata sul campo</b>: ${SIDE[r.cardWon.side]} ottiene «${SPECIAL_CARDS[r.cardWon.card].name}».</div>` : ''}
       <section class="br-front">${banner(r, 'red', heroes, me)}${initiative(r.initiative)}${banner(r, 'blue', heroes, me)}</section>
       ${r.formations ? `<section class="br-formations">${['red', 'blue'].map(sd => `<div class="${sd}"><b>${r.formations[sd].icon} ${SIDE[sd]}: ${r.formations[sd].name}</b>
         ${r.formations[sd].notes.length ? `<ul>${r.formations[sd].notes.map(n => `<li>${n}</li>`).join('')}</ul>` : '<ul><li>nessun effetto particolare</li></ul>'}

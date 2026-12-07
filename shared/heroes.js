@@ -10,6 +10,7 @@
 //  "leggendari" in un'ambientazione XII secolo. Valori di gioco PROVVISORI.
 // ============================================================================
 import { distance } from './hex.js';
+import { siegeAttackMods, siegeDefenseMods } from './siege.js';
 
 const CAVALRY = ['cavalleria_leggera', 'cavalleria_pesante', 'comandante'];
 const HEAVY_INF = ['picchiere', 'spadaccino'];
@@ -91,7 +92,7 @@ export const HEROES = {
     },
     active: {
       name: 'Rinforzi di riserva',
-      text: 'Rinforzi freschi: in questa battaglia tutti i tuoi plotoni hanno +1 al colpire; e la mano di carte torna piena.',
+      text: 'Rinforzi freschi: in questa battaglia tutti i tuoi plotoni hanno +1 al colpire, e peschi 2 carte bonus.',
     },
     lore: 'Da capitano di ventura a duca di Milano: maestro di manovra, vinse più con la strategia che con la forza.',
   },
@@ -159,6 +160,7 @@ export function heroAttackMods(unit, ctx, sideFx = {}) {
   if (sideFx.ambush && unit.type === 'arciere') mods.push({ label: 'Arcieri della Compagnia Bianca', value: 2 });
   if (sideFx.reserves) mods.push({ label: 'Rinforzi di riserva', value: 1 });
   if (sideFx.battleCry && ctx.clash === 1) mods.push({ label: 'Grido di battaglia', value: 1 });
+  mods.push(...siegeAttackMods(unit, ctx, sideFx, CAVALRY));
   if (sideFx.training?.hit) mods.push({ label: `Allenamento: ${sideFx.training.name}`, value: sideFx.training.hit });
   return mods;
 }
@@ -173,6 +175,7 @@ export function heroDefenseMods(unit, ctx, sideFx = {}) {
   }
   if (sideFx.ambushDefense && ctx.defenderTerrain === 'forest') parts.push({ label: 'Imboscata', value: 2 });
   if (sideFx.surprise) parts.push({ label: 'Galeas per montes', value: 1 });
+  parts.push(...siegeDefenseMods(unit, ctx, sideFx));
   if (sideFx.training?.ac) parts.push({ label: `Allenamento: ${sideFx.training.name}`, value: sideFx.training.ac });
   return parts;
 }

@@ -43,7 +43,10 @@ const broadcast = g => {
   if (g.phase === 'ended' && g.campaign && !g.campaignDone) {
     g.campaignDone = true;
     const c = campaigns.get(g.campaign.code);
-    if (c) { c.finishBattle(g.code, g.heroes[g.winner], g.units); broadcastCampaign(c); }
+    if (c) {
+      const hands = Object.fromEntries(['red', 'blue'].filter(s => g.heroes[s]).map(s => [g.heroes[s], (g.hands[s] ?? []).map(x => x.card)]));
+      c.finishBattle(g.code, g.heroes[g.winner], g.units, hands); broadcastCampaign(c);
+    }
   }
 };
 const broadcastCampaign = c => { save(); io.to(`camp:${c.code}`).emit('campaign', c.publicState()); };
@@ -52,7 +55,7 @@ const broadcastCampaign = c => { save(); io.to(`camp:${c.code}`).emit('campaign'
 function campaignBattle(c) {
   return (info, att, def) => {
     const g = new Game(newCode(), info.scenario);
-    const side = a => ({ ...(a.token ? { name: a.player, token: a.token } : { name: a.npcName ?? 'Computer', bot: true }), hero: a.hero, units: a.units });
+    const side = a => ({ ...(a.token ? { name: a.player, token: a.token } : { name: a.npcName ?? 'Computer', bot: true }), hero: a.hero, units: a.units, cards: a.cards ?? [] });
     g.setupCampaign({ red: side(att), blue: side(def) }, { code: c.code, place: info.place, attacker: att.hero, defender: def.hero });
     games.set(g.code, g);
     if (!att.token && !def.token) { // due eserciti del computer: battaglia simulata subito

@@ -156,7 +156,7 @@ I PV sono per singolo uomo.
 (CA 15, 1d8+1, 12 PV, 5 uomini di scorta, aura +1), quantità dell'esercito iniziale,
 effetti dei terreni (`shared/terrain.js`) e delle carte bonus (`shared/specialCards.js`).
 
-Le **carte bonus** sono 5 per giocatore e se ne gioca una per battaglia, nella fase 4:
+Le **carte bonus** non si hanno all'inizio: si **guadagnano**. Chi vince uno scontro trova una carta sul campo; nella campagna se ne guadagna una vincendo una battaglia e una espugnando una città o un castello, e le carte restano all'esercito (massimo 5). Se ne gioca una per battaglia, nella fase 4, in alternativa al potere dell'eroe (che si usa **una volta sola per battaglia**):
 
 | Carta | Effetto |
 |---|---|
@@ -179,7 +179,7 @@ Galleria: `http://localhost:5000/eroi.html`.
 | Giovanni dalle Bande Nere | Cav. leggera +1 mov, +1 attacco | Carica: cavalleria +3 attacco, +2 mov per un turno |
 | Bartolomeo Colleoni | Picchieri/spadaccini entro 2 esagoni: +2 CA | Bombarde: 4 tiri d20+3 (1d8) su ogni nemico entro 3 esagoni |
 | Giovanni Acuto | Arcieri +1 gittata, +1 attacco | Imboscata: unità nel bosco +3 attacco, +2 CA |
-| Francesco Sforza | Aura del comandante +2, raggio 2 | Riserve: riempie gli slot carte, +1 mov a tutti |
+| Francesco Sforza | Aura del comandante +2, raggio 2 | Riserve: pesca 2 carte bonus, +1 al colpire |
 | Gattamelata | Bosco, palude, collina, guado: −1 costo movimento | Galeas per montes: chi non ha attaccato rimuove, +2 mov |
 
 Licenza storica: i condottieri sono del XIV–XVI secolo. Lo stemma del Gattamelata è di fantasia.
@@ -225,6 +225,36 @@ Nessuno schieramento vince sempre:
 - Per aggiungere schieramenti o tattiche basta una nuova voce in `FORMATIONS` / `TACTICS`.
 
 Pedine della mappa: `/pedine.html`. Nella barra in alto le carte dello stesso tipo sono **impilate**. Passando il mouse sulla pila le carte si aprono a ventaglio; il numero (×3) seleziona tutti i plotoni di quel tipo. Passando il mouse su una carta se ne vede l'ingrandimento.
+
+## Mura, assalto e assedio (`shared/siege.js`)
+
+Nelle mappe **Città murata** e **Castello** le mura sono del Blu (nella campagna, di chi difende).
+Quando il Rosso dà battaglia, il Blu sceglie: **campo aperto** (battaglia normale) o **ritirata dietro le mura**.
+Se si ritira, il Rosso sceglie: **assalto alle mura** subito o **assedio**.
+
+| Regola | Effetto |
+|---|---|
+| Dietro le mura | +2 CA ai difensori (al posto del terreno); −1 con l'ariete, −2 con la breccia |
+| Arcieri sulle mura | +2 al colpire (tiro dall'alto); niente con la torre d'assedio |
+| Scalata con le scale | −2 al colpire nel primo scontro (niente con ariete o torre) |
+| Cavalleria contro le mura | −2 al colpire; gli arcieri dell'assediante −1 (niente con la torre) |
+| Cavalleria dei difensori | non combatte sulle mura; può fare la **sortita della cavalleria** |
+| Viveri | Castello 4 turni, Città murata 3; poi la fame uccide 1 uomo per plotone a turno e dà −1 al colpire; dopo 3 turni di fame i difensori si arrendono |
+| Dissenteria | ogni turno d'assedio 1 probabilità su 3 di perdere un uomo nel campo degli assedianti |
+
+**Macchine d'assedio** (una alla volta, costruirne una passa il turno):
+
+| Macchina | Turni | Effetto |
+|---|---|---|
+| Ariete | 1 | Sfonda la porta: niente scalata, mura −1 CA |
+| Torre d'assedio | 2 | Niente scalata; annulla il tiro dall'alto degli arcieri sulle mura |
+| Catapulta | 2 | Uccide 1 difensore a turno; +1 al colpire nell'assalto |
+| Trabucco | 3 | Uccide 2 difensori a turno; dopo 2 turni apre una breccia (−2 CA alle mura) |
+
+Durante l'assedio l'assediante può costruire, assaltare o passare il turno. L'assediato può restare
+dietro le mura, fare la **sortita della cavalleria** (escono solo i cavalieri; se vincono lo scontro
+incendiano la macchina in costruzione, poi rientrano) o la **sortita generale** (esce tutto
+l'esercito e l'assedio finisce).
 
 ## Combattimento (`shared/combat.js`, `shared/battle.js`)
 

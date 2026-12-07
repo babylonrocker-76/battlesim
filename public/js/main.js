@@ -18,6 +18,7 @@ import { sound } from './audio.js';
 import { troopIconSVG } from './troopArt.js';
 import { initTraining, lastTrainingRequest } from './training.js';
 import { DIFFICULTIES } from '/shared/training.js';
+import { ENGINES, ENGINE_IDS, WALLS, SIEGE_RULES } from '/shared/siege.js';
 
 const $ = s => document.querySelector(s);
 const socket = io();
@@ -521,7 +522,10 @@ function renderMapHud() {
   } else {
     const fresh = s.units.filter(u => u.side === app.side && alive(u) > 0 && !(u.moved && u.attacked)).length;
     st.className = 'mine';
-    st.innerHTML = `<span class="ms-ico">⚔</span><span><b>Turno ${s.turn}: tocca a te!</b> ${g.length ? 'Scegli un ordine qui sotto per i plotoni selezionati.'
+    st.innerHTML = s.siege ? `<span class="ms-ico">🏰</span><span><b>Turno ${s.turn}: tocca a te!</b> ${s.siege.attacker === app.side
+      ? 'Assedio in corso: fai costruire una macchina, va\' all\'<b>assalto delle mura</b> o premi <b>Fine turno</b>.'
+      : 'Sei assediato: resta dietro le mura (<b>Fine turno</b>) o tenta una <b>sortita</b>.'}</span>`
+    : `<span class="ms-ico">⚔</span><span><b>Turno ${s.turn}: tocca a te!</b> ${g.length ? 'Scegli un ordine qui sotto per i plotoni selezionati.'
       : fresh ? 'Manovra i tuoi plotoni (clic su una pedina o trascina un riquadro) e quando sei pronto premi <b>Dai battaglia</b>.'
       : 'Premi <b>Dai battaglia</b> o <b>Fine turno</b>.'}</span>`;
   }
@@ -690,12 +694,14 @@ function giveOrder(tactic) {
 // pulsante principale: attacca l'esercito nemico (con il gruppo selezionato o con tutti)
 function renderAttackButton() {
   const b = $('#btn-attack');
-  const s = app.state, st = stageOf();
+  const s = app.state, st = stageOf(), S = s.siege;
   b.disabled = !myTurn();
-  const sub = st === 'deploy' ? 'fase 3: schieramenti' : st === 'prepare' ? 'fase 4: poteri e carte'
+  const sub = st === 'deploy' ? 'fase 3: schieramenti' : st === 'prepare' ? 'fase 4: poteri e carte' : ['refuge', 'siegeChoice'].includes(st) ? 'sotto le mura'
     : !isPlayer() ? 'spettatore' : s.phase === 'waiting' ? 'attendi l\'avversario' : s.phase !== 'playing' ? 'battaglia finita'
-    : s.active !== app.side ? 'non è il tuo turno' : 'scegli schieramento, poi potere o carta';
-  b.innerHTML = `⚔ Dai battaglia <small>${sub}</small>`;
+    : s.active !== app.side ? 'non è il tuo turno' : S ? (app.side === S.attacker ? 'i difensori combattono dalle mura' : 'esce tutto l\'esercito: l\'assedio finisce')
+    : 'scegli schieramento, poi potere o carta';
+  const label = S && isPlayer() ? (app.side === S.attacker ? '🪜 Assalto alle mura' : '⚔ Sortita generale') : '⚔ Dai battaglia';
+  b.innerHTML = `${label} <small>${sub}</small>`;
 }
 $('#btn-attack').onclick = () => send({ type: 'challenge' });
 
@@ -706,10 +712,16 @@ let flowFolded = false;
 function flowStatusText() {
   const s = app.state, P = s.pending, me = app.side, foe = me === 'red' ? 'blue' : 'red';
   const st = stageOf();
+  if (st === 'refuge' || st === 'siegeChoice') {
+    const chooser = st === 'refuge' ? (P.challenger === 'red' ? 'blue' : 'red') : P.challenger;
+    const what = st === 'refuge' ? 'se combattere in campo aperto o ritirarsi dietro le mura' : 'se assaltare le mura o porre l\'assedio';
+    if (isPlayer() && chooser === me) return `<b>${st === 'refuge' ? `${SIDE_NAME[P.challenger]} ti dà battaglia sotto le mura!` : 'Il nemico si è chiuso dietro le mura!'}</b> Scegli nel riquadro sulla mappa.`;
+    return `<b>${SIDE_NAME[chooser]}</b>${s.bot === chooser ? ' (computer)' : ''} sceglie ${what}…`;
+  }
   const key = st === 'deploy' ? 'deploy' : 'prepare';
   const what = st === 'deploy' ? 'lo schieramento' : 'potere o carta';
   if (!isPlayer()) return `<b>${SIDE_NAME[P.challenger]} ha dato battaglia.</b> I comandanti scelgono ${what}…`;
-  if (!P[key][me]) return `<b>${P.challenger === me ? 'Hai dato battaglia!' : `${SIDE_NAME[P.challenger]} ti dà battaglia!`}</b> Scegli ${what} nel riquadro sulla mappa.`;
+  if (!P[key][me]) return `<b>${P.assault ? (P.challenger === me ? 'All\'assalto delle mura!' : 'Assalto alle mura!') : P.raid ? (P.challenger === me ? 'La tua cavalleria esce in sortita!' : 'Sortita della cavalleria nemica!') : P.challenger === me ? 'Hai dato battaglia!' : `${SIDE_NAME[P.challenger]} ti dà battaglia!`}</b> Scegli ${what} nel riquadro sulla mappa.`;
   return `Scelta fatta. In attesa di <b>${SIDE_NAME[foe]}</b>${s.bot === foe ? ' (computer)' : ''}…`;
 }
 function sendPrepare(choice) {
@@ -720,18 +732,20 @@ function sendPrepare(choice) {
 function renderFlow() {
   const s = app.state, el = $('#flow-panel');
   const st = stageOf();
-  const stepIdx = s.phase !== 'playing' ? -1 : st === 'deploy' ? 2 : st === 'prepare' ? 3 : 0;
+  const stepIdx = s.phase !== 'playing' ? -1 : st === 'deploy' ? 2 : st === 'prepare' ? 3 : st === 'refuge' || st === 'siegeChoice' ? 1 : 0;
   const strip = `<ol class="fl-steps">${FLOW_STEPS.map((t, i) => `<li class="${i === stepIdx ? 'on' : i < stepIdx ? 'done' : ''}"><b>${i + 1}</b>${t}</li>`).join('')}</ol>`;
   $('#flow-strip').innerHTML = s.phase === 'playing' ? strip : '';
+  if (s.phase === 'playing' && (st === 'refuge' || st === 'siegeChoice')) return renderWallsChoice(el, st);
+  if (s.phase === 'playing' && st === 'facing' && s.siege) return renderSiegePanel(el);
   if (st === 'facing' || s.phase !== 'playing') { el.hidden = true; flowPick = null; return; }
   const P = s.pending, me = app.side, key = st === 'deploy' ? 'deploy' : 'prepare';
   const who = x => `<span class="fl-who ${x}">${SIDE_NAME[x]}${s.bot === x ? ' <em>(computer)</em>' : ''}: ${P[key][x] ? '<b>✓ ha scelto</b>' : '<i>sta scegliendo…</i>'}</span>`;
   const head = `<div class="fl-head"><button class="fl-fold" data-fold title="Riduci o apri il riquadro per vedere il campo">${flowFolded ? '▴ Apri' : '▾ Riduci'}</button><h3>${st === 'deploy' ? '③ Scegli lo schieramento' : '④ Potere dell\'eroe o carta bonus'}</h3>
-    <p>${SIDE_NAME[P.challenger]} ha dato battaglia. ${st === 'deploy' ? 'Le scelte restano segrete e si rivelano insieme.' : 'Uno solo dei due: il potere dell\'eroe (una volta per partita) o una carta della mano. Poi inizia lo scontro.'}</p>
+    <p>${P.assault ? `${SIDE_NAME[P.challenger]} va all'assalto delle mura: i difensori sono già sugli spalti.` : P.raid ? `La cavalleria ${SIDE_NAME[P.challenger]} esce in sortita.` : `${SIDE_NAME[P.challenger]} ha dato battaglia.`} ${st === 'deploy' ? 'Le scelte restano segrete e si rivelano insieme.' : 'Uno solo dei due: il potere dell\'eroe (una volta per battaglia) o una carta della mano. Poi inizia lo scontro.'}</p>
     <div class="fl-status">${who('red')}${who('blue')}</div></div>`;
   let body = '';
   const done = !isPlayer() || P[key][me];
-  if (done) body = `<p class="fl-wait">${isPlayer() ? 'Scelta fatta: in attesa dell\'avversario…' : 'Stai guardando la battaglia.'}</p>`;
+  if (done) body = `<p class="fl-wait">${!isPlayer() ? 'Stai guardando la battaglia.' : st === 'deploy' && P.assault && P.challenger !== me ? '🏰 I tuoi uomini difendono le mura: gli arcieri sugli spalti, la cavalleria resta nel cortile. In attesa dell\'avversario…' : st === 'deploy' && P.raid && P.challenger === me ? '🐎 I cavalieri caricano fuori dalle porte. In attesa dell\'avversario…' : 'Scelta fatta: in attesa dell\'avversario…'}</p>`;
   else if (st === 'deploy') {
     body = `<div class="fl-grid">${Object.values(FORMATIONS).map(f => `<button class="fl-opt" data-deploy="${f.id}">${formationSVG(f.id)}<b>${f.icon} ${f.name}</b><small title="${f.description} ${f.effects.join(' · ')}">${f.effects.join(' · ')}</small></button>`).join('')}
       <button class="fl-opt keep" data-deploy="keep"><span class="fl-keep">⟲</span><b>Resta come sei</b><small>Mantieni la disposizione attuale${(() => { const f = formationOf(s.units.filter(u => u.side === me && alive(u) > 0)); return ` (${f.name.toLowerCase()})`; })()}</small></button></div>`;
@@ -747,7 +761,7 @@ function renderFlow() {
       && (!sc.cavalryOnly || typeInfo(u.type).mounted) && (!sc.archerOnly || u.type === 'arciere')) : [];
     const ready = pick.use === 'hero' || pick.use === 'none' || (card && (sc.target === 'army' || pick.unitId));
     body = `<div class="fl-grid prep">
-      <button class="fl-opt hero ${pick.use === 'hero' ? 'sel' : ''}" data-prep="hero" ${heroOk ? '' : 'disabled'}><span class="fl-ico">✦</span><b>${h ? h.active.name : 'Potere dell\'eroe'}</b><small>${!h ? '' : s.heroUsed[me] ? 'Già usato in questa partita.' : h.active.text}</small></button>
+      <button class="fl-opt hero ${pick.use === 'hero' ? 'sel' : ''}" data-prep="hero" ${heroOk ? '' : 'disabled'}><span class="fl-ico">✦</span><b>${h ? h.active.name : 'Potere dell\'eroe'}</b><small>${!h ? '' : s.heroUsed[me] ? 'Già usato in questa battaglia: si usa una volta sola.' : h.active.text}</small></button>
       ${hand.map(c => { const x = SPECIAL_CARDS[c.card]; return `<button class="fl-opt ${pick.cardUid === c.uid ? 'sel' : ''}" data-prep="card" data-card="${c.uid}"><span class="fl-ico">${x.icon}</span><b>${x.name}</b><small>${x.text}</small></button>`; }).join('')}
       <button class="fl-opt keep ${pick.use === 'none' ? 'sel' : ''}" data-prep="none"><span class="fl-ico">—</span><b>Nessuno</b><small>Si combatte così, tenendo potere e carte per dopo.</small></button></div>
       ${sc?.target === 'unit' ? `<div class="fl-units"><span>Su quale plotone?</span>${eligible.length ? eligible.map(u => `<button class="${pick.unitId === u.id ? 'sel' : ''}" data-prep-unit="${u.id}">${troopIconSVG(u.type, 18)} ${typeName(u.type).replace('Fanteria pesante — ', '')} <small>${alive(u)}/${u.men.length}</small></button>`).join('') : '<i>nessun plotone adatto</i>'}</div>` : ''}
@@ -757,8 +771,63 @@ function renderFlow() {
   el.classList.toggle('folded', flowFolded);
   el.hidden = false;
 }
+// sotto le mura: il difensore sceglie campo o mura, poi l'attaccante assalto o assedio
+function renderWallsChoice(el, st) {
+  const s = app.state, P = s.pending, me = app.side;
+  const chooser = st === 'refuge' ? (P.challenger === 'red' ? 'blue' : 'red') : P.challenger;
+  const mine = isPlayer() && chooser === me;
+  const head = `<div class="fl-head"><h3>${st === 'refuge' ? '🏰 Battaglia sotto le mura' : '🏰 Il nemico è dietro le mura'}</h3>
+    <p>${st === 'refuge' ? `${SIDE_NAME[P.challenger]} dà battaglia. ${SIDE_NAME[chooser]} può uscire in campo aperto o chiudersi dietro le mura.` : `${SIDE_NAME[chooser]} sceglie: assaltare subito le mura o cingerle d'assedio.`}</p>
+    <div class="fl-status"><span class="fl-who ${chooser}">${SIDE_NAME[chooser]}${s.bot === chooser ? ' <em>(computer)</em>' : ''}: <i>sta scegliendo…</i></span></div></div>`;
+  const opt = (data, ico, title, text) => `<button class="fl-opt" ${data}><span class="fl-ico">${ico}</span><b>${title}</b><small>${text}</small></button>`;
+  const prov = SIEGE_RULES.provisions[s.scenario] ?? 3;
+  const body = !mine ? `<p class="fl-wait">${isPlayer() ? 'In attesa della scelta dell\'avversario…' : 'Stai guardando la battaglia.'}</p>`
+    : st === 'refuge' ? `<div class="fl-grid walls">
+      ${opt('data-refuge="field"', '⚔', 'Combatti in campo aperto', 'Si prosegue con schieramento, poteri e carte, come in ogni battaglia.')}
+      ${opt('data-refuge="walls"', '🏰', 'Ritirati dietro le mura', `Mura +${WALLS.defenseAC} alla CA, arcieri sugli spalti +${WALLS.archersHit} al colpire. La cavalleria non difende le mura ma può fare sortite. Viveri per ${prov} turni.`)}</div>`
+    : `<div class="fl-grid walls">
+      ${opt('data-siege="assault"', '🪜', 'Assalto alle mura', `Subito, con le sole scale: ${WALLS.climb} al colpire nel primo scontro, cavalleria ${WALLS.cavalry}, arcieri ${WALLS.archersUp}. I difensori hanno le mura e il tiro dall'alto.`)}
+      ${opt('data-siege="siege"', '⛺', 'Assedio', `Costruisci ariete, torre, catapulta e trabucco, un turno dopo l'altro. I difensori hanno viveri per ${prov} turni, poi la fame li consuma; dopo ${SIEGE_RULES.surrenderAfter} turni di fame si arrendono. Attento alla dissenteria nel campo.`)}</div>`;
+  el.innerHTML = head + body;
+  el.classList.remove('folded');
+  el.hidden = false;
+}
+
+// riquadro dell'assedio in corso: stato, macchine, e le mosse possibili nel proprio turno
+let siegeFolded = false;
+function renderSiegePanel(el) {
+  const s = app.state, S = s.siege, me = app.side;
+  const myT = myTurn();
+  const left = S.provisions - S.turns;
+  const food = left > 0 ? `🍞 viveri per ${left} ${left === 1 ? 'turno' : 'turni'}` : `☠ fame da ${-left} ${-left === 1 ? 'turno' : 'turni'} (resa dopo ${SIEGE_RULES.surrenderAfter})`;
+  const engines = ENGINE_IDS.map(id => {
+    const E = ENGINES[id], ready = S.built.includes(id), wip = S.building?.engine === id;
+    const state = ready ? '<b>✓ pronta</b>' : wip ? `<i>in costruzione, ${S.building.left} ${S.building.left === 1 ? 'turno' : 'turni'}</i>` : `${E.turns} ${E.turns === 1 ? 'turno' : 'turni'}`;
+    const can = myT && me === S.attacker && !ready && (!S.building || wip);
+    return `<button class="fl-opt engine ${ready ? 'ready' : wip ? 'wip' : ''}" data-build="${id}" ${can ? '' : 'disabled'} title="${E.text}"><span class="fl-ico">${E.icon}</span><b>${E.name}</b><small>${state} · ${E.text}</small></button>`;
+  }).join('');
+  const riders = s.units.some(u => u.side === me && alive(u) > 0 && ['cavalleria_leggera', 'cavalleria_pesante'].includes(u.type));
+  let actions = '';
+  if (myT && me === S.attacker) actions = `<div class="fl-confirm siege"><span>${S.building ? 'I carpentieri lavorano: «Fine turno» per continuare.' : 'Scegli una macchina da costruire (passa il turno) oppure:'}</span><button class="primary" data-siege-go="assault">🪜 Assalto alle mura</button></div>`;
+  else if (myT && me === S.defender) actions = `<div class="fl-confirm siege"><span>Resta dietro le mura con «Fine turno», oppure:</span>
+    <button data-siege-go="raid" ${riders ? '' : 'disabled title="Non hai cavalleria"'}>🐎 Sortita della cavalleria</button><button class="primary" data-siege-go="sortie">⚔ Sortita generale</button></div>`;
+  el.innerHTML = `<div class="fl-head"><button class="fl-fold" data-siege-fold>${siegeFolded ? '▴ Apri' : '▾ Riduci'}</button><h3>🏰 Assedio · turno ${S.turns}</h3>
+    <p>${SIDE_NAME[S.attacker]} assedia, ${SIDE_NAME[S.defender]} difende le mura${S.breach ? ' · <b>breccia aperta!</b>' : ''}. Macchine pronte: ${S.built.length ? S.built.map(e => ENGINES[e].name.toLowerCase()).join(', ') : 'nessuna'}.</p>
+    <div class="fl-status"><span class="fl-who ${S.defender}">${food}</span>${S.bombarded ? `<span class="fl-who ${S.defender}">🪨 uccisi dal bombardamento: ${S.bombarded}</span>` : ''}${S.starved ? `<span class="fl-who ${S.defender}">☠ morti di fame: ${S.starved}</span>` : ''}${S.sick ? `<span class="fl-who ${S.attacker}">🤢 morti di dissenteria: ${S.sick}</span>` : ''}</div></div>
+    <div class="fl-grid">${engines}</div>${actions}`;
+  el.classList.toggle('folded', siegeFolded);
+  el.hidden = false;
+}
+
 $('#flow-panel').addEventListener('click', e => {
   if (e.target.closest('[data-fold]')) { flowFolded = !flowFolded; renderFlow(); return; }
+  if (e.target.closest('[data-siege-fold]')) { siegeFolded = !siegeFolded; renderFlow(); return; }
+  const act = (a) => socket.emit('action', a, res => { if (!res.ok) { toast(res.error); sound.play('error'); } else sound.play('move'); });
+  const rf = e.target.closest('[data-refuge]'); if (rf) return act({ type: 'refuge', choice: rf.dataset.refuge });
+  const sg = e.target.closest('[data-siege]'); if (sg) return act({ type: 'siege', choice: sg.dataset.siege });
+  const bd = e.target.closest('[data-build]'); if (bd && !bd.disabled) return act({ type: 'build', engine: bd.dataset.build });
+  const go = e.target.closest('[data-siege-go]');
+  if (go && !go.disabled) return act({ type: go.dataset.siegeGo === 'raid' ? 'raid' : 'challenge' });
   const d = e.target.closest('[data-deploy]');
   if (d) { socket.emit('action', { type: 'deploy', formation: d.dataset.deploy }, res => { if (!res.ok) toast(res.error); else sound.play('move'); }); return; }
   const p = e.target.closest('[data-prep]');

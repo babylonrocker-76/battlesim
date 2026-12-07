@@ -12,6 +12,7 @@ import { distance, neighbors } from '../shared/hex.js';
 import { ECONOMY, RECRUITABLE, wageOf, daysToPay, maxHp, fullMen, refillCost, newPlatoonCost, cityIncome, cityPlunder, startingUnits } from '../shared/economy.js';
 import { typeName } from '../shared/troops.js';
 import { REALMS, REALM_IDS, CITY_REALM, INITIAL_RELATIONS, relation } from '../shared/realms.js';
+import { SPECIAL_CARDS, HAND_SIZE, randomCard } from '../shared/specialCards.js';
 import { armyRealm, isBanned, heroesHostile, cityMaster, masterName, cityStance, moveMods, reachOf, garrisonMen, SERVICE, GLORY, gloryTitle, conquestPrize } from '../shared/campaignRules.js';
 import { rollEvents, CHOICES, resolveChoice, aiChoice } from './events.js';
 
@@ -60,7 +61,7 @@ export class Campaign {
         mp: movePointsFor(hero), status: 'ready', battle: null, routedDays: 0, done: false,
         wins: 0, losses: 0, lastPath: null,
         gold: ECONOMY.startGold, units: startingUnits(hero), nextUnit: 100,
-        glory: 0, service: null, banned: {}, feud: {}, pending: [], lastConquest: null,
+        glory: 0, service: null, banned: {}, feud: {}, pending: [], lastConquest: null, cards: [],
         deeds: newDeeds(),
       };
     });
@@ -265,6 +266,7 @@ export class Campaign {
     const prize = conquestPrize(city);
     a.gold += prize.gold; a.glory += prize.glory;
     a.deeds.conquests++;
+    this.giveCard(a, `espugnando ${city.name}`);
     const was = masterName(prev);
     const conquest = { city: city.id, name: city.name, kind: city.kind, gold: prize.gold, glory: prize.glory, lordGold: 0, lordGlory: 0, lord: null, day: this.day, t: Date.now() };
     if (lord && (prev.free || prev.hero || (prev.realm && relation(lord, prev.realm, this.relations) === 'war'))) {
@@ -334,10 +336,23 @@ export class Campaign {
   }
 
   // units: i plotoni della partita tattica a fine battaglia (con cid = id del plotone di campagna)
-  finishBattle(code, winnerHero, units = null) {
+  // una carta bonus (al massimo HAND_SIZE): si guadagna vincendo battaglie ed espugnando città e castelli
+  giveCard(a, why) {
+    a.cards ??= [];
+    if (a.cards.length >= HAND_SIZE) return null;
+    const card = randomCard(this.rand);
+    a.cards.push(card);
+    this.addLog(`${this.heroName(a.hero)} ottiene la carta «${SPECIAL_CARDS[card].name}» ${why}.`, 'city');
+    return card;
+  }
+
+  finishBattle(code, winnerHero, units = null, hands = null) {
     const b = this.battles[code];
     if (!b || b.over) return null;
     b.over = true; b.winner = winnerHero ?? null;
+    // le carte rimaste in mano (quelle giocate sono consumate, quelle trovate sul campo si tengono)
+    if (hands) for (const h of [b.attacker, b.defender]) { const x = this.army(h); if (x && hands[h]) x.cards = hands[h].slice(0, HAND_SIZE); }
+    if (winnerHero && this.army(winnerHero)) this.giveCard(this.army(winnerHero), 'per la vittoria');
     if (b.garrison) return this.finishAssault(b, winnerHero, units);
     const att = this.army(b.attacker), def = this.army(b.defender);
     for (const x of [att, def]) { x.status = 'ready'; x.battle = null; }
@@ -684,7 +699,7 @@ export class Campaign {
     for (const city of c.map.cities) if (!c.garrisons[city.id]) c.garrisons[city.id] = c.newGarrison(city, 1);
     for (const a of c.armies) {
       a.connected = false;
-      a.glory ??= 0; a.banned ??= {}; a.feud ??= {}; a.pending ??= []; a.lastConquest ??= null; a.deeds = { ...newDeeds(), ...(a.deeds ?? {}) };
+      a.cards ??= []; a.glory ??= 0; a.banned ??= {}; a.feud ??= {}; a.pending ??= []; a.lastConquest ??= null; a.deeds = { ...newDeeds(), ...(a.deeds ?? {}) };
       a.service ??= null;
       if (d.v < 2 && !a.token) c.signService(a, AI_FIRST_SERVICE[a.hero] ?? 'lega', { silent: true });
     }

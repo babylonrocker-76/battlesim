@@ -179,3 +179,4 @@ html.entering #entering-screen { display: grid; place-items: center; position: f
 #entering-screen span { color: #c8b78f; font-style: italic; }
 #entering-screen .es-seal { font-size: 48px; color: #f7e08a; animation: esseal 1.4s ease-in-out infinite; }
 @keyframes esseal { 50% { transform: scale(1.15); opacity: .7; } }
+.special-note { margin: 6px 2px 0; font-size: 12px; font-style: italic; color: var(--muted); }

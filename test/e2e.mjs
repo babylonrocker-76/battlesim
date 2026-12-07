@@ -62,7 +62,7 @@ const playTurn = async (P, Q, n, prep = {}) => {
   await P.click(`[data-deploy="${FORMS[n % FORMS.length]}"]`); await Q.waitForSelector('[data-deploy]'); await Q.click('[data-deploy="keep"]');
   await P.waitForSelector('[data-prep]'); await Q.waitForSelector('[data-prep]');
   for (const [X, c] of [[P, prep.P], [Q, prep.Q]]) {
-    if (c === 'card') { await X.click('[data-prep="card"] >> nth=0'); if (await X.locator('[data-prep-unit]').count()) await X.click('[data-prep-unit] >> nth=0'); }
+    if (c === 'card' && await X.locator('[data-prep="card"]').count()) { await X.click('[data-prep="card"] >> nth=0'); if (await X.locator('[data-prep-unit]').count()) await X.click('[data-prep-unit] >> nth=0'); }
     else if (c === 'hero') await X.click('[data-prep="hero"]');
     else await X.click('[data-prep="none"]');
     if (await X.locator('[data-prep-go]').isDisabled()) await X.click('[data-prep="none"]');
@@ -84,6 +84,7 @@ ok(await B.locator('#btn-attack').isDisabled(), 'B non può dare battaglia nel t
 await A.click('#btn-endturn'); await A.waitForTimeout(300);
 // prima battaglia: Blu dà battaglia; Rosso gioca una carta, Blu il potere dell'eroe
 const hand0 = await A.evaluate(() => bsApp.state.hands.red.length);
+ok(hand0 === 0 && await A.evaluate(() => bsApp.state.hands.blue.length === 0), 'si parte senza carte bonus');
 await playTurn(B, A, 0, { P: 'hero', Q: 'card' });
 ok(await A.evaluate(() => bsApp.state.lastBattle?.reveal?.blue?.use === 'hero'), 'potere dell\'eroe usato nella fase 4');
 ok(await A.evaluate(h => bsApp.state.hands.red.length < h || bsApp.state.lastBattle.reveal.red.use === 'none', hand0), 'carta giocata nella fase 4');

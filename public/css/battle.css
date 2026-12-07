@@ -386,3 +386,17 @@ i.dead, .pip.dead { background: linear-gradient(#e0483f, #7d1a1f); } i.gone, .pi
 .fl-fold { position: absolute; top: -2px; right: -4px; font-size: 12px; padding: 2px 8px; }
 #flow-panel.folded .fl-grid, #flow-panel.folded .fl-units, #flow-panel.folded .fl-confirm, #flow-panel.folded .fl-head p { display: none; }
 #flow-panel.folded { width: auto; }
+/* ---------- mura e assedio ---------- */
+.fl-grid.walls { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.fl-grid.walls .fl-opt small { -webkit-line-clamp: 4; }
+.fl-opt.engine.ready { border-color: #6fae5a; background: linear-gradient(135deg, #22301a, #141c10); }
+.fl-opt.engine.ready b { color: #b8f0a0; }
+.fl-opt.engine.wip { border-color: #d9a55a; box-shadow: 0 0 10px #c9962e55; }
+.fl-opt:disabled { opacity: .72; cursor: default; }
+.fl-opt.engine.ready:disabled, .fl-opt.engine.wip:disabled { opacity: 1; }
+.fl-confirm.siege { align-items: center; gap: 8px; flex-wrap: wrap; }
+.fl-confirm.siege span { margin-right: auto; font-style: italic; color: #cbb994; font-size: 13px; }
+.fl-confirm.siege button { font-family: 'Cinzel', serif; font-size: 14px; padding: 6px 14px; }
+#flow-panel.folded .fl-confirm.siege { display: flex; }
+.br-siege { margin: 8px 0 0; padding: 8px 12px; border-radius: 8px; border: 1px solid #6b5338; background: #120d09; color: #e6d6b0; font-size: 13.5px; }
+.br-siege b { color: #f7e08a; font-family: 'Cinzel', serif; }

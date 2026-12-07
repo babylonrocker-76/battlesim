@@ -62,5 +62,6 @@ export function renderCardbar(els, state, mySide, sel) {
       <button class="stack-count" data-stack-type="${list[0].type}" title="${list.length} plotoni di ${esc(typeName(list[0].type))}${up < list.length ? ` (${up} in campo)` : ''}: clic per selezionarli tutti">×${list.length}</button></div>`;
   }).join('');
   const hand = mySide === 'spectator' ? [] : state.hands[side];
-  els.special.innerHTML = Array.from({ length: HAND_SIZE }, (_, i) => specialCardHTML(hand[i], hand[i] && sel.cardUid === hand[i].uid)).join('');
+  els.special.innerHTML = Array.from({ length: HAND_SIZE }, (_, i) => specialCardHTML(hand[i], hand[i] && sel.cardUid === hand[i].uid)).join('')
+    + `<p class="special-note">Si parte senza carte: se ne trova una vincendo uno scontro${state.campaign ? ', vincendo una battaglia o espugnando una città o un castello' : ''} (al massimo ${HAND_SIZE}).</p>`;
 }

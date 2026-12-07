@@ -1,4 +1,6 @@
-// Carte speciali (5 per giocatore): se ne gioca UNA per battaglia, nella fase
+// Carte speciali: si parte SENZA carte e si guadagnano vincendo gli scontri e, nella
+// campagna, vincendo le battaglie ed espugnando città e castelli (al massimo HAND_SIZE).
+// Se ne gioca UNA per battaglia, nella fase
 // «Potere o carta», in alternativa al potere dell'eroe. Effetti PROVVISORI.
 //  target 'unit' : si gioca su un proprio plotone; 'army' : vale per tutto l'esercito.
 //  Gli effetti durano per la battaglia che sta per iniziare.
@@ -12,3 +14,5 @@ export const SPECIAL_CARDS = {
 };
 
 export const HAND_SIZE = 5;
+export const CARD_IDS = Object.keys(SPECIAL_CARDS);
+export const randomCard = (rand = Math.random) => CARD_IDS[Math.floor(rand() * CARD_IDS.length)];

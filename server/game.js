@@ -5,15 +5,19 @@ import { HEROES, HERO_IDS, auraFor, heroAttackMods, heroDefenseMods } from '../s
 import { terrainInfo } from '../shared/terrain.js';
 import { DEPLOYMENTS } from '../shared/deployments.js';
 import { TACTICS, pickTarget, advanceHex, retreatHex } from '../shared/tactics.js';
-import { SPECIAL_CARDS, HAND_SIZE } from '../shared/specialCards.js';
+import { SPECIAL_CARDS, HAND_SIZE, randomCard } from '../shared/specialCards.js';
 import { resolveAttack, aliveMen, rollDice, commanderProtected } from '../shared/combat.js';
 import { resolveLineBattle } from '../shared/battle.js';
 import { reachable, attackTargets, unitAt } from '../shared/rules.js';
 import { distance } from '../shared/hex.js';
 import { DIFFICULTIES, DEFAULT_DIFFICULTY, sanitizeArmy } from '../shared/training.js';
 import { FORMATIONS, placeFormation, botFormation } from '../shared/formations.js';
+import { ENGINES, SIEGE_RULES, provisionsFor } from '../shared/siege.js';
+
+const RAIDERS = ['cavalleria_leggera', 'cavalleria_pesante'];
 
 const SIDES = ['red', 'blue'];
+// assedio: valori PROVVISORI
 export const SIDE_NAME = { red: 'Rosso', blue: 'Blu' };
 
 export class Game {
@@ -62,10 +66,7 @@ export class Game {
           moved: false, attacked: false, effects: {},
         });
       }
-      const ids = Object.keys(SPECIAL_CARDS);
-      this.hands[side] = Array.from({ length: HAND_SIZE }, (_, i) => ({
-        uid: `${side}-c${i}`, card: ids[Math.floor(Math.random() * ids.length)],
-      }));
+      this.hands[side] = []; // le carte si guadagnano vincendo gli scontri
     }
   }
 
@@ -111,6 +112,26 @@ export class Game {
     const side = this.active;
     if (!this.isBot(side) || this.phase !== 'playing' || (this.stage ?? 'facing') !== 'facing') return null;
     this.botResult = null;
+    if (this.siege) {
+      const men = x => this.units.filter(u => u.side === x && aliveMen(u) > 0).reduce((a, u) => a + aliveMen(u), 0);
+      const foe = side === 'red' ? 'blue' : 'red';
+      const S = this.siege;
+      if (side === S.attacker) {
+        // assalta quando ha le macchine giuste, quando la fame li ha indeboliti o se è molto più forte
+        const ready = S.built.includes('torre') || S.built.includes('ariete') && (S.built.includes('catapulta') || S.breach);
+        const go = men(side) >= men(foe) * 2 || (ready && men(side) >= men(foe) * 1.3) || (S.turns > S.provisions && men(side) >= men(foe));
+        if (!go) {
+          const next = ['ariete', 'catapulta', 'torre', 'trabucco'].find(e => !S.built.includes(e) && S.building?.engine !== e);
+          if (next && !S.building) this.build(side, next); else this.endTurn(side);
+          return null;
+        }
+      } else if (men(side) < men(foe) * 0.9) {
+        // sortita generale solo se se la sente; altrimenti a volte esce la cavalleria contro i lavori
+        const riders = this.units.some(u => u.side === side && aliveMen(u) > 0 && RAIDERS.includes(u.type));
+        if (riders && S.building && Math.random() < 0.5) { try { this.raid(side); const r = this.botResult; this.botResult = null; return r; } catch { /* nulla */ } }
+        this.endTurn(side); return null;
+      }
+    }
     try { this.challenge(side); } catch { this.endTurn(side); return null; }
     const r = this.botResult; this.botResult = null;
     return r;
@@ -144,6 +165,7 @@ export class Game {
       this.players[s] = { name: String(p.name || SIDE_NAME[s]).slice(0, 24), token: p.bot ? `bot-${this.code}-${s}` : p.token, connected: !!p.bot };
       this.heroes[s] = null;
     }
+    for (const s of SIDES) this.hands[s] = (sides[s].cards ?? []).slice(0, HAND_SIZE).map((card, i) => ({ uid: `${s}-k${i}`, card }));
     for (const s of SIDES) {
       this.assignHero(s, sides[s].hero);
       const cmd = this.units.find(u => u.side === s && u.type === 'comandante');
@@ -191,7 +213,7 @@ export class Game {
   }
 
   action(side, a) {
-    if ((this.stage ?? 'facing') !== 'facing' && !['deploy', 'prepare'].includes(a.type)) throw new Error('La battaglia è iniziata: completa la fase in corso');
+    if ((this.stage ?? 'facing') !== 'facing' && !['deploy', 'prepare', 'refuge', 'siege'].includes(a.type)) throw new Error('La battaglia è iniziata: completa la fase in corso');
     if (['card', 'hero', 'attack', 'battle'].includes(a.type)) throw new Error('Carte e poteri si usano dopo «Dai battaglia», nella fase Potere o carta');
     if (a.type === 'order' && (a.tactic === 'attacca' || a.tactic === 'battaglia')) return this.challenge(side);
     switch (a.type) {
@@ -206,12 +228,17 @@ export class Game {
       case 'challenge': return this.challenge(side);
       case 'deploy': return this.chooseDeploy(side, a.formation);
       case 'prepare': return this.choosePrepare(side, a);
+      case 'refuge': return this.chooseRefuge(side, a.choice);
+      case 'siege': return this.chooseSiege(side, a.choice);
+      case 'build': return this.build(side, a.engine);
+      case 'raid': return this.raid(side);
       default: throw new Error('Azione sconosciuta');
     }
   }
 
   move(side, unitId, col, row) {
     const u = this.check(side, unitId);
+    if (u.walls) throw new Error('Il plotone è assediato dietro le mura: per uscire fai una sortita (Dai battaglia)');
     if (u.moved) throw new Error('Questa unità ha già mosso');
     const dest = reachable(this.map, this.units, u, this.opts()).find(h => h.col === col && h.row === row);
     if (!dest) throw new Error('Destinazione non raggiungibile');
@@ -249,7 +276,8 @@ export class Game {
   }
 
   combatCtx(att, def) {
-    const terr = x => this.map.terrain[x.row * this.map.cols + x.col];
+    // dietro le mura conta il bonus delle mura (regole d'assedio), non quello del terreno
+    const terr = x => x.walls ? 'grass' : this.map.terrain[x.row * this.map.cols + x.col];
     const base = { heroes: this.heroes, units: this.units };
     return {
       attackerTerrain: terr(att), defenderTerrain: terr(def),
@@ -263,7 +291,7 @@ export class Game {
 
   // Attacco all'esercito nemico (battaglia campale, regole in shared/battle.js).
   // unitIds: plotoni che attaccano (gruppo selezionato); omesso = tutto l'esercito.
-  battle(side, unitIds, rand = Math.random) {
+  battle(side, unitIds, rand = Math.random, opts = {}) {
     this.check(side);
     let list = this.units.filter(u => u.side === side && aliveMen(u) > 0 && !u.attacked);
     if (unitIds?.length) list = list.filter(u => unitIds.includes(u.id));
@@ -277,8 +305,8 @@ export class Game {
       if (h) { u.col = h.col; u.row = h.row; }
     }
     // un gruppo affronta solo i plotoni nemici che ha di fronte (il più vicino a ciascuno)
-    let defenderIds = null;
-    if (!whole) {
+    let defenderIds = opts.defenderIds ?? null;
+    if (!whole && !defenderIds) {
       const foes = this.units.filter(u => u.side !== side && aliveMen(u) > 0 && !commanderProtected(u, this.units));
       if (!foes.length) throw new Error('Nessun nemico attaccabile');
       defenderIds = [...new Set(list.map(a => foes.slice().sort((x, y) => distance(a, x) - distance(a, y) || Math.abs(a.row - x.row) - Math.abs(a.row - y.row))[0].id))];
@@ -350,6 +378,7 @@ export class Game {
     if (!F) throw new Error('Schieramento sconosciuto');
     let list = this.units.filter(u => u.side === side && aliveMen(u) > 0);
     if (unitIds?.length) list = list.filter(u => unitIds.includes(u.id));
+    if (list.some(u => u.walls)) throw new Error('Dietro le mura non ci si schiera: per uscire fai una sortita (Dai battaglia)');
     const free = list.filter(u => !u.attacked && (!u.moved || u.formedTurn === this.turn));
     if (!free.length) throw new Error('Questi plotoni hanno già mosso o combattuto in questo turno');
     for (const p of placeFormation(this.map, this.units, free, id)) {
@@ -367,17 +396,197 @@ export class Game {
   // 3. deploy  : ciascuno sceglie lo schieramento (scelte segrete, rivelate insieme)
   // 4. prepare : ciascuno può usare il potere dell'eroe O giocare una carta (segreto)
   // 5. scontro : battaglia campale con tutti i plotoni, poi il turno passa
+  drawCard(side) {
+    const hand = this.hands[side];
+    if (hand.length >= HAND_SIZE) return false;
+    hand.push({ uid: `${side}-w${Date.now().toString(36)}${Math.floor(Math.random() * 1e6)}`, card: randomCard() });
+    return true;
+  }
+
   isBot(side) { return side === this.bot || !!this.bots?.includes(side); }
 
   challenge(side) {
     this.check(side);
     if ((this.stage ?? 'facing') !== 'facing') throw new Error('La battaglia è già stata dichiarata');
     if (!this.units.some(u => u.side !== side && aliveMen(u) > 0)) throw new Error('Nessun nemico in campo');
-    this.stage = 'deploy';
+    const foe = side === 'red' ? 'blue' : 'red';
     this.pending = { challenger: side, deploy: {}, prepare: {} };
-    this.addLog(`${SIDE_NAME[side]} dà battaglia! Ciascuno sceglie lo schieramento.`, 'turn');
+    if (this.siege && side === this.siege.attacker) {
+      // assalto alle mura: i difensori combattono dalle mura, senza scegliere lo schieramento
+      this.pending.assault = true; this.pending.deploy[foe] = 'walls';
+      const b = this.siege.built.map(e => ENGINES[e].name.toLowerCase());
+      this.addLog(`${SIDE_NAME[side]} va all'assalto delle mura${b.length ? ` con ${b.join(', ')}` : ' con le sole scale'}!`, 'turn');
+    } else if (this.siege && side === this.siege.defender) {
+      this.sortie(side);
+    } else if (this.hasWalls() && foe === this.wallsOwner()) {
+      this.stage = 'refuge';
+      this.addLog(`${SIDE_NAME[side]} dà battaglia sotto le mura! ${SIDE_NAME[foe]} sceglie se combattere in campo o ritirarsi dietro le mura.`, 'turn');
+      this.botChoices();
+      return null;
+    } else this.addLog(`${SIDE_NAME[side]} dà battaglia! Ciascuno sceglie lo schieramento.`, 'turn');
+    this.stage = 'deploy';
     this.botChoices();
     return null;
+  }
+
+  // ------------------------------------------------------------ MURA E ASSEDIO
+  // Nelle mappe con mura (città murata, castello) le mura sono del Blu (nella campagna
+  // il Blu è chi si difende). Se il Rosso gli dà battaglia, il Blu può ritirarsi dietro
+  // le mura; allora il Rosso sceglie: assalto alle mura subito, oppure assedio.
+  hasWalls() { return this.scenario === 'citta_murata' || this.scenario === 'castello'; }
+  wallsOwner() { return 'blue'; }
+
+  chooseRefuge(side, choice) {
+    this.checkStage(side, 'refuge');
+    if (side === this.pending.challenger) throw new Error('Decide chi difende le mura');
+    if (!['field', 'walls'].includes(choice)) throw new Error('Scelta non valida');
+    const att = this.pending.challenger;
+    if (choice === 'field') {
+      this.addLog(`${SIDE_NAME[side]} accetta la battaglia in campo aperto.`, 'turn');
+      this.stage = 'deploy';
+    } else {
+      this.retreatInside(side);
+      this.siege = { attacker: att, defender: side, turns: 0, provisions: provisionsFor(this.scenario), built: [], building: null, shots: 0, breach: false, sick: 0, starved: 0, bombarded: 0 };
+      this.addLog(`${SIDE_NAME[side]} si ritira dietro le mura! ${SIDE_NAME[att]} sceglie: assalto alle mura o assedio.`, 'turn');
+      this.stage = 'siegeChoice';
+    }
+    this.botChoices();
+    return null;
+  }
+
+  chooseSiege(side, choice) {
+    this.checkStage(side, 'siegeChoice');
+    if (side !== this.pending.challenger) throw new Error('Decide chi attacca');
+    if (!['assault', 'siege'].includes(choice)) throw new Error('Scelta non valida');
+    const foe = side === 'red' ? 'blue' : 'red';
+    if (choice === 'assault') {
+      this.pending.assault = true; this.pending.deploy[foe] = 'walls';
+      this.addLog(`${SIDE_NAME[side]} ordina l'assalto alle mura!`, 'turn');
+      this.stage = 'deploy';
+      this.botChoices();
+      return null;
+    }
+    this.addLog(`${SIDE_NAME[side]} pone l'assedio: i difensori hanno viveri per ${this.siege.provisions} turni. Ogni turno l'assediante può costruire una macchina d'assedio.`, 'turn');
+    this.stage = 'facing'; this.pending = null;
+    this.endTurn(side);
+    return null;
+  }
+
+  // l'assediante mette i carpentieri al lavoro su una macchina (e passa il turno)
+  build(side, engine) {
+    this.check(side);
+    const S = this.siege;
+    if (!S || side !== S.attacker) throw new Error('Le macchine si costruiscono solo durante un assedio');
+    if ((this.stage ?? 'facing') !== 'facing') throw new Error('Completa prima la fase in corso');
+    if (!ENGINES[engine]) throw new Error('Macchina sconosciuta');
+    if (S.built.includes(engine)) throw new Error(`${ENGINES[engine].name}: è già pronta`);
+    if (S.building && S.building.engine !== engine) throw new Error(`I carpentieri stanno già costruendo: ${ENGINES[S.building.engine].name.toLowerCase()}`);
+    if (!S.building) {
+      S.building = { engine, left: ENGINES[engine].turns };
+      this.addLog(`${SIDE_NAME[side]} costruisce: ${ENGINES[engine].name.toLowerCase()} (pronta fra ${ENGINES[engine].turns} ${ENGINES[engine].turns === 1 ? 'turno' : 'turni'}).`, 'order');
+    }
+    return this.endTurn(side);
+  }
+
+  // esagoni dietro le mura, dal cuore della fortezza verso l'esterno
+  insideHexes() {
+    const { cols, rows, terrain } = this.map, out = [];
+    const core = this.scenario === 'castello' ? ['castle'] : ['city'];
+    const T = (c, r) => terrain[r * cols + c];
+    const coreHexes = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const t = T(c, r);
+      if (core.includes(t)) coreHexes.push({ col: c, row: r });
+      if (['castle', 'city', 'gate', 'wall'].includes(t)) out.push({ col: c, row: r, wall: t === 'wall' || t === 'gate' });
+    }
+    const mid = { col: Math.round(coreHexes.reduce((a, h) => a + h.col, 0) / coreHexes.length), row: Math.round(coreHexes.reduce((a, h) => a + h.row, 0) / coreHexes.length) };
+    return out.sort((a, b) => distance(a, mid) - distance(b, mid));
+  }
+
+  retreatInside(side) {
+    const taken = new Set(this.units.filter(u => u.side !== side && aliveMen(u) > 0).map(u => `${u.col},${u.row}`));
+    const spots = this.insideHexes().filter(h => !taken.has(`${h.col},${h.row}`));
+    // gli arcieri sulle mura, gli altri all'interno (il comandante nel cuore)
+    const list = this.units.filter(u => u.side === side && aliveMen(u) > 0)
+      .sort((a, b) => (a.type === 'comandante' ? -1 : 0) - (b.type === 'comandante' ? -1 : 0));
+    const used = new Set();
+    for (const u of list) {
+      const wantWall = u.type === 'arciere';
+      const h = spots.find(x => !used.has(`${x.col},${x.row}`) && (x.wall === wantWall)) ?? spots.find(x => !used.has(`${x.col},${x.row}`));
+      if (!h) break;
+      used.add(`${h.col},${h.row}`);
+      Object.assign(u, { col: h.col, row: h.row, walls: true, role: 'front', formation: 'linea', moved: true });
+    }
+  }
+
+  // sortita: gli assediati escono e si schierano in linea davanti alle mura; l'assedio finisce
+  sortie(side) {
+    const list = this.units.filter(u => u.side === side && aliveMen(u) > 0);
+    for (const u of list) u.walls = false;
+    for (const p of placeFormation(this.map, this.units, list, 'linea')) Object.assign(this.unit(p.id), { col: p.col, row: p.row, role: p.role, formation: 'linea' });
+    this.addLog(`${SIDE_NAME[side]} tenta la sortita! L'assedio è rotto: si combatte davanti alle mura.`, 'turn');
+    this.siege = null;
+  }
+
+  // sortita della cavalleria: i cavalieri escono, colpiscono gli assedianti e rientrano
+  raid(side) {
+    this.check(side);
+    const S = this.siege;
+    if (!S || side !== S.defender) throw new Error('La sortita della cavalleria si fa solo da assediati');
+    if ((this.stage ?? 'facing') !== 'facing') throw new Error('Completa prima la fase in corso');
+    const riders = this.units.filter(u => u.side === side && aliveMen(u) > 0 && RAIDERS.includes(u.type));
+    if (!riders.length) throw new Error('Non hai cavalleria per la sortita');
+    for (const u of riders) u.walls = false;
+    for (const p of placeFormation(this.map, this.units, riders, 'linea')) Object.assign(this.unit(p.id), { col: p.col, row: p.row, role: 'front', formation: 'linea' });
+    const foe = side === 'red' ? 'blue' : 'red';
+    this.pending = { challenger: side, deploy: { [side]: 'keep' }, prepare: {}, raid: riders.map(u => u.id) };
+    this.addLog(`${SIDE_NAME[side]}: la cavalleria esce dalle porte per una sortita! ${SIDE_NAME[foe]} sceglie come schierarsi.`, 'turn');
+    this.stage = 'deploy';
+    this.botChoices();
+    return null;
+  }
+
+  // un turno d'assedio in più: lavori alle macchine, bombardamenti, viveri, fame, malattie, resa
+  siegeTick(rand = Math.random) {
+    const S = this.siege;
+    S.turns++;
+    const alive = x => this.units.filter(u => u.side === x && aliveMen(u) > 0);
+    const troopsOf = x => { const l = alive(x), t = l.filter(u => u.type !== 'comandante'); return t.length ? t : l; };
+    const kill = (u, n = 1) => { let k = 0; for (; k < n; k++) { const j = u.men.findIndex(h => h > 0); if (j < 0) break; u.men[j] = 0; } return k; };
+    const notes = [];
+    // lavori
+    if (S.building) {
+      S.building.left--;
+      if (S.building.left <= 0) { S.built.push(S.building.engine); notes.push(`${ENGINES[S.building.engine].name} pronta`); S.building = null; }
+    }
+    // bombardamento delle macchine da lancio già pronte (dal turno dopo)
+    let hit = 0;
+    const shots = (S.built.includes('catapulta') ? 1 : 0) + (S.built.includes('trabucco') ? 2 : 0);
+    for (let k = 0; k < shots; k++) { const l = troopsOf(S.defender); if (l.length) hit += kill(l[Math.floor(rand() * l.length)]); }
+    if (hit) { S.bombarded += hit; notes.push(`il bombardamento uccide ${hit} ${hit === 1 ? 'difensore' : 'difensori'}`); }
+    if (S.built.includes('trabucco') && ++S.shots >= 2 && !S.breach) { S.breach = true; notes.push('il trabucco apre una breccia nelle mura'); }
+    // viveri e fame
+    if (S.turns <= S.provisions) notes.push(S.turns === S.provisions ? 'i difensori consumano gli ultimi viveri' : `viveri per ${S.provisions - S.turns === 1 ? 'un altro turno' : `altri ${S.provisions - S.turns} turni`}`);
+    else {
+      let lost = 0;
+      for (const u of troopsOf(S.defender)) lost += kill(u);
+      S.starved += lost;
+      notes.push(`i viveri sono finiti: la fame uccide ${lost} ${lost === 1 ? 'difensore' : 'difensori'}`);
+    }
+    // malattie nel campo degli assedianti
+    if (rand() < SIEGE_RULES.disease) {
+      const l = troopsOf(S.attacker);
+      if (l.length && kill(l[Math.floor(rand() * l.length)])) { S.sick++; notes.push('la dissenteria nel campo uccide 1 assediante'); }
+    }
+    this.addLog(`Assedio, turno ${S.turns}: ${notes.join('; ')}.`, S.turns > S.provisions || hit ? 'combat' : 'order');
+    // resa per fame
+    if (S.turns - S.provisions >= SIEGE_RULES.surrenderAfter && this.phase === 'playing') {
+      this.addLog(`${SIDE_NAME[S.defender]}, stremato dalla fame, apre le porte e si arrende!`, 'victory');
+      for (const u of this.units) if (u.side === S.defender) u.men = u.men.map(() => 0);
+      this.endReason = 'surrender';
+    }
+    this.checkVictory();
+    if (this.endReason === 'surrender' && this.phase === 'ended') this.endReason = 'surrender';
   }
 
   checkStage(side, stage) {
@@ -395,11 +604,11 @@ export class Game {
     if (!SIDES.every(s => this.pending.deploy[s])) return null;
     for (const s of SIDES) {
       const f = this.pending.deploy[s];
-      if (f === 'keep') continue;
+      if (f === 'keep' || f === 'walls') continue;
       const list = this.units.filter(u => u.side === s && aliveMen(u) > 0);
       for (const p of placeFormation(this.map, this.units, list, f)) Object.assign(this.unit(p.id), { col: p.col, row: p.row, role: p.role, formation: f });
     }
-    const fname = s => (this.pending.deploy[s] === 'keep' ? 'resta com\'è' : FORMATIONS[this.pending.deploy[s]].name.toLowerCase());
+    const fname = s => (this.pending.deploy[s] === 'keep' ? 'resta com\'è' : this.pending.deploy[s] === 'walls' ? 'sulle mura' : FORMATIONS[this.pending.deploy[s]].name.toLowerCase());
     this.addLog(`Schieramenti: Rosso ${fname('red')}, Blu ${fname('blue')}. Ora poteri e carte.`, 'order');
     this.stage = 'prepare';
     this.botChoices();
@@ -445,15 +654,38 @@ export class Game {
     }
     this.checkVictory();
     let result = null;
+    const foe = side === 'red' ? 'blue' : 'red';
+    if (P.assault && this.siege) {
+      this.sideEffects[side].assault = this.siege;
+      this.sideEffects[foe].walls = this.siege;
+    }
     if (this.phase === 'playing') {
       for (const u of this.units) if (u.side === side) u.attacked = false;
-      result = this.battle(side);
+      // nell'assalto la cavalleria dei difensori non serve sulle mura; nella sortita escono solo i cavalieri
+      const defenderIds = P.assault ? this.units.filter(u => u.side === foe && aliveMen(u) > 0 && !RAIDERS.includes(u.type)).map(u => u.id) : null;
+      if (P.assault && defenderIds.length < this.units.filter(u => u.side === foe && aliveMen(u) > 0).length) this.addLog(`La cavalleria ${SIDE_NAME[foe] === 'Rosso' ? 'rossa' : 'blu'} resta nel cortile: sulle mura non serve.`, 'combat');
+      result = this.battle(side, P.raid ?? null, Math.random, { defenderIds: defenderIds?.length ? defenderIds : null });
       result.reveal = reveal;
-      if (this.lastBattle) this.lastBattle.reveal = reveal;
+      if (P.raid) {
+        result.raid = { side, burned: null };
+        if (result.winner === side && this.siege?.building) {
+          result.raid.burned = this.siege.building.engine;
+          this.addLog(`La sortita incendia ${ENGINES[this.siege.building.engine].name.toLowerCase()} in costruzione!`, 'combat');
+          this.siege.building = null;
+        }
+        if (this.phase === 'playing') { this.retreatInside(side); this.addLog(`I cavalieri ${SIDE_NAME[side] === 'Rosso' ? 'rossi' : 'blu'} rientrano dietro le mura.`, 'combat'); }
+      }
+      if (P.assault) result.assault = { built: [...(this.siege?.built ?? [])], breach: !!this.siege?.breach, defender: foe, turns: this.siege?.turns ?? 0, hungry: (this.siege?.turns ?? 0) > (this.siege?.provisions ?? 99) };
+      // chi vince lo scontro trova una carta bonus sul campo
+      if (result.winner && this.drawCard(result.winner)) {
+        result.cardWon = { side: result.winner, card: this.hands[result.winner].at(-1).card };
+        this.addLog(`${SIDE_NAME[result.winner]} trova sul campo la carta «${SPECIAL_CARDS[result.cardWon.card].name}».`, 'card');
+      }
+      if (this.lastBattle) Object.assign(this.lastBattle, { reveal, assault: result.assault, raid: result.raid, cardWon: result.cardWon });
     }
     // gli effetti valgono solo per questa battaglia
     for (const s of SIDES) {
-      for (const k of ['cavalryCharge', 'ambush', 'ambushDefense', 'reserves', 'surprise', 'battleCry', 'forcedMarch']) delete this.sideEffects[s][k];
+      for (const k of ['cavalryCharge', 'ambush', 'ambushDefense', 'reserves', 'surprise', 'battleCry', 'forcedMarch', 'assault', 'walls']) delete this.sideEffects[s][k];
       for (const u of this.units) if (u.side === s) { delete u.effects.attackBonus; delete u.effects.acBonus; delete u.effects.rangeBonus; }
     }
     this.stage = 'facing';
@@ -501,9 +733,7 @@ export class Game {
       case 'gattamelata': fx.surprise = true; break;
       case 'sforza': {
         fx.reserves = true;
-        const ids = Object.keys(SPECIAL_CARDS), hand = this.hands[side];
-        let n = 0;
-        while (hand.length < HAND_SIZE) hand.push({ uid: `${side}-r${Date.now()}-${n++}`, card: ids[Math.floor(Math.random() * ids.length)] });
+        const n = [0, 1].filter(() => this.drawCard(side)).length;
         if (n) extra = ` (${n} nuove carte)`;
         break;
       }
@@ -537,7 +767,12 @@ export class Game {
       if (!this.isBot(s) || this.phase !== 'playing') continue;
       const foe = s === 'red' ? 'blue' : 'red';
       const easy = this.training && DIFFICULTIES[this.training.difficulty]?.piecemeal;
-      if (this.stage === 'deploy' && !this.pending.deploy[s]) {
+      const men = x => this.units.filter(u => u.side === x && aliveMen(u) > 0).reduce((a, u) => a + aliveMen(u), 0);
+      if (this.stage === 'refuge' && s !== this.pending.challenger) {
+        this.chooseRefuge(s, men(s) < men(foe) * 0.9 ? 'walls' : 'field');
+      } else if (this.stage === 'siegeChoice' && s === this.pending.challenger) {
+        this.chooseSiege(s, men(s) >= men(foe) * 2 ? 'assault' : 'siege');
+      } else if (this.stage === 'deploy' && !this.pending.deploy[s]) {
         const f = easy ? 'linea' : botFormation(this.units.filter(u => u.side === s), this.units.filter(u => u.side === foe));
         this.chooseDeploy(s, f);
       } else if (this.stage === 'prepare' && !this.pending.prepare[s]) {
@@ -568,7 +803,8 @@ export class Game {
     this.check(side);
     if (tactic === 'attacca' || tactic === 'battaglia') return this.battle(side, unitIds);
     if (!TACTICS[tactic]) throw new Error('Tattica sconosciuta');
-    const list = unitIds?.length ? unitIds.map(id => this.check(side, id)) : this.units.filter(u => u.side === side && aliveMen(u) > 0);
+    const list = (unitIds?.length ? unitIds.map(id => this.check(side, id)) : this.units.filter(u => u.side === side && aliveMen(u) > 0)).filter(u => !u.walls);
+    if (!list.length) throw new Error('L\'esercito è assediato dietro le mura: per uscire fai una sortita (Dai battaglia)');
     let acted = 0;
     for (const u of list) {
       if (u.moved) continue;
@@ -637,6 +873,7 @@ export class Game {
     for (const u of this.units) if (u.side === side) { u.moved = false; u.attacked = false; delete u.effects.moveBonus; }
     this.active = side === 'red' ? 'blue' : 'red';
     if (this.active === 'red') this.turn++;
+    if (this.siege && this.active === this.siege.attacker && this.phase === 'playing') this.siegeTick();
     for (const u of this.units) if (u.side === this.active) delete u.effects.acBonus;
     delete this.sideEffects[this.active].ambushDefense;
     this.addLog(`Turno ${this.turn}: muove ${SIDE_NAME[this.active]}.`, 'turn');
@@ -671,8 +908,8 @@ export class Game {
       players: Object.fromEntries(SIDES.map(s => [s, this.players[s] && { name: this.players[s].name, connected: this.players[s].connected }])),
       units: this.units, hands: this.hands,
       heroes: this.heroes, heroUsed: this.heroUsed, sideEffects: this.sideEffects,
-      stage: this.stage ?? 'facing',
-      pending: this.pending ? { challenger: this.pending.challenger,
+      stage: this.stage ?? 'facing', siege: this.siege ?? null, hasWalls: this.hasWalls(),
+      pending: this.pending ? { challenger: this.pending.challenger, assault: !!this.pending.assault, raid: !!this.pending.raid,
         deploy: Object.fromEntries(SIDES.map(x => [x, !!this.pending.deploy[x]])), prepare: Object.fromEntries(SIDES.map(x => [x, !!this.pending.prepare[x]])) } : null,
       lastBattle: this.lastBattle, bot: this.bot ?? null, battles: this.battles, endReason: this.endReason, log: this.log.slice(-80),
       campaign: this.campaign ? { code: this.campaign.code, place: this.campaign.place } : null,
