@@ -334,7 +334,8 @@ i.dead, .pip.dead { background: linear-gradient(#e0483f, #7d1a1f); } i.gone, .pi
 .fm-fx { margin: 3px 0 0; padding-left: 14px; font-size: 11.5px; color: #b9a984; line-height: 1.2; }
 .fm-fx li { margin: 1px 0; }
 .br-formations { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; }
-.br-formations > div { padding: 6px 10px; border-radius: 6px; background: #efe2c2; border: 1px solid #8a6a40; color: #2a1f14; font-size: 13px; }
-.br-formations b { font-family: 'Cinzel', serif; }
-.br-formations .red b { color: #8a1c1c; } .br-formations .blue b { color: #1c3a7a; }
-.br-formations ul { margin: 2px 0 0; padding-left: 16px; font-size: 12px; }
+.br-formations > div { padding: 8px 12px; border-radius: 9px; font-size: 13.5px; color: #e6d6b0;
+  background: linear-gradient(135deg, #2b2119, #1c1510); border: 1px solid #6b5338; box-shadow: 0 3px 8px #0008; }
+.br-formations .red { border-left: 4px solid #b02a28; } .br-formations .blue { border-left: 4px solid #2f5db0; }
+.br-formations b { font-family: 'Cinzel', serif; color: #f7e08a; letter-spacing: .03em; }
+.br-formations ul { margin: 3px 0 0; padding-left: 16px; font-size: 12.5px; color: #cbb994; }

@@ -178,7 +178,7 @@
 @keyframes pv-in { from { opacity: 0; transform: translateY(-6px) scale(.96); } to { opacity: 1; transform: none; } }
 
 /* pile di carte dello stesso tipo (barra in alto) */
-.card-stack { position: relative; display: flex; align-items: center; flex: none; padding-right: 4px; }
+.card-stack { position: relative; isolation: isolate; display: flex; align-items: center; flex: none; padding-right: 4px; }
 .stack-slot { position: relative; z-index: var(--i); transition: margin-left .18s ease, transform .18s ease; display: flex; }
 .stack-slot.solo { z-index: auto; }
 .card-stack .stack-slot + .stack-slot { margin-left: calc(var(--cw) * -0.86); transform: translateY(calc(var(--i) * -2px)); }
