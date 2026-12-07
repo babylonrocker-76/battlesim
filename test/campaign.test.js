@@ -320,3 +320,17 @@ test('eserciti fino a 250 uomini, luogotenenti, paga a carico del capitano, batt
   const back = Campaign.fromJSON(JSON.parse(JSON.stringify(c)));
   assert.equal(back.armies.length, c.armies.length);
 });
+
+test('macchine d\'assedio: restano al vincitore tra una battaglia e l\'altra', () => {
+  const c = new Campaign('C11', { rand: () => 0.99 });
+  c.join('Fabio', 'tok', 'sforza');
+  const me = c.army('sforza'), foe = c.army('acuto');
+  foe.engines = ['catapulta'];
+  c.battles.S1 = { attacker: 'sforza', defender: 'acuto', attackerId: 'sforza', defenderId: 'acuto', col: foe.col, row: foe.row, place: 'qui' };
+  me.status = foe.status = 'battle';
+  c.finishBattle('S1', 'attacker', null, null, { side: 'attacker', spent: 0, days: 3, engines: ['ariete', 'torre'], burned: [] });
+  assert.deepEqual([...me.engines].sort(), ['ariete', 'catapulta', 'torre']);
+  assert.deepEqual(foe.engines, []);
+  const back = Campaign.fromJSON(JSON.parse(JSON.stringify(c)));
+  assert.equal(back.army('sforza').engines.length, 3);
+});

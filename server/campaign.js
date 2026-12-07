@@ -63,7 +63,7 @@ export class Campaign {
         mp: movePointsFor(hero), status: 'ready', battle: null, routedDays: 0, done: false,
         wins: 0, losses: 0, lastPath: null,
         gold: ECONOMY.startGold, units: startingUnits(hero), nextUnit: 100,
-        glory: 0, service: null, banned: {}, feud: {}, pending: [], lastConquest: null, cards: [],
+        glory: 0, service: null, banned: {}, feud: {}, pending: [], lastConquest: null, engines: [], cards: [],
         deeds: newDeeds(),
       };
     });
@@ -381,7 +381,7 @@ export class Campaign {
       : this.sideUnits(def, this.helpersFor(def, att, near));
     info.allies = { attacker: A.used.map(x => x.id), defender: D.used.map(x => x.id) };
     // al campo vanno il luogotenente (per i secondi eserciti) e le carte del capitano
-    const asSide = (x, units) => ({ ...x, hero: x.sub ? 'luogotenente' : x.hero, units, cards: x.garrison ? [] : (this.lord(x)?.cards ?? []), gold: x.garrison ? 0 : (this.lord(x)?.gold ?? 0) });
+    const asSide = (x, units) => ({ ...x, hero: x.sub ? 'luogotenente' : x.hero, units, cards: x.garrison ? [] : (this.lord(x)?.cards ?? []), engines: x.garrison ? [] : (this.lord(x)?.engines ?? []), gold: x.garrison ? 0 : (this.lord(x)?.gold ?? 0) });
     const code = this.onBattle ? this.onBattle(info, asSide(att, A.units), asSide(def, D.units)) : `T${Object.keys(this.battles).length + 1}`;
     info.code = code;
     this.battles[code] = info;
@@ -429,6 +429,19 @@ export class Campaign {
         L.gold = Math.max(0, L.gold - (siege.spent ?? 0));
         if (siege.days) this.addLog(`L'assedio ${b.place} è durato ${siege.days} giorni${siege.spent ? `: ${this.heroName(L.hero)} ha speso ${siege.spent} fiorini in macchine d'assedio` : ''}.`);
       }
+    }
+    // macchine d'assedio: quelle non distrutte passano al vincitore, con quelle del perdente
+    if (siege) {
+      const LA = att && this.lord(att), LD = def && this.lord(def);
+      const built = (siege.engines ?? []), burned = new Set(siege.burned ?? []);
+      const besieger = siege.side === 'defender' ? LD : LA;
+      const winL = side === 'attacker' ? LA : side === 'defender' ? LD : null, loseL = winL === LA ? LD : LA;
+      if (winL) {
+        winL.engines = [...new Set([...(winL.engines ?? []), ...(loseL?.engines ?? []), ...built])].filter(e => !burned.has(e) || built.includes(e));
+        if (loseL) loseL.engines = [];
+        if (built.length || winL.engines.length) this.addLog(`${this.heroName(winL.hero)} tiene le macchine d'assedio: ${winL.engines.join(', ') || 'nessuna'}.`);
+      } else if (besieger) besieger.engines = [...new Set([...(besieger.engines ?? []), ...built])];
+      if (b.garrison && side === 'defender' && LA?.engines?.length) { this.addLog(`Le macchine d'assedio di ${this.heroName(LA.hero)} restano alla guarnigione.`); LA.engines = []; }
     }
     // carte: quelle rimaste in mano tornano al capitano (quelle giocate sono consumate)
     if (hands) for (const [k, x] of [['attacker', att], ['defender', def]]) {
@@ -846,7 +859,7 @@ export class Campaign {
     for (const a of c.armies) {
       a.connected = false;
       a.id ??= a.hero; a.sub ??= false;
-      a.cards ??= []; a.glory ??= 0; a.banned ??= {}; a.feud ??= {}; a.pending ??= []; a.lastConquest ??= null; a.deeds = { ...newDeeds(), ...(a.deeds ?? {}) };
+      a.cards ??= []; a.engines ??= []; a.glory ??= 0; a.banned ??= {}; a.feud ??= {}; a.pending ??= []; a.lastConquest ??= null; a.deeds = { ...newDeeds(), ...(a.deeds ?? {}) };
       a.service ??= null;
       if (d.v < 2 && !a.token && !a.sub) c.signService(a, AI_FIRST_SERVICE[a.hero] ?? 'lega', { silent: true });
     }

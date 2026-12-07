@@ -199,3 +199,4 @@
 .c-split { margin-top: 6px; padding: 6px 8px; border: 1px solid #c9962e; border-radius: 7px; background: #c9962e14; }
 .c-split b { color: #f7e08a; font-family: 'Cinzel', serif; font-size: 12.5px; } .c-split small { display: block; color: #c8b78f; font-size: 12px; margin-top: 2px; }
 .c-unit input[type=checkbox] { width: 16px; height: 16px; accent-color: #c9962e; }
+.c-engines { margin-top: 6px; font-size: 13px; color: #e8d9b0; padding: 4px 8px; border: 1px dashed #6b5338; border-radius: 6px; }

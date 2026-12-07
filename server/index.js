@@ -64,7 +64,7 @@ function campaignBattle(c) {
     const g = new Game(newCode(), info.scenario);
     const side = a => ({ ...(a.token ? { name: a.player, token: a.token } : { name: a.npcName ?? 'Computer', bot: true }), hero: a.hero, units: a.units, cards: a.cards ?? [] });
     const city = c.cityAt?.(def.col, def.row);
-    g.setupCampaign({ red: side(att), blue: side(def) }, { code: c.code, place: info.place, attacker: att.hero, defender: def.hero, citySize: city?.size ?? null, gold: { red: att.gold ?? 0, blue: def.gold ?? 0 } });
+    g.setupCampaign({ red: side(att), blue: side(def) }, { code: c.code, place: info.place, attacker: att.hero, defender: def.hero, citySize: city?.size ?? null, gold: { red: att.gold ?? 0, blue: def.gold ?? 0 }, engines: { red: att.engines ?? [], blue: def.engines ?? [] } });
     games.set(g.code, g);
     if (!att.token && !def.token) { // due eserciti del computer: battaglia simulata subito
       let guard = 0;

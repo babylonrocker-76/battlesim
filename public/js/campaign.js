@@ -13,6 +13,7 @@ import { typeInfo, typeName } from '/shared/troops.js';
 import { REALMS, REALM_IDS, relation } from '/shared/realms.js';
 import { armyRealm, cityMaster, masterName, cityStance, reachOf, targetsOf, garrisonMen, SERVICE, GLORY_TITLES } from '/shared/campaignRules.js';
 import { openSaveDialog } from './saveUI.js';
+import { ENGINES } from '/shared/siege.js';
 import { buildRealmLayer, realmSignature, masterColor } from './realmOverlay.js';
 
 const $ = s => document.querySelector(s);
@@ -457,6 +458,7 @@ function renderSide() {
       ${gloryHTML(me)}
       <div class="c-gold">💰 <b>${me.gold}</b> fiorini <span>+${me.income} al giorno${me.service ? ' (condotta' + (owned(me.hero) ? ' e signorie)' : ')') : owned(me.hero) ? ' dalle tue signorie' : ': senza condotta né città non entra nulla'}</span></div>
       ${payHTML(me, s)}
+      ${me.engines?.length ? `<div class="c-engines" title="Macchine d'assedio pronte: nel prossimo assedio sono subito in campo">🛠 Macchine d'assedio: ${me.engines.map(e => ENGINES[e]?.name ?? e).join(', ')}</div>` : ''}
       ${tabs}
       <div class="c-mp"><small><span>Marcia di oggi${mine.length > 1 ? ` · ${armyLabel(sel)}` : ''}</span><span>${(+sel.mp.toFixed(1))} / ${max}</span></small><div class="bar"><i style="width:${100 * sel.mp / max}%"></i></div></div>${st}`;
     renderTroops(sel);
