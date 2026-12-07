@@ -122,6 +122,14 @@ Dalla lobby: **Nuova campagna** (o *Entra* con il codice di un amico, *Riprendi 
   volte perde soldati e viene pagato meno, chi razzia i contadini subisce imboscate.
 - **Castelli, fortezze e torri**: castelli su poggio con mastio e torri, fortezze stellate (Gavi, Lerici), torri di guardia
   sulle alture e sulle coste.
+- **Eserciti e luogotenenti**: niente più limite di plotoni, al massimo **250 uomini per esercito** (`ECONOMY.maxMen`).
+  In una città o castello amico si può *formare un secondo esercito*: si spuntano i plotoni da affidare a un luogotenente
+  (30 fiorini, fino a 3 eserciti per condottiero). Ogni esercito marcia e combatte da solo (clic sul segnalino o sulle
+  linguette nel pannello per comandarlo); due eserciti accanto si possono riunire. Oro, paga di tutte le truppe, premi,
+  onore e infamia (saccheggi, conquiste) restano del capitano.
+- **Battaglie congiunte**: gli eserciti dello stesso condottiero (e gli alleati del computer) accanto all'attaccante o al
+  difensore si uniscono allo scontro; in campo vanno al massimo 28 plotoni per lato (`ECONOMY.battlePlatoons`), gli altri
+  restano di riserva. Il comandante è quello dell'esercito che guida.
 - **Salvare e riprendere**: 💾 *Salva* nella campagna (o in battaglia) crea un salvataggio con nome: mappa, oro, truppe,
   carte, eventi, condotta e battaglie in corso. Nella lobby, *Partite salvate*: Riprendi (riparte con un nuovo codice),
   scarica come file ⬇, elimina, *Carica da file* (anche su un altro server). File in `data/salvataggi/` (`server/saves.js`).

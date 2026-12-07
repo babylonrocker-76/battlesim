@@ -257,3 +257,66 @@ test('partite salvate: file importato controllato e ripulito', async () => {
   const back = Campaign.fromJSON(s.data.campaign);
   assert.equal(back.day, 1);
 });
+
+test('eserciti fino a 250 uomini, luogotenenti, paga a carico del capitano, battaglie congiunte', async () => {
+  const { ECONOMY } = await import('../shared/economy.js');
+  const c = new Campaign('C10', { rand: () => 0.99 });
+  c.join('Fabio', 'tok', 'sforza');
+  const me = c.army('sforza');
+  c.sign('tok', 'lega');
+  me.gold = 5000;
+  // oltre i 10 plotoni, fino a 250 uomini
+  for (let i = 0; i < 14; i++) c.raise('tok', 'fanteria_leggera');
+  assert.ok(me.units.length > 10);
+  assert.throws(() => { for (let i = 0; i < 30; i++) c.raise('tok', 'fanteria_leggera'); }, /250/);
+  assert.ok(c.menOf(me) <= ECONOMY.maxMen);
+  // secondo esercito con un luogotenente, solo in città amica
+  const ids = me.units.filter(u => u.type !== 'comandante').slice(0, 6).map(u => u.id);
+  const gold = me.gold;
+  const { army } = c.split('tok', ids);
+  const sub = c.armyById(army);
+  assert.ok(sub.sub && sub.leader && sub.hero === 'sforza');
+  assert.equal(sub.units.length, 7, 'luogotenente e sei plotoni');
+  assert.equal(me.gold, gold - ECONOMY.lieutenantFee);
+  assert.ok(sub.col !== me.col || sub.row !== me.row);
+  // la paga di tutti gli eserciti è a carico del capitano
+  const due = c.wageOf(me) + c.wageOf(sub);
+  me.gold = 2000;
+  c.payday(sub);
+  assert.equal(me.gold, 2000 - due);
+  // oro e gloria guadagnati dal luogotenente vanno al capitano
+  const g0 = me.glory;
+  c.takeCity(sub, c.cityById.pavia);
+  assert.ok(me.glory > g0 && !sub.glory);
+  assert.equal(c.cityRealm.pavia, 'lega');
+  // il luogotenente si muove da solo
+  sub.mp = 6;
+  const reach = c.reachFor(sub);
+  const far = [...reach.values()].filter(n => n.cost > 0 && !c.cityAt(n.col, n.row))[0];
+  c.move('tok', far.col, far.row, sub.id);
+  assert.equal(sub.col, far.col);
+  // battaglia congiunta: il luogotenente accanto si unisce all'attacco del capitano
+  const foe = c.army('acuto');
+  foe.service = { realm: 'impero', pay: 1, since: 1, until: 99 };
+  const free = h => ['plain', 'farmland', 'forest', 'hill'].includes(c.map.terrain[h.row * c.map.cols + h.col]) && !c.armyAt(h.col, h.row) && !c.cityAt(h.col, h.row);
+  const { neighbors } = await import('../shared/hex.js');
+  const ns = neighbors(foe.col, foe.row, c.map.cols, c.map.rows).filter(free);
+  Object.assign(me, { col: ns[0].col, row: ns[0].row, mp: 6 });
+  Object.assign(sub, { col: ns[1].col, row: ns[1].row, status: 'ready' });
+  let sides = null;
+  c.onBattle = (info, att, def) => { sides = { att, def, info }; return 'J1'; };
+  c.move('tok', foe.col, foe.row);
+  assert.deepEqual(sides.info.allies.attacker, [sub.id]);
+  assert.ok(sides.att.units.some(u => u.id === ids[0]), 'i plotoni del luogotenente combattono');
+  assert.equal(sides.att.units.filter(u => u.type === 'comandante').length, 1, 'un solo comandante per lato');
+  assert.ok(sides.att.units.length <= ECONOMY.battlePlatoons);
+  assert.equal(sub.status, 'battle');
+  c.finishBattle('J1', 'attacker');
+  assert.equal(sub.status, 'ready'); assert.equal(foe.status, 'routed');
+  // riunire i due eserciti
+  Object.assign(sub, { col: neighbors(me.col, me.row, c.map.cols, c.map.rows).find(free).col, row: neighbors(me.col, me.row, c.map.cols, c.map.rows).find(free).row });
+  const before = c.menOf(me) + c.menOf(sub) - sub.units.find(u => u.type === 'comandante').men.length;
+  if (before <= 250) { c.merge('tok', sub.id, me.id); assert.equal(c.armiesOf('sforza').length, 1); }
+  const back = Campaign.fromJSON(JSON.parse(JSON.stringify(c)));
+  assert.equal(back.armies.length, c.armies.length);
+});

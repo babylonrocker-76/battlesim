@@ -131,6 +131,18 @@ HEROES.capitano = {
   lore: 'Ogni comune affidava la difesa delle mura a un capitano e alla milizia dei cittadini.',
 };
 
+HEROES.luogotenente = {
+  id: 'luogotenente', npc: true,
+  name: 'Luogotenente', epithet: 'al comando di una seconda compagnia', years: 'XII secolo', company: 'Compagnia di ventura',
+  motto: '«Per il mio capitano.»',
+  palette: { bg1: '#1c2310', bg2: '#4a5a22', accent: '#e8d8a0', glow: '#d8e070' },
+  rarity: 'Comune',
+  stats: { armorClass: 14, damage: '1d8', hp: 10, move: 5 },
+  passive: { name: 'Fedeltà', text: 'Combatte nel nome del suo capitano.' },
+  active: { name: 'Avanti, per il capitano!', text: 'Rincuora i suoi uomini.' },
+  lore: 'I grandi capitani affidavano parte delle loro genti a luogotenenti fidati.',
+};
+
 // eroi giocabili (lobby, campagna)
 export const HERO_IDS = Object.keys(HEROES).filter(id => !HEROES[id].npc);
 

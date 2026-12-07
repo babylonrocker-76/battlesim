@@ -162,7 +162,7 @@ export const RANDOM_EVENTS = [
   },
   {
     id: 'banchieri', name: 'Prestito dei banchieri', weight: 3,
-    when: c => ({ a: pick(c, c.armies) }),
+    when: c => ({ a: pick(c, c.armies.filter(x => !x.sub)) }),
     run(c, { a }) { a.gold += 60; return `I banchieri lombardi aprono il credito a ${heroName(a.hero)}: 60 fiorini in cassa.`; },
   },
   {
@@ -263,7 +263,7 @@ export const RANDOM_EVENTS = [
     id: 'scomunica', name: 'Scomunica', weight: 2,
     when: c => {
       if (relation('impero', 'chiesa', c.relations) !== 'war') return null;
-      const list = c.armies.filter(a => armyRealm(a) === 'impero');
+      const list = c.armies.filter(a => !a.sub && armyRealm(a) === 'impero');
       return list.length ? { a: pick(c, list) } : null;
     },
     run(c, { a }) {
@@ -282,10 +282,10 @@ export const RANDOM_EVENTS = [
   },
   {
     id: 'cavalieri_erranti', name: 'Cavalieri erranti', weight: 2,
-    when: c => { const list = liveArmies(c).filter(a => a.units.length < 10); return list.length ? { a: pick(c, list) } : null; },
+    when: c => { const list = liveArmies(c).filter(a => c.menOf(a) <= 240); return list.length ? { a: pick(c, list) } : null; },
     run(c, { a }) {
       const type = 'cavalleria_leggera';
-      a.units.push({ id: `${a.hero}-${a.nextUnit++}`, type, men: Array(fullMen(type)).fill(maxHp(type, a.hero)) });
+      a.units.push({ id: `${a.id ?? a.hero}-${a.nextUnit++}`, type, men: Array(fullMen(type)).fill(maxHp(type, a.hero)) });
       return `Cinque cavalieri erranti in cerca di fortuna si uniscono alla compagnia di ${heroName(a.hero)}: un plotone di cavalleria leggera gratis.`;
     },
   },
@@ -309,7 +309,7 @@ export const RANDOM_EVENTS = [
   {
     id: 'doge', name: 'Dono del doge', weight: 2,
     when: c => {
-      const list = c.armies.filter(a => armyRealm(a) && ['self', 'ally'].includes(relation('venezia', armyRealm(a), c.relations)));
+      const list = c.armies.filter(a => !a.sub && armyRealm(a) && ['self', 'ally'].includes(relation('venezia', armyRealm(a), c.relations)));
       return list.length ? { list } : null;
     },
     run(c, { list }) {
@@ -385,15 +385,15 @@ export const RANDOM_EVENTS = [
   },
   {
     id: 'trovatori', name: 'Trovatori', weight: 2,
-    when: c => { const list = c.armies.filter(a => a.glory >= 30); return list.length ? { a: list.sort((x, y) => y.glory - x.glory)[0] } : null; },
+    when: c => { const list = c.armies.filter(a => !a.sub && a.glory >= 30); return list.length ? { a: list.sort((x, y) => y.glory - x.glory)[0] } : null; },
     run(c, { a }) { a.glory += 10; return `Un trovatore provenzale canta nelle corti le imprese di ${heroName(a.hero)}: +10 gloria.`; },
   },
   {
     id: 'mercenari', name: 'Mercenari brabantini', weight: 2,
-    when: c => { const list = c.armies.filter(a => !a.token && a.units.length < 10 && a.status !== 'battle'); return list.length ? { a: pick(c, list) } : null; },
+    when: c => { const list = c.armies.filter(a => !a.token && !a.sub && c.menOf(a) <= 240 && a.status !== 'battle'); return list.length ? { a: pick(c, list) } : null; },
     run(c, { a }) {
       const type = 'spadaccino';
-      a.units.push({ id: `${a.hero}-${a.nextUnit++}`, type, men: Array(fullMen(type)).fill(maxHp(type, a.hero)) });
+      a.units.push({ id: `${a.id ?? a.hero}-${a.nextUnit++}`, type, men: Array(fullMen(type)).fill(maxHp(type, a.hero)) });
       return `Una banda di mercenari brabantini scende dalle Alpi e si vende a ${heroName(a.hero)}: un plotone di spadaccini in più per lui.`;
     },
   },
@@ -491,7 +491,7 @@ export const CHOICES = {
   },
   disertori: {
     weight: 3,
-    when: (c, a) => a.units.length < 10 && a.status === 'ready' ? {} : null,
+    when: (c, a) => c.menOf(a) <= 240 && a.status === 'ready' ? {} : null,
     describe() {
       return { icon: '🏳️', title: 'Disertori nemici', text: 'Una ventina di fanti affamati, fuggiti da un altro esercito, chiedono di servire sotto la tua bandiera.',
         options: [
@@ -502,7 +502,7 @@ export const CHOICES = {
     resolve(c, a, p, opt) {
       if (opt !== 'accogli') return `${heroName(a.hero)} caccia i disertori.`;
       const type = 'fanteria_leggera';
-      a.units.push({ id: `${a.hero}-${a.nextUnit++}`, type, men: Array(fullMen(type)).fill(maxHp(type, a.hero)) });
+      a.units.push({ id: `${a.id ?? a.hero}-${a.nextUnit++}`, type, men: Array(fullMen(type)).fill(maxHp(type, a.hero)) });
       if (c.rand() < 0.25) { const stolen = Math.min(a.gold, 60); gold(a, -stolen); return `${heroName(a.hero)} accoglie i disertori... ma una spia fugge nella notte con ${stolen} fiorini della cassa.`; }
       return `${heroName(a.hero)} accoglie i disertori: un plotone di fanteria leggera in più.`;
     },
@@ -592,7 +592,7 @@ export const CHOICES = {
   },
   cavalli: {
     weight: 2,
-    when: (c, a) => c.friendlyCityAt(a) && a.units.length < 10 && a.gold >= 70 ? {} : null,
+    when: (c, a) => c.friendlyCityAt(a) && c.menOf(a) <= 240 && a.gold >= 70 ? {} : null,
     describe() {
       return { icon: '🐎', title: 'Fiera dei cavalli', text: 'Mercanti ungheresi vendono destrieri da guerra a buon prezzo.',
         options: [
@@ -601,10 +601,10 @@ export const CHOICES = {
         ] };
     },
     resolve(c, a, p, opt) {
-      if (opt !== 'compra' || a.gold < 70 || a.units.length >= 10) return `${heroName(a.hero)} non compra cavalli.`;
+      if (opt !== 'compra' || a.gold < 70 || c.menOf(a) > 245) return `${heroName(a.hero)} non compra cavalli.`;
       gold(a, -70);
       const type = 'cavalleria_pesante';
-      a.units.push({ id: `${a.hero}-${a.nextUnit++}`, type, men: Array(fullMen(type)).fill(maxHp(type, a.hero)) });
+      a.units.push({ id: `${a.id ?? a.hero}-${a.nextUnit++}`, type, men: Array(fullMen(type)).fill(maxHp(type, a.hero)) });
       return `${heroName(a.hero)} compra destrieri ungheresi: un plotone di cavalleria pesante per 70 fiorini.`;
     },
     ai: (c, a) => a.gold > 250 ? 'compra' : 'rifiuta',
@@ -650,10 +650,10 @@ export const REPUTATION = [
   },
   {
     id: 'fama', chance: 0.06,
-    when: (c, a) => a.glory >= 120 && a.units.length < 10 && a.status !== 'battle' ? {} : null,
+    when: (c, a) => a.glory >= 120 && c.menOf(a) <= 240 && a.status !== 'battle' ? {} : null,
     run(c, a) {
       const type = pick(c, ['fanteria_leggera', 'arciere', 'cavalleria_leggera']);
-      a.units.push({ id: `${a.hero}-${a.nextUnit++}`, type, men: Array(fullMen(type)).fill(maxHp(type, a.hero)) });
+      a.units.push({ id: `${a.id ?? a.hero}-${a.nextUnit++}`, type, men: Array(fullMen(type)).fill(maxHp(type, a.hero)) });
       return `La fama di ${heroName(a.hero)} corre per le contrade: giovani in cerca di gloria si presentano al campo (un plotone in più, gratis).`;
     },
   },
@@ -685,7 +685,7 @@ export function rollEvents(c) {
     note(ev, ev.run(c));
   }
   // conseguenze delle proprie azioni e scelte per i condottieri
-  for (const a of c.armies) {
+  for (const a of c.armies.filter(x => !x.sub)) {
     for (const ev of REPUTATION) {
       if (c.rand() >= ev.chance) continue;
       const ctx = ev.when(c, a);

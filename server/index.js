@@ -48,8 +48,11 @@ const broadcast = g => {
     g.campaignDone = true;
     const c = campaigns.get(g.campaign.code);
     if (c) {
-      const hands = Object.fromEntries(['red', 'blue'].filter(s => g.heroes[s]).map(s => [g.heroes[s], (g.hands[s] ?? []).map(x => x.card)]));
-      c.finishBattle(g.code, g.heroes[g.winner], g.units, hands, g.siegeReport?.()); broadcastCampaign(c);
+      // rosso = attaccante, blu = difensore
+      const hands = { attacker: (g.hands.red ?? []).map(x => x.card), defender: (g.hands.blue ?? []).map(x => x.card) };
+      const sr = g.siegeReport?.();
+      const siege = sr ? { ...sr, side: sr.attacker === g.heroes.red ? 'attacker' : 'defender' } : null;
+      c.finishBattle(g.code, g.winner === 'red' ? 'attacker' : g.winner === 'blue' ? 'defender' : null, g.units, hands, siege); broadcastCampaign(c);
     }
   }
 };
@@ -268,9 +271,11 @@ io.on('connection', socket => {
     try { const r = fn(camp.c, data); broadcastCampaign(camp.c); ack?.({ ok: true, ...r }); }
     catch (e) { ack?.({ ok: false, error: e.message }); }
   };
-  socket.on('campaign:move', campAction((c, { col, row }) => c.move(camp.token, Number(col), Number(row))));
-  socket.on('campaign:recruit', campAction((c, { unitId }) => c.recruit(camp.token, String(unitId))));
-  socket.on('campaign:raise', campAction((c, { type }) => c.raise(camp.token, String(type))));
+  socket.on('campaign:move', campAction((c, { col, row, army }) => c.move(camp.token, Number(col), Number(row), army ? String(army) : null)));
+  socket.on('campaign:recruit', campAction((c, { unitId, army }) => c.recruit(camp.token, String(unitId), army ? String(army) : null)));
+  socket.on('campaign:raise', campAction((c, { type, army }) => c.raise(camp.token, String(type), army ? String(army) : null)));
+  socket.on('campaign:split', campAction((c, { unitIds, army }) => c.split(camp.token, Array.isArray(unitIds) ? unitIds.map(String) : [], army ? String(army) : null)));
+  socket.on('campaign:merge', campAction((c, { from, into }) => c.merge(camp.token, String(from), String(into))));
   socket.on('campaign:sign', campAction((c, { realm }) => c.sign(camp.token, String(realm))));
   socket.on('campaign:choose', campAction((c, { id, option }) => c.choose(camp.token, String(id), String(option))));
   socket.on('campaign:quit', campAction(c => c.quit(camp.token)));

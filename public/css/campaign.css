@@ -189,3 +189,13 @@
 #c-log li.choice { color: #ffc38a; }
 .cd-opts button small { text-transform: none; letter-spacing: 0; font-family: 'EB Garamond', serif; }
 #c-realms h3 { justify-content: flex-start; gap: 2px; } #c-realms h3 .c-mini { margin-left: auto; }
+
+/* più eserciti per condottiero */
+.c-armytabs { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
+.c-armytabs button { flex: 1; padding: 4px 6px; font-size: 12px; text-transform: none; letter-spacing: 0; }
+.c-armytabs button.on { border-color: #f7e08a; color: #f7e08a; background: #c9962e33; }
+.c-armytabs small { color: #b8a888; }
+.c-newarmy { display: block; width: 100%; margin-top: 6px; font-size: 12.5px; padding: 5px 8px; text-transform: none; letter-spacing: 0; }
+.c-split { margin-top: 6px; padding: 6px 8px; border: 1px solid #c9962e; border-radius: 7px; background: #c9962e14; }
+.c-split b { color: #f7e08a; font-family: 'Cinzel', serif; font-size: 12.5px; } .c-split small { display: block; color: #c8b78f; font-size: 12px; margin-top: 2px; }
+.c-unit input[type=checkbox] { width: 16px; height: 16px; accent-color: #c9962e; }

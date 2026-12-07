@@ -92,7 +92,8 @@ export function moveMods(st, a) {
 
 // esagoni raggiungibili oggi
 export function reachOf(map, st, a) {
-  const live = st.armies.filter(o => o.hero !== a.hero && o.status !== 'routed');
+  const me = a.id ?? a.hero;
+  const live = st.armies.filter(o => (o.id ?? o.hero) !== me && o.status !== 'routed');
   const hostile = live.filter(o => heroesHostile(st, a, o));
   const block = live.filter(o => !hostile.includes(o)).map(o => ({ col: o.col, row: o.row }));
   for (const c of map.cities) {
