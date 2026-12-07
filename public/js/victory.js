@@ -61,7 +61,9 @@ export function victoryHTML(s, mySide) {
   const defeat = me && me !== w;
   const wh = HEROES[s.heroes?.[w]], lh = HEROES[s.heroes?.[l]];
   const title = !me ? `Vittoria di ${SIDE[w]}` : defeat ? 'Sconfitta' : 'Vittoria!';
-  const reason = s.endReason === 'commander'
+  const reason = s.endReason === 'walls' ? `Nessuno difende più gli spalti: le mura sono espugnate e l'esercito ${SIDE[l]} si arrende.`
+    : s.endReason === 'surrender' ? `Stremato dalla fame dopo il lungo assedio, l'esercito ${SIDE[l]} apre le porte e si arrende.`
+    : s.endReason === 'commander'
     ? `${lh ? lh.name : 'Il comandante nemico'} è caduto con la sua scorta: l'esercito ${SIDE[l]} si sbanda.`
     : `L'esercito ${SIDE[l]} è stato annientato fino all'ultimo uomo.`;
   const portraitHero = defeat ? s.heroes?.[me] : s.heroes?.[w];
@@ -79,7 +81,7 @@ export function victoryHTML(s, mySide) {
     <div class="vp-actions">
       ${s.lastBattle ? '<button data-vp="report">📜 Rapporto dell\'ultima battaglia</button>' : ''}
       <button data-vp="field">Guarda il campo</button>
-      ${s.campaign ? '<button data-vp="campaign" class="vp-main">⚑ Torna alla campagna</button>'
+      ${s.campaign ? '<button data-vp="campaign" class="vp-main">⚑ Torna alla mappa della campagna</button>'
         : s.training ? '<button data-vp="training">⚒ Cambia eserciti</button><button data-vp="rematch" class="vp-main">↻ Rivincita</button>'
         : '<button data-vp="lobby" class="vp-main">Nuova partita</button>'}
     </div>`;

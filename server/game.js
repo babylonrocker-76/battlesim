@@ -12,7 +12,7 @@ import { reachable, attackTargets, unitAt } from '../shared/rules.js';
 import { distance } from '../shared/hex.js';
 import { DIFFICULTIES, DEFAULT_DIFFICULTY, sanitizeArmy } from '../shared/training.js';
 import { FORMATIONS, placeFormation, botFormation } from '../shared/formations.js';
-import { ENGINES, SIEGE_RULES, provisionsFor } from '../shared/siege.js';
+import { ENGINES, SIEGE_RULES, provisionDays } from '../shared/siege.js';
 
 const RAIDERS = ['cavalleria_leggera', 'cavalleria_pesante'];
 
@@ -121,7 +121,7 @@ export class Game {
         const ready = S.built.includes('torre') || S.built.includes('ariete') && (S.built.includes('catapulta') || S.breach);
         const go = men(side) >= men(foe) * 2 || (ready && men(side) >= men(foe) * 1.3) || (S.turns > S.provisions && men(side) >= men(foe));
         if (!go) {
-          const next = ['ariete', 'catapulta', 'torre', 'trabucco'].find(e => !S.built.includes(e) && S.building?.engine !== e);
+          const next = ['ariete', 'catapulta', 'torre', 'trabucco'].find(e => !S.built.includes(e) && S.building?.engine !== e && ENGINES[e].cost <= S.gold);
           if (next && !S.building) this.build(side, next); else this.endTurn(side);
           return null;
         }
@@ -413,9 +413,9 @@ export class Game {
     this.pending = { challenger: side, deploy: {}, prepare: {} };
     if (this.siege && side === this.siege.attacker) {
       // assalto alle mura: i difensori combattono dalle mura, senza scegliere lo schieramento
-      this.pending.assault = true; this.pending.deploy[foe] = 'walls';
       const b = this.siege.built.map(e => ENGINES[e].name.toLowerCase());
       this.addLog(`${SIDE_NAME[side]} va all'assalto delle mura${b.length ? ` con ${b.join(', ')}` : ' con le sole scale'}!`, 'turn');
+      return this.startAssault(side);
     } else if (this.siege && side === this.siege.defender) {
       this.sortie(side);
     } else if (this.hasWalls() && foe === this.wallsOwner()) {
@@ -446,7 +446,9 @@ export class Game {
       this.stage = 'deploy';
     } else {
       this.retreatInside(side);
-      this.siege = { attacker: att, defender: side, turns: 0, provisions: provisionsFor(this.scenario), built: [], building: null, shots: 0, breach: false, sick: 0, starved: 0, bombarded: 0 };
+      const days = provisionDays(this.scenario, this.campaign?.citySize, this.units.filter(u => u.side === side).reduce((a, u) => a + aliveMen(u), 0));
+      this.siege = { attacker: att, defender: side, turns: 0, days, provisions: Math.ceil(days / SIEGE_RULES.daysPerTurn), built: [], building: null, shots: 0, breach: false, sick: 0, starved: 0, bombarded: 0,
+        gold: this.campaign ? (this.campaign.gold?.[att] ?? 0) : SIEGE_RULES.warChest, spent: 0 };
       this.addLog(`${SIDE_NAME[side]} si ritira dietro le mura! ${SIDE_NAME[att]} sceglie: assalto alle mura o assedio.`, 'turn');
       this.stage = 'siegeChoice';
     }
@@ -460,13 +462,10 @@ export class Game {
     if (!['assault', 'siege'].includes(choice)) throw new Error('Scelta non valida');
     const foe = side === 'red' ? 'blue' : 'red';
     if (choice === 'assault') {
-      this.pending.assault = true; this.pending.deploy[foe] = 'walls';
       this.addLog(`${SIDE_NAME[side]} ordina l'assalto alle mura!`, 'turn');
-      this.stage = 'deploy';
-      this.botChoices();
-      return null;
+      return this.startAssault(side);
     }
-    this.addLog(`${SIDE_NAME[side]} pone l'assedio: i difensori hanno viveri per ${this.siege.provisions} turni. Ogni turno l'assediante può costruire una macchina d'assedio.`, 'turn');
+    this.addLog(`${SIDE_NAME[side]} pone l'assedio: i difensori hanno viveri per circa ${this.siege.days} giorni (${this.siege.provisions} turni da ${SIEGE_RULES.daysPerTurn} giorni). Le macchine d'assedio si pagano: in cassa ${this.siege.gold} fiorini.`, 'turn');
     this.stage = 'facing'; this.pending = null;
     this.endTurn(side);
     return null;
@@ -482,8 +481,11 @@ export class Game {
     if (S.built.includes(engine)) throw new Error(`${ENGINES[engine].name}: è già pronta`);
     if (S.building && S.building.engine !== engine) throw new Error(`I carpentieri stanno già costruendo: ${ENGINES[S.building.engine].name.toLowerCase()}`);
     if (!S.building) {
+      const cost = ENGINES[engine].cost;
+      if (S.gold < cost) throw new Error(`${ENGINES[engine].name}: costa ${cost} fiorini, in cassa ne hai ${S.gold}`);
+      S.gold -= cost; S.spent += cost;
       S.building = { engine, left: ENGINES[engine].turns };
-      this.addLog(`${SIDE_NAME[side]} costruisce: ${ENGINES[engine].name.toLowerCase()} (pronta fra ${ENGINES[engine].turns} ${ENGINES[engine].turns === 1 ? 'turno' : 'turni'}).`, 'order');
+      this.addLog(`${SIDE_NAME[side]} paga ${cost} fiorini e costruisce: ${ENGINES[engine].name.toLowerCase()} (pronta fra ${ENGINES[engine].turns} ${ENGINES[engine].turns === 1 ? 'turno' : 'turni'}).`, 'order');
     }
     return this.endTurn(side);
   }
@@ -525,7 +527,20 @@ export class Game {
     for (const u of list) u.walls = false;
     for (const p of placeFormation(this.map, this.units, list, 'linea')) Object.assign(this.unit(p.id), { col: p.col, row: p.row, role: p.role, formation: 'linea' });
     this.addLog(`${SIDE_NAME[side]} tenta la sortita! L'assedio è rotto: si combatte davanti alle mura.`, 'turn');
+    this.lastSiege = this.siege;
     this.siege = null;
+  }
+
+  // assalto alle mura: combattono solo fanti e arcieri, un solo schieramento (Assalta / Difendi)
+  startAssault(side) {
+    const foe = side === 'red' ? 'blue' : 'red';
+    if (!this.units.some(u => u.side === side && aliveMen(u) > 0 && !typeInfo(u.type).mounted)) throw new Error('All\'assalto delle mura vanno fanti e arcieri: non ne hai');
+    this.pending = { challenger: side, deploy: { [side]: 'assault', [foe]: 'walls' }, prepare: {}, assault: true };
+    for (const u of this.units) if (u.side === side && aliveMen(u) > 0 && !typeInfo(u.type).mounted) Object.assign(u, { role: 'front', formation: 'linea' });
+    this.addLog('Schieramenti: chi assalta sale alle mura, chi difende tiene gli spalti; i cavalieri e i comandanti restano indietro. Ora poteri e carte.', 'order');
+    this.stage = 'prepare';
+    this.botChoices();
+    return null;
   }
 
   // sortita della cavalleria: i cavalieri escono, colpiscono gli assedianti e rientrano
@@ -566,7 +581,8 @@ export class Game {
     if (hit) { S.bombarded += hit; notes.push(`il bombardamento uccide ${hit} ${hit === 1 ? 'difensore' : 'difensori'}`); }
     if (S.built.includes('trabucco') && ++S.shots >= 2 && !S.breach) { S.breach = true; notes.push('il trabucco apre una breccia nelle mura'); }
     // viveri e fame
-    if (S.turns <= S.provisions) notes.push(S.turns === S.provisions ? 'i difensori consumano gli ultimi viveri' : `viveri per ${S.provisions - S.turns === 1 ? 'un altro turno' : `altri ${S.provisions - S.turns} turni`}`);
+    const daysLeft = Math.max(0, S.days - S.turns * SIEGE_RULES.daysPerTurn);
+    if (S.turns <= S.provisions) notes.push(daysLeft <= 0 ? 'i difensori consumano gli ultimi viveri' : `viveri per altri ${daysLeft} giorni`);
     else {
       let lost = 0;
       for (const u of troopsOf(S.defender)) lost += kill(u);
@@ -578,15 +594,21 @@ export class Game {
       const l = troopsOf(S.attacker);
       if (l.length && kill(l[Math.floor(rand() * l.length)])) { S.sick++; notes.push('la dissenteria nel campo uccide 1 assediante'); }
     }
-    this.addLog(`Assedio, turno ${S.turns}: ${notes.join('; ')}.`, S.turns > S.provisions || hit ? 'combat' : 'order');
+    this.addLog(`Assedio, giorno ${S.turns * SIEGE_RULES.daysPerTurn}: ${notes.join('; ')}.`, S.turns > S.provisions || hit ? 'combat' : 'order');
     // resa per fame
     if (S.turns - S.provisions >= SIEGE_RULES.surrenderAfter && this.phase === 'playing') {
       this.addLog(`${SIDE_NAME[S.defender]}, stremato dalla fame, apre le porte e si arrende!`, 'victory');
       for (const u of this.units) if (u.side === S.defender) u.men = u.men.map(() => 0);
-      this.endReason = 'surrender';
     }
     this.checkVictory();
-    if (this.endReason === 'surrender' && this.phase === 'ended') this.endReason = 'surrender';
+    if (this.phase === 'ended' && S.turns - S.provisions >= SIEGE_RULES.surrenderAfter) this.endReason = 'surrender';
+  }
+
+  // per la campagna: chi ha speso oro nelle macchine e quanti giorni è durato l'assedio
+  siegeReport() {
+    const S = this.siege ?? this.lastSiege;
+    if (!S) return null;
+    return { attacker: this.heroes[S.attacker], spent: S.spent ?? 0, days: S.turns * SIEGE_RULES.daysPerTurn };
   }
 
   checkStage(side, stage) {
@@ -662,9 +684,25 @@ export class Game {
     if (this.phase === 'playing') {
       for (const u of this.units) if (u.side === side) u.attacked = false;
       // nell'assalto la cavalleria dei difensori non serve sulle mura; nella sortita escono solo i cavalieri
-      const defenderIds = P.assault ? this.units.filter(u => u.side === foe && aliveMen(u) > 0 && !RAIDERS.includes(u.type)).map(u => u.id) : null;
-      if (P.assault && defenderIds.length < this.units.filter(u => u.side === foe && aliveMen(u) > 0).length) this.addLog(`La cavalleria ${SIDE_NAME[foe] === 'Rosso' ? 'rossa' : 'blu'} resta nel cortile: sulle mura non serve.`, 'combat');
-      result = this.battle(side, P.raid ?? null, Math.random, { defenderIds: defenderIds?.length ? defenderIds : null });
+      const foot = x => this.units.filter(u => u.side === x && aliveMen(u) > 0 && !typeInfo(u.type).mounted).map(u => u.id);
+      const defenderIds = P.assault ? foot(foe) : null;
+      if (P.assault && !defenderIds.length) {
+        // nessun fante o arciere sugli spalti: le mura cadono senza combattere
+        result = null;
+      } else result = this.battle(side, P.assault ? foot(side) : P.raid ?? null, Math.random, { defenderIds });
+    }
+    if (this.phase === 'playing' && P.assault && (!result || !this.units.some(u => u.side === foe && aliveMen(u) > 0 && !typeInfo(u.type).mounted))) {
+      // spalti sguarniti: le mura sono espugnate, chi resta dentro si arrende
+      this.addLog(`Nessuno difende più gli spalti: ${SIDE_NAME[side]} espugna le mura e ${SIDE_NAME[foe]} si arrende!`, 'victory');
+      for (const u of this.units) if (u.side === foe) u.men = u.men.map(() => 0);
+      this.checkVictory();
+      if (this.phase === 'ended') this.endReason = 'walls';
+    }
+    if (result) {
+      if (P.assault) result.formations = {
+        [side]: { id: 'assalta', name: 'Assalta', icon: '🪜', notes: ['solo fanti e arcieri salgono alle mura', ...(this.siege?.built.length ? this.siege.built.map(e => `${ENGINES[e].name}: ${ENGINES[e].short}`) : ['solo le scale: −2 al colpire nel 1° scontro'])] },
+        [foe]: { id: 'difendi', name: 'Difendi', icon: '🏰', notes: ['solo fanti e arcieri sugli spalti', 'dietro le mura: CA più alta', 'arcieri: tiro dall\'alto', ...(this.siege && this.siege.turns > this.siege.provisions ? ['affamati: −1 al colpire'] : [])] },
+      };
       result.reveal = reveal;
       if (P.raid) {
         result.raid = { side, burned: null };
@@ -912,7 +950,7 @@ export class Game {
       pending: this.pending ? { challenger: this.pending.challenger, assault: !!this.pending.assault, raid: !!this.pending.raid,
         deploy: Object.fromEntries(SIDES.map(x => [x, !!this.pending.deploy[x]])), prepare: Object.fromEntries(SIDES.map(x => [x, !!this.pending.prepare[x]])) } : null,
       lastBattle: this.lastBattle, bot: this.bot ?? null, battles: this.battles, endReason: this.endReason, log: this.log.slice(-80),
-      campaign: this.campaign ? { code: this.campaign.code, place: this.campaign.place } : null,
+      campaign: this.campaign ? { code: this.campaign.code, place: this.campaign.place, citySize: this.campaign.citySize ?? null } : null,
       training: this.training ?? null,
     };
   }

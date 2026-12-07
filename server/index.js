@@ -49,7 +49,7 @@ const broadcast = g => {
     const c = campaigns.get(g.campaign.code);
     if (c) {
       const hands = Object.fromEntries(['red', 'blue'].filter(s => g.heroes[s]).map(s => [g.heroes[s], (g.hands[s] ?? []).map(x => x.card)]));
-      c.finishBattle(g.code, g.heroes[g.winner], g.units, hands); broadcastCampaign(c);
+      c.finishBattle(g.code, g.heroes[g.winner], g.units, hands, g.siegeReport?.()); broadcastCampaign(c);
     }
   }
 };
@@ -60,7 +60,8 @@ function campaignBattle(c) {
   return (info, att, def) => {
     const g = new Game(newCode(), info.scenario);
     const side = a => ({ ...(a.token ? { name: a.player, token: a.token } : { name: a.npcName ?? 'Computer', bot: true }), hero: a.hero, units: a.units, cards: a.cards ?? [] });
-    g.setupCampaign({ red: side(att), blue: side(def) }, { code: c.code, place: info.place, attacker: att.hero, defender: def.hero });
+    const city = c.cityAt?.(def.col, def.row);
+    g.setupCampaign({ red: side(att), blue: side(def) }, { code: c.code, place: info.place, attacker: att.hero, defender: def.hero, citySize: city?.size ?? null, gold: { red: att.gold ?? 0, blue: def.gold ?? 0 } });
     games.set(g.code, g);
     if (!att.token && !def.token) { // due eserciti del computer: battaglia simulata subito
       let guard = 0;

@@ -346,10 +346,16 @@ export class Campaign {
     return card;
   }
 
-  finishBattle(code, winnerHero, units = null, hands = null) {
+  finishBattle(code, winnerHero, units = null, hands = null, siege = null) {
     const b = this.battles[code];
     if (!b || b.over) return null;
     b.over = true; b.winner = winnerHero ?? null;
+    // assedio: l'oro speso nelle macchine e la durata
+    if (siege?.attacker && this.army(siege.attacker)) {
+      const a = this.army(siege.attacker);
+      a.gold = Math.max(0, a.gold - (siege.spent ?? 0));
+      if (siege.days) this.addLog(`L'assedio ${b.place} è durato ${siege.days} giorni${siege.spent ? `: ${this.heroName(a.hero)} ha speso ${siege.spent} fiorini in macchine d'assedio` : ''}.`);
+    }
     // le carte rimaste in mano (quelle giocate sono consumate, quelle trovate sul campo si tengono)
     if (hands) for (const h of [b.attacker, b.defender]) { const x = this.army(h); if (x && hands[h]) x.cards = hands[h].slice(0, HAND_SIZE); }
     if (winnerHero && this.army(winnerHero)) this.giveCard(this.army(winnerHero), 'per la vittoria');

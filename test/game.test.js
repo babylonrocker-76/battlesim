@@ -327,17 +327,23 @@ test('mura: ritirata, assedio con macchine, sortita della cavalleria, fame e res
   assert.ok(g.units.filter(u => u.side === 'blue' && u.type === 'arciere').every(u => ['wall', 'gate'].includes(T(u))), 'arcieri sulle mura');
   g.action('red', { type: 'siege', choice: 'siege' });
   assert.equal(g.active, 'blue');
-  assert.equal(g.siege.provisions, 4);
+  const men0 = g.units.filter(u => u.side === 'blue').reduce((a, u) => a + aliveMen(u), 0);
+  assert.equal(g.siege.days, 75 + Math.round(men0 / 2), 'castello 75 giorni + metà degli uomini della guarnigione');
+  assert.equal(g.siege.provisions, Math.ceil(g.siege.days / 15), 'turni da 15 giorni');
+  assert.equal(g.siege.gold, 250);
   assert.throws(() => g.action('blue', { type: 'build', engine: 'ariete' }), /assedio/);
   g.action('blue', { type: 'endTurn' });
   // l'ariete richiede 1 turno
   g.action('red', { type: 'build', engine: 'ariete' });
   assert.equal(g.siege.building.engine, 'ariete');
+  assert.equal(g.siege.gold, 210, 'l\'ariete costa 40 fiorini');
   g.action('blue', { type: 'endTurn' });
   assert.deepEqual(g.siege.built, ['ariete']);
   // il trabucco 3 turni; nel frattempo la cavalleria blu esce
   g.action('red', { type: 'build', engine: 'trabucco' });
   assert.throws(() => g.action('red', { type: 'build', engine: 'torre' }));
+  assert.equal(g.siege.gold, 60);
+  assert.deepEqual(g.siegeReport(), { attacker: 'bande_nere', spent: 190, days: g.siege.turns * 15 });
   const blueMen = () => g.units.filter(u => u.side === 'blue').reduce((a, u) => a + aliveMen(u), 0);
   g.action('blue', { type: 'raid' });
   assert.equal(g.stage, 'deploy');
@@ -346,13 +352,16 @@ test('mura: ritirata, assedio con macchine, sortita della cavalleria, fame e res
   assert.ok(r.attackerIds.every(id => ['cavalleria_leggera', 'cavalleria_pesante'].includes(g.unit(id).type)), 'escono solo i cavalieri');
   if (g.phase !== 'playing') return;
   assert.ok(g.units.filter(u => u.side === 'blue' && aliveMen(u) > 0).every(u => u.walls), 'i cavalieri rientrano');
-  // assalto: la cavalleria dei difensori resta nel cortile
+  // assalto: un solo schieramento, combattono solo fanti e arcieri da entrambe le parti
   g.siege.built.push('torre');
+  g.units.find(u => u.side === 'red' && u.type === 'fanteria_leggera').type = 'cavalleria_pesante';
   g.action('red', { type: 'challenge' });
-  assert.equal(g.pending.deploy.blue, 'walls');
+  assert.equal(g.stage, 'prepare', 'niente scelta di schieramento');
   const a = fight(g, {}, false);
   assert.ok(a.assault.built.includes('torre'));
-  assert.ok(a.defenderIds.every(id => !['cavalleria_leggera', 'cavalleria_pesante'].includes(g.unit(id).type)));
+  const mounted = id => ['cavalleria_leggera', 'cavalleria_pesante', 'comandante'].includes(g.unit(id).type);
+  assert.ok(a.defenderIds.every(id => !mounted(id)) && a.attackerIds.every(id => !mounted(id)));
+  assert.equal(a.formations.red.name, 'Assalta'); assert.equal(a.formations.blue.name, 'Difendi');
   const first = a.clashes[0].phases.find(p => p.side === 'red');
   assert.ok(first, 'il rosso combatte');
   if (g.phase !== 'playing') return;
@@ -373,7 +382,6 @@ test('mura: modificatori di assalto e difesa', async () => {
   assert.equal(sum(siegeAttackMods({ type: 'arciere' }, { clash: 1 }, { walls: S }, CAV)), 2, 'arcieri sulle mura +2');
   assert.equal(sum(siegeAttackMods({ type: 'fanteria_pesante' }, { clash: 1 }, { assault: S }, CAV)), -2, 'scalata con le scale');
   assert.equal(sum(siegeAttackMods({ type: 'fanteria_pesante' }, { clash: 1 }, { assault: { ...S, built: ['ariete', 'catapulta'] } }, CAV)), 1);
-  assert.equal(sum(siegeAttackMods({ type: 'cavalleria_pesante' }, { clash: 2 }, { assault: S }, CAV)), -2);
   assert.equal(sum(siegeDefenseMods({}, {}, { walls: S })), 2);
   assert.equal(sum(siegeDefenseMods({}, {}, { walls: { ...S, built: ['ariete'] } })), 1);
   assert.equal(sum(siegeDefenseMods({}, {}, { walls: { ...S, breach: true } })), 0);

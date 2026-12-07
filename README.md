@@ -235,29 +235,39 @@ Nelle mappe **Città murata** e **Castello** le mura sono del Blu (nella campagn
 Quando il Rosso dà battaglia, il Blu sceglie: **campo aperto** (battaglia normale) o **ritirata dietro le mura**.
 Se si ritira, il Rosso sceglie: **assalto alle mura** subito o **assedio**.
 
+**Assalto.** Combattono solo **fanti e arcieri**, da entrambe le parti (cavalieri e comandanti restano
+indietro), con un solo schieramento: **Assalta** / **Difendi** (si passa subito a potere o carta).
+Se sugli spalti non resta nessun fante o arciere, le mura sono espugnate e i difensori si arrendono.
+
 | Regola | Effetto |
 |---|---|
 | Dietro le mura | +2 CA ai difensori (al posto del terreno); −1 con l'ariete, −2 con la breccia |
 | Arcieri sulle mura | +2 al colpire (tiro dall'alto); niente con la torre d'assedio |
 | Scalata con le scale | −2 al colpire nel primo scontro (niente con ariete o torre) |
-| Cavalleria contro le mura | −2 al colpire; gli arcieri dell'assediante −1 (niente con la torre) |
-| Cavalleria dei difensori | non combatte sulle mura; può fare la **sortita della cavalleria** |
-| Viveri | Castello 4 turni, Città murata 3; poi la fame uccide 1 uomo per plotone a turno e dà −1 al colpire; dopo 3 turni di fame i difensori si arrendono |
-| Dissenteria | ogni turno d'assedio 1 probabilità su 3 di perdere un uomo nel campo degli assedianti |
+| Arcieri dell'assediante | −1 (tiro verso i merli; niente con la torre) |
+| Cavalleria dei difensori | può fare la **sortita della cavalleria** |
 
-**Macchine d'assedio** (una alla volta, costruirne una passa il turno):
+**Assedio.** Si conta in giorni: un turno = 15 giorni. I viveri dipendono dalla forza della piazzaforte e
+della guarnigione: castello 75 giorni, città 45/75/120 giorni per grandezza (fuori campagna 60), più mezzo
+giorno per ogni uomo della guarnigione; può durare mesi. Finiti i viveri la fame uccide 1 uomo per plotone
+a turno e dà −1 al colpire; dopo 45 giorni di fame i difensori si arrendono. Ogni turno, 1 probabilità su 3
+che la dissenteria uccida un uomo nel campo degli assedianti.
 
-| Macchina | Turni | Effetto |
-|---|---|---|
-| Ariete | 1 | Sfonda la porta: niente scalata, mura −1 CA |
-| Torre d'assedio | 2 | Niente scalata; annulla il tiro dall'alto degli arcieri sulle mura |
-| Catapulta | 2 | Uccide 1 difensore a turno; +1 al colpire nell'assalto |
-| Trabucco | 3 | Uccide 2 difensori a turno; dopo 2 turni apre una breccia (−2 CA alle mura) |
+**Macchine d'assedio**: costano molto oro (nella campagna lo paga l'esercito che assedia, altrimenti c'è
+una cassa di guerra di 250 fiorini); una alla volta, e costruirne una passa il turno.
+
+| Macchina | Costo | Tempo | Effetto |
+|---|---|---|---|
+| Ariete | 40 | 15 giorni | Sfonda la porta: niente scalata, mura −1 CA |
+| Catapulta | 80 | 30 giorni | Uccide 1 difensore a turno; +1 al colpire nell'assalto |
+| Torre d'assedio | 100 | 30 giorni | Niente scalata; annulla il tiro dall'alto degli arcieri sulle mura |
+| Trabucco | 150 | 45 giorni | Uccide 2 difensori a turno; dopo 2 turni apre una breccia (−2 CA alle mura) |
 
 Durante l'assedio l'assediante può costruire, assaltare o passare il turno. L'assediato può restare
 dietro le mura, fare la **sortita della cavalleria** (escono solo i cavalieri; se vincono lo scontro
 incendiano la macchina in costruzione, poi rientrano) o la **sortita generale** (esce tutto
-l'esercito e l'assedio finisce).
+l'esercito e l'assedio finisce). Nella campagna, a fine battaglia, l'oro speso viene tolto all'esercito
+e il diario riporta quanti giorni è durato l'assedio.
 
 ## Combattimento (`shared/combat.js`, `shared/battle.js`)
 

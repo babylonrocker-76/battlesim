@@ -19,7 +19,7 @@ import { sound } from './audio.js';
 import { troopIconSVG } from './troopArt.js';
 import { initTraining, lastTrainingRequest } from './training.js';
 import { DIFFICULTIES } from '/shared/training.js';
-import { ENGINES, ENGINE_IDS, WALLS, SIEGE_RULES } from '/shared/siege.js';
+import { ENGINES, ENGINE_IDS, WALLS, SIEGE_RULES, provisionDays, daysText } from '/shared/siege.js';
 
 const $ = s => document.querySelector(s);
 const socket = io();
@@ -474,9 +474,15 @@ function openBattleReport(r = app.lastBattle) {
   el.hidden = false;
 }
 $('#battle-report').addEventListener('click', e => {
-  if (e.target.id === 'battle-report' || e.target.closest('.br-close')) $('#battle-report').hidden = true;
+  if (e.target.id === 'battle-report' || e.target.closest('.br-close')) closeBattleReport();
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#battle-report').hidden = true; $('#help-modal').hidden = true; } });
+// a battaglia finita, chiuso il rapporto torna il riquadro finale (con «Torna alla mappa»)
+function closeBattleReport() {
+  if ($('#battle-report').hidden) return;
+  $('#battle-report').hidden = true;
+  if (app.state?.phase === 'ended' && app.victoryShownFor === app.state.code) $('#victory-modal').hidden = false;
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeBattleReport(); $('#help-modal').hidden = true; } });
 function renderBattleLast() {
   const r = app.lastBattle ?? app.state?.lastBattle;
   const el = $('#battle-last');
@@ -502,7 +508,8 @@ $('#btn-save').onclick = () => {
   openSaveDialog(socket, token, { defaultName: name, toast });
 };
 mountSavesList($('#saves-list'), socket, token, { toast });
-$('#btn-lobby').onclick = () => { location.href = app.state?.campaign ? `/campagna.html?campagna=${app.state.campaign.code}` : '/'; };
+function goCampaignMap() { location.href = `/campagna.html?campagna=${app.state.campaign.code}`; }
+$('#btn-lobby').onclick = () => { if (app.state?.campaign) goCampaignMap(); else location.href = '/'; };
 $('#btn-deselect').onclick = () => { app.sel.unitId = null; app.sel.cardUid = null; app.sel.group = []; refresh(); };
 
 // perché ora non si possono dare ordini (null = si può)
@@ -510,7 +517,7 @@ function blockReason() {
   const s = app.state;
   if (app.side === 'spectator') return { text: 'Sei spettatore: puoi solo guardare la battaglia.' };
   if (s.phase === 'waiting') return { text: `Gli ordini sono bloccati finché non arriva l'avversario. Condividi il codice <b>${s.code}</b> oppure gioca contro il computer.`, bot: true };
-  if (s.phase === 'ended') return { text: `La battaglia è finita: vince l'esercito <b>${SIDE_NAME[s.winner]}</b>.` };
+  if (s.phase === 'ended') return { text: `La battaglia è finita: vince l'esercito <b>${SIDE_NAME[s.winner]}</b>.`, map: !!s.campaign };
   if (stageOf() !== 'facing') return { text: flowStatusText(), flow: true };
   if (s.active !== app.side) return { text: `Turno di <b>${SIDE_NAME[s.active]}</b>${s.bot === s.active ? ' (il computer sta giocando…)' : ''}: attendi che finisca.` };
   return null;
@@ -524,7 +531,8 @@ function renderMapHud() {
   const g = groupUnits();
   if (block) {
     st.className = block.flow ? 'mine' : 'blocked';
-    st.innerHTML = `<span class="ms-ico">⏳</span><span>${block.text}</span>${block.bot ? '<button class="ms-bot" id="ms-bot">♞ Gioca contro il computer</button>' : ''}`;
+    st.innerHTML = `<span class="ms-ico">⏳</span><span>${block.text}</span>${block.bot ? '<button class="ms-bot" id="ms-bot">♞ Gioca contro il computer</button>' : ''}${block.map ? '<button class="ms-bot" id="ms-map">⚑ Torna alla mappa</button>' : ''}`;
+    const mb = $('#ms-map'); if (mb) mb.onclick = goCampaignMap;
     const b = $('#ms-bot'); if (b) b.onclick = () => socket.emit('game:addBot', res => { if (!res.ok) toast(res.error); });
   } else {
     const fresh = s.units.filter(u => u.side === app.side && alive(u) > 0 && !(u.moved && u.attacked)).length;
@@ -600,6 +608,7 @@ function maybeShowVictory() {
   app.victoryShownFor = s.code;
   setTimeout(() => {
     const m = $('#victory-modal');
+    $('#battle-report').hidden = true; // il riquadro finale non resta nascosto dietro il rapporto
     const defeat = (app.side === 'red' || app.side === 'blue') && app.side !== s.winner;
     m.className = defeat ? 'defeat' : 'win';
     sound.play(defeat ? 'defeat' : 'victory');
@@ -615,7 +624,7 @@ $('#victory-modal').addEventListener('click', e => {
   if (b.dataset.vp === 'lobby') location.href = '/';
   if (b.dataset.vp === 'training') location.href = '/?allenamento=1';
   if (b.dataset.vp === 'rematch') location.href = '/?allenamento=rigioca';
-  if (b.dataset.vp === 'campaign') location.href = `/campagna.html?campagna=${app.state.campaign.code}`;
+  if (b.dataset.vp === 'campaign') goCampaignMap();
 });
 
 function refresh() {
@@ -708,9 +717,12 @@ function renderAttackButton() {
     : s.active !== app.side ? 'non è il tuo turno' : S ? (app.side === S.attacker ? 'i difensori combattono dalle mura' : 'esce tutto l\'esercito: l\'assedio finisce')
     : 'scegli schieramento, poi potere o carta';
   const label = S && isPlayer() ? (app.side === S.attacker ? '🪜 Assalto alle mura' : '⚔ Sortita generale') : '⚔ Dai battaglia';
+  b.classList.toggle('to-map', s.phase === 'ended' && !!s.campaign);
+  const lb = $('#btn-lobby'); lb.textContent = s.campaign ? '⚑ Mappa' : 'Lobby'; lb.title = s.campaign ? 'Torna alla mappa della campagna' : 'Torna alla schermata iniziale';
+  if (s.phase === 'ended' && s.campaign) { b.disabled = false; b.innerHTML = `⚑ Torna alla mappa <small>la campagna d'Italia</small>`; return; }
   b.innerHTML = `${label} <small>${sub}</small>`;
 }
-$('#btn-attack').onclick = () => send({ type: 'challenge' });
+$('#btn-attack').onclick = () => { if (app.state?.phase === 'ended' && app.state.campaign) return goCampaignMap(); send({ type: 'challenge' }); };
 
 // ------------------------------------------------------------------ battaglia in 5 fasi
 const FLOW_STEPS = ['Si fronteggiano', 'Dai battaglia', 'Schieramento', 'Potere o carta', 'Scontro'];
@@ -787,14 +799,16 @@ function renderWallsChoice(el, st) {
     <p>${st === 'refuge' ? `${SIDE_NAME[P.challenger]} dà battaglia. ${SIDE_NAME[chooser]} può uscire in campo aperto o chiudersi dietro le mura.` : `${SIDE_NAME[chooser]} sceglie: assaltare subito le mura o cingerle d'assedio.`}</p>
     <div class="fl-status"><span class="fl-who ${chooser}">${SIDE_NAME[chooser]}${s.bot === chooser ? ' <em>(computer)</em>' : ''}: <i>sta scegliendo…</i></span></div></div>`;
   const opt = (data, ico, title, text) => `<button class="fl-opt" ${data}><span class="fl-ico">${ico}</span><b>${title}</b><small>${text}</small></button>`;
-  const prov = SIEGE_RULES.provisions[s.scenario] ?? 3;
+  const defMen = s.units.filter(u => u.side === (P.challenger === 'red' ? 'blue' : 'red')).reduce((a, u) => a + alive(u), 0);
+  const prov = daysText(provisionDays(s.scenario, s.campaign?.citySize, defMen));
+  const chest = s.campaign ? 'pagate con l\'oro del tuo esercito' : `cassa di guerra: ${SIEGE_RULES.warChest} fiorini`;
   const body = !mine ? `<p class="fl-wait">${isPlayer() ? 'In attesa della scelta dell\'avversario…' : 'Stai guardando la battaglia.'}</p>`
     : st === 'refuge' ? `<div class="fl-grid walls">
       ${opt('data-refuge="field"', '⚔', 'Combatti in campo aperto', 'Si prosegue con schieramento, poteri e carte, come in ogni battaglia.')}
-      ${opt('data-refuge="walls"', '🏰', 'Ritirati dietro le mura', `Mura +${WALLS.defenseAC} alla CA, arcieri sugli spalti +${WALLS.archersHit} al colpire. La cavalleria non difende le mura ma può fare sortite. Viveri per ${prov} turni.`)}</div>`
+      ${opt('data-refuge="walls"', '🏰', 'Ritirati dietro le mura', `Sulle mura combattono solo fanti e arcieri: +${WALLS.defenseAC} alla CA, arcieri +${WALLS.archersHit} al colpire. La cavalleria può fare sortite. Viveri per ${prov}.`)}</div>`
     : `<div class="fl-grid walls">
-      ${opt('data-siege="assault"', '🪜', 'Assalto alle mura', `Subito, con le sole scale: ${WALLS.climb} al colpire nel primo scontro, cavalleria ${WALLS.cavalry}, arcieri ${WALLS.archersUp}. I difensori hanno le mura e il tiro dall'alto.`)}
-      ${opt('data-siege="siege"', '⛺', 'Assedio', `Costruisci ariete, torre, catapulta e trabucco, un turno dopo l'altro. I difensori hanno viveri per ${prov} turni, poi la fame li consuma; dopo ${SIEGE_RULES.surrenderAfter} turni di fame si arrendono. Attento alla dissenteria nel campo.`)}</div>`;
+      ${opt('data-siege="assault"', '🪜', 'Assalto alle mura', `Subito, con le sole scale: combattono solo fanti e arcieri, ${WALLS.climb} al colpire nel primo scontro, arcieri ${WALLS.archersUp}. I difensori hanno le mura e il tiro dall'alto.`)}
+      ${opt('data-siege="siege"', '⛺', 'Assedio', `I difensori hanno viveri per ${prov}, poi la fame li consuma e alla fine si arrendono. Le macchine costano care (${chest}). Un turno = ${SIEGE_RULES.daysPerTurn} giorni; attento alla dissenteria nel campo.`)}</div>`;
   el.innerHTML = head + body;
   el.classList.remove('folded');
   el.hidden = false;
@@ -805,12 +819,12 @@ let siegeFolded = false;
 function renderSiegePanel(el) {
   const s = app.state, S = s.siege, me = app.side;
   const myT = myTurn();
-  const left = S.provisions - S.turns;
-  const food = left > 0 ? `🍞 viveri per ${left} ${left === 1 ? 'turno' : 'turni'}` : `☠ fame da ${-left} ${-left === 1 ? 'turno' : 'turni'} (resa dopo ${SIEGE_RULES.surrenderAfter})`;
+  const D = SIEGE_RULES.daysPerTurn, day = S.turns * D, left = S.days - day;
+  const food = left > 0 ? `🍞 viveri per ${daysText(left)}` : `☠ fame da ${Math.max(D, -left)} giorni (resa dopo ${SIEGE_RULES.surrenderAfter * D})`;
   const engines = ENGINE_IDS.map(id => {
     const E = ENGINES[id], ready = S.built.includes(id), wip = S.building?.engine === id;
-    const state = ready ? '<b>✓ pronta</b>' : wip ? `<i>in costruzione, ${S.building.left} ${S.building.left === 1 ? 'turno' : 'turni'}</i>` : `${E.turns} ${E.turns === 1 ? 'turno' : 'turni'}`;
-    const can = myT && me === S.attacker && !ready && (!S.building || wip);
+    const state = ready ? '<b>✓ pronta</b>' : wip ? `<i>in costruzione, ${S.building.left * D} giorni</i>` : `💰 ${E.cost} fiorini · ${E.turns * D} giorni`;
+    const can = myT && me === S.attacker && !ready && (wip || (!S.building && S.gold >= E.cost));
     return `<button class="fl-opt engine ${ready ? 'ready' : wip ? 'wip' : ''}" data-build="${id}" ${can ? '' : 'disabled'} title="${E.text}"><span class="fl-ico">${E.icon}</span><b>${E.name}</b><small>${state} · ${E.text}</small></button>`;
   }).join('');
   const riders = s.units.some(u => u.side === me && alive(u) > 0 && ['cavalleria_leggera', 'cavalleria_pesante'].includes(u.type));
@@ -818,9 +832,9 @@ function renderSiegePanel(el) {
   if (myT && me === S.attacker) actions = `<div class="fl-confirm siege"><span>${S.building ? 'I carpentieri lavorano: «Fine turno» per continuare.' : 'Scegli una macchina da costruire (passa il turno) oppure:'}</span><button class="primary" data-siege-go="assault">🪜 Assalto alle mura</button></div>`;
   else if (myT && me === S.defender) actions = `<div class="fl-confirm siege"><span>Resta dietro le mura con «Fine turno», oppure:</span>
     <button data-siege-go="raid" ${riders ? '' : 'disabled title="Non hai cavalleria"'}>🐎 Sortita della cavalleria</button><button class="primary" data-siege-go="sortie">⚔ Sortita generale</button></div>`;
-  el.innerHTML = `<div class="fl-head"><button class="fl-fold" data-siege-fold>${siegeFolded ? '▴ Apri' : '▾ Riduci'}</button><h3>🏰 Assedio · turno ${S.turns}</h3>
+  el.innerHTML = `<div class="fl-head"><button class="fl-fold" data-siege-fold>${siegeFolded ? '▴ Apri' : '▾ Riduci'}</button><h3>🏰 Assedio · giorno ${day}</h3>
     <p>${SIDE_NAME[S.attacker]} assedia, ${SIDE_NAME[S.defender]} difende le mura${S.breach ? ' · <b>breccia aperta!</b>' : ''}. Macchine pronte: ${S.built.length ? S.built.map(e => ENGINES[e].name.toLowerCase()).join(', ') : 'nessuna'}.</p>
-    <div class="fl-status"><span class="fl-who ${S.defender}">${food}</span>${S.bombarded ? `<span class="fl-who ${S.defender}">🪨 uccisi dal bombardamento: ${S.bombarded}</span>` : ''}${S.starved ? `<span class="fl-who ${S.defender}">☠ morti di fame: ${S.starved}</span>` : ''}${S.sick ? `<span class="fl-who ${S.attacker}">🤢 morti di dissenteria: ${S.sick}</span>` : ''}</div></div>
+    <div class="fl-status"><span class="fl-who ${S.defender}">${food}</span><span class="fl-who ${S.attacker}">💰 ${s.campaign ? 'oro' : 'cassa di guerra'}: ${S.gold} fiorini</span>${S.bombarded ? `<span class="fl-who ${S.defender}">🪨 uccisi dal bombardamento: ${S.bombarded}</span>` : ''}${S.starved ? `<span class="fl-who ${S.defender}">☠ morti di fame: ${S.starved}</span>` : ''}${S.sick ? `<span class="fl-who ${S.attacker}">🤢 morti di dissenteria: ${S.sick}</span>` : ''}</div></div>
     <div class="fl-grid">${engines}</div>${actions}`;
   el.classList.toggle('folded', siegeFolded);
   el.hidden = false;
