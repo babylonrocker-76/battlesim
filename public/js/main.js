@@ -788,7 +788,7 @@ function renderFlow() {
       <div class="fl-confirm"><button class="primary" data-prep-go ${ready ? '' : 'disabled'}>⚔ Conferma e combatti</button></div>`;
   }
   el.innerHTML = (P.assault ? '<div class="ss-slot"></div>' : '') + head + body;
-  if (P.assault && s.siege) mountScene(el, siegeScene({ built: s.siege.built, breach: s.siege.breach, hungry: s.siege.turns > s.siege.provisions, assault: true, attacker: s.siege.attacker, defender: s.siege.defender },
+  mountScene(el, !(P.assault && s.siege) ? null : siegeScene({ built: s.siege.built, breach: s.siege.breach, hungry: s.siege.turns > s.siege.provisions, assault: true, attacker: s.siege.attacker, defender: s.siege.defender },
     'All\'assalto delle mura!', 'fanti e arcieri: Assalta contro Difendi'));
   el.classList.toggle('folded', flowFolded);
   el.hidden = false;
@@ -804,14 +804,19 @@ function siegeScene(opts, title, sub) {
   }
   return app.siegeSceneNode;
 }
-function mountScene(el, node) { const ph = el.querySelector('.ss-slot'); if (ph) ph.replaceWith(node); }
+// la scena diventa la testata del riquadro stesso: un solo pannello
+function mountScene(el, node) {
+  const ph = el.querySelector('.ss-slot');
+  if (ph) node ? ph.replaceWith(node) : ph.remove();
+  el.classList.toggle('siege-mode', !!el.querySelector('.siege-scene'));
+}
 
 // sotto le mura: il difensore sceglie campo o mura, poi l'attaccante assalto o assedio
 function renderWallsChoice(el, st) {
   const s = app.state, P = s.pending, me = app.side;
   const chooser = st === 'refuge' ? (P.challenger === 'red' ? 'blue' : 'red') : P.challenger;
   const mine = isPlayer() && chooser === me;
-  const head = `<div class="fl-head"><h3>${st === 'refuge' ? '🏰 Battaglia sotto le mura' : '🏰 Il nemico è dietro le mura'}</h3>
+  const head = `<div class="fl-head"><h3 class="fl-dup">${st === 'refuge' ? '🏰 Battaglia sotto le mura' : '🏰 Il nemico è dietro le mura'}</h3>
     <p>${st === 'refuge' ? `${SIDE_NAME[P.challenger]} dà battaglia. ${SIDE_NAME[chooser]} può uscire in campo aperto o chiudersi dietro le mura.` : `${SIDE_NAME[chooser]} sceglie: assaltare subito le mura o cingerle d'assedio.`}</p>
     <div class="fl-status"><span class="fl-who ${chooser}">${SIDE_NAME[chooser]}${s.bot === chooser ? ' <em>(computer)</em>' : ''}: <i>sta scegliendo…</i></span></div></div>`;
   const opt = (data, ico, title, text) => `<button class="fl-opt" ${data}><span class="fl-ico">${ico}</span><b>${title}</b><small>${text}</small></button>`;
@@ -850,7 +855,7 @@ function renderSiegePanel(el) {
   if (myT && me === S.attacker) actions = `<div class="fl-confirm siege"><span>${S.building ? 'I carpentieri lavorano: «Fine turno» per continuare.' : 'Scegli una macchina da costruire (passa il turno) oppure:'}</span><button class="primary" data-siege-go="assault">🪜 Assalto alle mura</button></div>`;
   else if (myT && me === S.defender) actions = `<div class="fl-confirm siege"><span>Resta dietro le mura con «Fine turno», oppure:</span>
     <button data-siege-go="raid" ${riders ? '' : 'disabled title="Non hai cavalleria"'}>🐎 Sortita della cavalleria</button><button class="primary" data-siege-go="sortie">⚔ Sortita generale</button></div>`;
-  el.innerHTML = `<div class="ss-slot"></div><div class="fl-head"><button class="fl-fold" data-siege-fold>${siegeFolded ? '▴ Apri' : '▾ Riduci'}</button><h3>🏰 Assedio · giorno ${day}</h3>
+  el.innerHTML = `<div class="ss-slot"></div><div class="fl-head"><button class="fl-fold" data-siege-fold>${siegeFolded ? '▴ Apri' : '▾ Riduci'}</button><h3 class="fl-dup">🏰 Assedio · giorno ${day}</h3>
     <p>${SIDE_NAME[S.attacker]} assedia, ${SIDE_NAME[S.defender]} difende le mura${S.breach ? ' · <b>breccia aperta!</b>' : ''}. Macchine pronte: ${S.built.length ? S.built.map(e => ENGINES[e].name.toLowerCase()).join(', ') : 'nessuna'}.</p>
     <div class="fl-status"><span class="fl-who ${S.defender}">${food}</span><span class="fl-who ${S.attacker}">💰 ${s.campaign ? 'oro' : 'cassa di guerra'}: ${S.gold} fiorini</span>${S.bombarded ? `<span class="fl-who ${S.defender}">🪨 uccisi dal bombardamento: ${S.bombarded}</span>` : ''}${S.starved ? `<span class="fl-who ${S.defender}">☠ morti di fame: ${S.starved}</span>` : ''}${S.sick ? `<span class="fl-who ${S.attacker}">🤢 morti di dissenteria: ${S.sick}</span>` : ''}</div></div>
     <div class="fl-grid">${engines}</div>${actions}`;

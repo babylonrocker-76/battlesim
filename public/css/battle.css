@@ -441,3 +441,21 @@ i.dead, .pip.dead { background: linear-gradient(#e0483f, #7d1a1f); } i.gone, .pi
 .siege-art .sa-ember { fill: #ffb347; opacity: 0; filter: drop-shadow(0 0 2px #ff6a00); animation: sa-ember 3s ease-out infinite; }
 @keyframes sa-ember { 0% { opacity: 0; transform: translate(0, 0); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--ex), -90px); } }
 .siege-art .sa-trail { filter: blur(1px); }
+/* ---------- un solo pannello: la scena è la testata del riquadro (niente finestra nella finestra) ---------- */
+#flow-panel.siege-mode { padding-top: 0; background: linear-gradient(#1c1510f7, #1c1510f7) bottom / 100% calc(100% - 150px) no-repeat, #1c1510f7; }
+#flow-panel.siege-mode .siege-scene { margin: 0 -16px -46px; height: 196px; border: 0; border-radius: 10px 10px 0 0; box-shadow: none;
+  -webkit-mask-image: linear-gradient(#000 62%, transparent); mask-image: linear-gradient(#000 62%, transparent); }
+#flow-panel.siege-mode .siege-scene::after { background: linear-gradient(90deg, #0007, transparent 30%, transparent 70%, #0007); }
+#flow-panel.siege-mode .ss-title { bottom: 56px; font-size: 22px; }
+#flow-panel.siege-mode .fl-head { position: static; }
+#flow-panel.siege-mode .fl-head .fl-dup { display: none; }
+#flow-panel.siege-mode .fl-head > p { position: relative; text-shadow: 0 1px 3px #000; }
+#flow-panel.siege-mode .fl-fold { position: absolute; top: 8px; right: 10px; z-index: 3; background: #120d09cc; }
+#flow-panel.siege-mode .fl-head, #flow-panel.siege-mode .fl-grid, #flow-panel.siege-mode .fl-confirm, #flow-panel.siege-mode .fl-wait, #flow-panel.siege-mode .fl-units { position: relative; z-index: 1; }
+#flow-panel.siege-mode .fl-opt { background: linear-gradient(135deg, #2b2119e6, #1c1510e6); }
+#flow-panel.siege-mode.folded .siege-scene { height: 110px; margin-bottom: -30px; }
+#flow-panel.siege-mode.folded .ss-title { bottom: 34px; }
+/* rapporto: la scena si fonde con l'intestazione */
+.br-siege-scene { height: 210px; margin: -4px -30px 10px; border: 0; border-radius: 0; box-shadow: none;
+  -webkit-mask-image: linear-gradient(transparent, #000 14%, #000 80%, transparent); mask-image: linear-gradient(transparent, #000 14%, #000 80%, transparent); }
+.br-siege-scene::after { background: linear-gradient(90deg, #1c0d08, transparent 18%, transparent 82%, #1c0d08); }
