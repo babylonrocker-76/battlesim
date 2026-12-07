@@ -33,6 +33,9 @@ export const BATTLE_CONFIG = {
     if (formation?.init) parts.push({ label: `schieramento ${formation.name}`, value: formation.init });
     const tr = sideEffects?.[side]?.training;
     if (tr?.init) parts.push({ label: `Allenamento: ${tr.name}`, value: tr.init });
+    const fx = sideEffects?.[side] ?? {};
+    if (fx.surprise) parts.push({ label: 'Galeas per montes', value: 3 });
+    if (fx.forcedMarch) parts.push({ label: 'Marcia forzata', value: 3 });
     const cmd = units.find(u => u.side === side && u.type === 'comandante' && aliveMen(u) > 0);
     if (cmd) parts.push({ label: 'comandante in campo', value: 1 });
     if (cmd && heroes?.[side] === 'bande_nere') parts.push({ label: 'Il Gran Diavolo', value: 1 });

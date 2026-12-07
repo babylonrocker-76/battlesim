@@ -1,11 +1,14 @@
-// Carte speciali (5 slot per giocatore). Effetti PROVVISORI e semplici.
+// Carte speciali (5 per giocatore): se ne gioca UNA per battaglia, nella fase
+// «Potere o carta», in alternativa al potere dell'eroe. Effetti PROVVISORI.
+//  target 'unit' : si gioca su un proprio plotone; 'army' : vale per tutto l'esercito.
+//  Gli effetti durano per la battaglia che sta per iniziare.
 export const SPECIAL_CARDS = {
-  carica:        { id: 'carica',        name: 'Carica!',            icon: '📯', target: 'own',  text: '+3 al prossimo attacco dell\'unità (solo cavalleria).', cavalryOnly: true },
-  muro_scudi:    { id: 'muro_scudi',    name: 'Muro di scudi',      icon: '🛡️', target: 'own',  text: '+2 CA all\'unità fino al tuo prossimo turno.' },
-  pioggia_frecce:{ id: 'pioggia_frecce',name: 'Pioggia di frecce',  icon: '🌧️', target: 'own',  text: '+2 gittata e +1 all\'attacco per un tiro (solo arcieri).', archerOnly: true },
-  grido:         { id: 'grido',         name: 'Grido di battaglia', icon: '📣', target: 'own',  text: 'L\'unità può muovere e attaccare di nuovo in questo turno.' },
-  cerusico:      { id: 'cerusico',      name: 'Cerusico',           icon: '⚕️', target: 'own',  text: 'Cura 1d6 punti vita all\'unità.' },
-  marcia_forzata:{ id: 'marcia_forzata',name: 'Marcia forzata',     icon: '👣', target: 'own',  text: '+2 movimento all\'unità in questo turno.' },
+  carica:        { id: 'carica',        name: 'Carica!',            icon: '📯', target: 'unit', text: 'Un plotone di cavalleria ha +3 al colpire in questa battaglia.', cavalryOnly: true },
+  muro_scudi:    { id: 'muro_scudi',    name: 'Muro di scudi',      icon: '🛡️', target: 'unit', text: 'Un plotone ha +2 CA in questa battaglia.' },
+  pioggia_frecce:{ id: 'pioggia_frecce',name: 'Pioggia di frecce',  icon: '🌧️', target: 'unit', text: 'Un plotone di arcieri ha +2 al colpire in questa battaglia.', archerOnly: true },
+  grido:         { id: 'grido',         name: 'Grido di battaglia', icon: '📣', target: 'army', text: 'Tutto l\'esercito ha +1 al colpire nel 1° scontro.' },
+  cerusico:      { id: 'cerusico',      name: 'Cerusico',           icon: '⚕️', target: 'unit', text: 'Cura 2d6 punti vita a un plotone prima dello scontro (rialza anche un caduto).' },
+  marcia_forzata:{ id: 'marcia_forzata',name: 'Marcia forzata',     icon: '👣', target: 'army', text: 'Si arriva per primi sul campo: +3 all\'iniziativa.' },
 };
 
 export const HAND_SIZE = 5;

@@ -44,7 +44,7 @@ export function renderCardbar(els, state, mySide, sel) {
   els.commander.innerHTML = !cmd ? '' : heroId
     ? heroMiniHTML(heroId, cmd, {
         selected: sel.unitId === cmd.id, active: isActive, used: state.heroUsed[side],
-        canUse: isActive && mySide === side && !state.heroUsed[side] && cmd.men.some(h => h > 0),
+        canUse: state.stage === 'prepare' && !state.pending?.prepare?.[side] && mySide === side && !state.heroUsed[side] && cmd.men.some(h => h > 0),
       })
     : troopCardHTML(cmd, { selected: sel.unitId === cmd.id, active: isActive });
   // carte dello stesso tipo raggruppate in una pila (la più forte in cima); al passaggio

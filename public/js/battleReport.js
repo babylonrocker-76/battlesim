@@ -159,7 +159,9 @@ export function battleReportHTML(r, { units = [], heroes = {}, turn, mySide, end
     </header>
       <section class="br-front">${banner(r, 'red', heroes, me)}${initiative(r.initiative)}${banner(r, 'blue', heroes, me)}</section>
       ${r.formations ? `<section class="br-formations">${['red', 'blue'].map(sd => `<div class="${sd}"><b>${r.formations[sd].icon} ${SIDE[sd]}: ${r.formations[sd].name}</b>
-        ${r.formations[sd].notes.length ? `<ul>${r.formations[sd].notes.map(n => `<li>${n}</li>`).join('')}</ul>` : '<ul><li>nessun effetto particolare</li></ul>'}</div>`).join('')}</section>` : ''}
+        ${r.formations[sd].notes.length ? `<ul>${r.formations[sd].notes.map(n => `<li>${n}</li>`).join('')}</ul>` : '<ul><li>nessun effetto particolare</li></ul>'}
+        ${r.reveal?.[sd] ? `<div class="br-reveal">${r.reveal[sd].use === 'hero' ? `✦ Potere dell'eroe: <b>${r.reveal[sd].name}</b> — ${r.reveal[sd].text}`
+          : r.reveal[sd].use === 'card' ? `${r.reveal[sd].icon} Carta: <b>${r.reveal[sd].name}</b> — ${r.reveal[sd].text}` : 'Nessun potere né carta'}</div>` : ''}</div>`).join('')}</section>` : ''}
       <section class="br-sec"><div class="br-sec-title"><span>I tre scontri</span></div>
         <p class="br-hint">Scontri simultanei: in ogni scontro tutti i soldati colpiscono insieme, preferendo i nemici contro cui hanno bonus. In mischia si colpiscono prima linea e ali; le retrovie solo a linea rotta o aggirando un fianco scoperto. La riserva entra dal 2° scontro. Il comandante resta in seconda linea finché non cade metà dei suoi plotoni.</p>
         <div class="br-clashes">${r.clashes.map(c => clashCard(c, r.initiative)).join('')}

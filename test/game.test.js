@@ -6,6 +6,16 @@ import { reachable, attackTargets } from '../shared/rules.js';
 import { aliveMen } from '../shared/combat.js';
 import { TROOP_TYPES } from '../shared/troops.js';
 
+// Battaglia in 5 fasi: chi è di turno dà battaglia (se challenge), poi i giocatori umani
+// scelgono schieramento e potere/carta. opts[side] = { formation, prepare }
+function fight(g, opts = {}, challenge = true) {
+  if (challenge) g.action(g.active, { type: 'challenge' });
+  for (const x of ['red', 'blue']) if (!g.isBot(x) && g.stage === 'deploy' && !g.pending.deploy[x]) g.action(x, { type: 'deploy', formation: opts[x]?.formation ?? 'keep' });
+  let r = null;
+  for (const x of ['red', 'blue']) if (!g.isBot(x) && g.stage === 'prepare' && !g.pending.prepare[x]) r = g.action(x, { type: 'prepare', ...(opts[x]?.prepare ?? { use: 'none' }) }) ?? r;
+  return r;
+}
+
 test('statistiche delle truppe come da design', () => {
   const t = TROOP_TYPES;
   assert.deepEqual([t.milizia.armorClass, t.milizia.damage, t.milizia.hp, t.milizia.men], [8, '1d6', 6, 10]);
@@ -28,22 +38,9 @@ test('partita simulata fino alla vittoria', () => {
   g.join('A', 'a'); g.join('B', 'b');
   assert.equal(g.phase, 'playing');
   let guard = 0;
-  while (g.phase === 'playing' && guard++ < 400) {
-    const side = g.active;
-    for (const u of g.units.filter(x => x.side === side && aliveMen(x) > 0)) {
-      if (g.phase !== 'playing') break;
-      let t = attackTargets(g.units, u);
-      if (!t.length) {
-        const enemies = g.units.filter(e => e.side !== side && aliveMen(e) > 0);
-        const r = reachable(g.map, g.units, u);
-        const dist = h => Math.min(...enemies.map(e => Math.abs(e.col - h.col) + Math.abs(e.row - h.row)));
-        r.sort((a, b) => dist(a) - dist(b));
-        if (r[0]) g.action(side, { type: 'move', unitId: u.id, col: r[0].col, row: r[0].row });
-        t = attackTargets(g.units, u);
-      }
-      if (t.length) g.action(side, { type: 'attack', unitId: u.id, targetId: t[0].id });
-    }
-    if (g.phase === 'playing') g.action(side, { type: 'endTurn' });
+  while (g.phase === 'playing' && guard++ < 100) {
+    const r = fight(g, { red: { formation: 'classico' }, blue: { formation: 'linea' } });
+    assert.equal(r.kind, 'battle');
   }
   assert.equal(g.phase, 'ended', `finita dopo ${g.turn} turni`);
   console.log(`vince ${g.winner} al turno ${g.turn}`);
@@ -79,15 +76,20 @@ test('eroi: passivi e abilità attive', () => {
   assert.equal(movePoints(lc, g.opts()), 8);
   const arc = g.units.find(u => u.side === 'blue' && u.type === 'arciere');
   assert.equal(attackRange(arc, g.opts()), 5);
-  g.action('red', { type: 'hero' });
-  assert.equal(movePoints(lc, g.opts()), 10);
-  assert.throws(() => g.action('red', { type: 'hero' }), /già usata/);
-  g.action('red', { type: 'endTurn' });
-  assert.equal(movePoints(lc, g.opts()), 8);
+  // il potere si usa solo nella fase «Potere o carta», una volta per partita
+  assert.throws(() => g.action('red', { type: 'hero' }), /Potere o carta/);
+  const r = fight(g, { red: { prepare: { use: 'hero' } } });
+  assert.equal(r.reveal.red.use, 'hero');
+  assert.ok(g.heroUsed.red && !g.sideEffects.red.cavalryCharge, 'effetto solo per quella battaglia');
+  if (g.phase === 'playing') {
+    g.action('blue', { type: 'challenge' });
+    g.action('red', { type: 'deploy', formation: 'keep' }); g.action('blue', { type: 'deploy', formation: 'keep' });
+    assert.throws(() => g.action('red', { type: 'prepare', use: 'hero' }), /già stato usato/);
+  }
   for (const id of HERO_IDS) {
     const h = new Game('T', 'ponte', 5); h.join('A', 'a', id); h.join('B', 'b');
-    h.action('red', { type: 'hero' });
-    assert.ok(h.log.some(l => l.text.includes(HEROES[id].active.name)));
+    fight(h, { red: { prepare: { use: 'hero' } } });
+    assert.ok(h.log.some(l => l.text.includes(HEROES[id].active.name)), id);
   }
 });
 
@@ -122,7 +124,8 @@ test('tattiche: attacca, muovi, ritirati', () => {
   g.action('blue', { type: 'order', tactic: 'ritirati', unitId: f.id });
   assert.ok(Math.min(...red().map(r => hexDist(r, f))) >= d0 && f.attacked, 'ritirata');
   g.action('blue', { type: 'order', tactic: 'attacca' });
-  assert.ok(g.log.some(l => l.kind === 'combat'), 'attacca produce combattimenti');
+  assert.equal(g.stage, 'deploy', '«Attacca» dà battaglia: si passa agli schieramenti');
+  assert.throws(() => g.action('blue', { type: 'order', tactic: 'muovi' }), /fase in corso/);
 });
 
 test('battaglia campale: iniziativa, 3 scontri, colpi soldato per soldato', async () => {
@@ -155,41 +158,61 @@ test('battaglia campale: iniziativa, 3 scontri, colpi soldato per soldato', asyn
   assert.ok(['red', 'blue'].includes(rollInitiative(units, {}).first));
 });
 
-test('battaglia campale nel gioco: una volta per turno, cronaca e rapporto', () => {
+test('battaglia campale nel gioco: le 5 fasi, cronaca e rapporto', () => {
   const g = new Game('T', 'radura', 3);
   g.join('A', 'a', 'bande_nere'); g.join('B', 'b', 'colleoni');
-  const r = g.action('red', { type: 'battle' });
+  assert.equal(g.stage, 'facing');
+  assert.throws(() => g.action('blue', { type: 'challenge' }), /turno/, 'dà battaglia solo chi è di turno');
+  assert.throws(() => g.action('red', { type: 'battle' }));
+  g.action('red', { type: 'challenge' });
+  assert.equal(g.stage, 'deploy');
+  g.action('blue', { type: 'deploy', formation: 'quadrato' });
+  assert.deepEqual(g.publicState().pending.deploy, { red: false, blue: true }, 'si vede solo chi ha scelto, non cosa');
+  assert.ok(g.units.filter(u => u.side === 'blue').every(u => u.formation !== 'quadrato'), 'scelta segreta finché non scelgono tutti');
+  assert.throws(() => g.action('blue', { type: 'deploy', formation: 'linea' }), /già scelto/);
+  g.action('red', { type: 'deploy', formation: 'cuneo' });
+  assert.equal(g.stage, 'prepare');
+  assert.ok(g.units.filter(u => u.side === 'blue' && aliveMen(u) > 0).every(u => u.formation === 'quadrato'));
+  const card = g.hands.red[0];
+  const n0 = g.hands.red.length;
+  assert.equal(g.action('red', { type: 'prepare', use: 'none' }), null);
+  const r = g.action('blue', { type: 'prepare', use: 'none' });
   assert.equal(r.kind, 'battle');
   assert.ok(r.initiative.red.parts.some(p => p.label === 'Il Gran Diavolo'));
-  assert.ok(g.units.filter(u => u.side === 'red').every(u => u.attacked));
-  assert.throws(() => g.action('red', { type: 'battle' }), /già combattuto/);
+  assert.equal(r.formations.red.id, 'cuneo'); assert.equal(r.formations.blue.id, 'quadrato');
+  assert.equal(r.reveal.blue.formation, 'quadrato');
   assert.ok(g.log.some(l => /Scontro 1:/.test(l.text)));
+  assert.equal(g.hands.red.length, n0, 'nessuna carta giocata'); assert.ok(card);
   const st = g.publicState();
   assert.ok(st.lastBattle && !st.lastBattle.clashes[0].phases[0].rolls, 'nello stato il rapporto è senza tiri');
-  if (g.phase === 'playing') { g.action('red', { type: 'endTurn' }); g.action('blue', { type: 'order', tactic: 'battaglia' }); }
+  if (g.phase === 'playing') { assert.equal(g.active, 'blue'); assert.equal(g.stage, 'facing'); }
 });
 
-test('attacco di un gruppo selezionato e avversario computer', () => {
+test('carte in battaglia e avversario computer', () => {
   const g = new Game('T', 'radura', 4);
   g.join('A', 'a', 'sforza');
   g.addBot();
   assert.equal(g.phase, 'playing'); assert.equal(g.bot, 'blue');
-  const grp = g.units.filter(u => u.side === 'red' && u.type === 'fanteria_leggera').slice(0, 2).map(u => u.id);
-  const r = g.action('red', { type: 'order', tactic: 'attacca', unitIds: grp });
-  assert.deepEqual(r.attackerIds, grp);
-  const redAtt = r.clashes.flatMap(c => c.phases.filter(p => p.side === 'red').flatMap(p => p.rolls));
-  assert.ok(redAtt.every(x => grp.includes(x.a)), 'attaccano solo i plotoni del gruppo');
-  const blueAtt = r.clashes.flatMap(c => c.phases.filter(p => p.side === 'blue').flatMap(p => p.rolls));
-  assert.ok(blueAtt.every(x => grp.includes(x.t)), 'il nemico risponde al gruppo impegnato');
-  assert.ok(r.defenderIds.length >= 1 && r.defenderIds.length <= 2, 'rispondono solo i plotoni di fronte');
-  assert.ok(blueAtt.every(x => r.defenderIds.includes(x.a)) && redAtt.every(x => r.defenderIds.includes(x.t)));
-  assert.ok(g.units.filter(u => u.side === 'red' && !grp.includes(u.id)).every(u => !u.attacked), 'gli altri possono ancora attaccare');
-  g.action('red', { type: 'order', tactic: 'attacca' }); // il resto dell'esercito
+  g.hands.red = [{ uid: 'c1', card: 'carica' }, { uid: 'c2', card: 'muro_scudi' }, { uid: 'c3', card: 'marcia_forzata' }];
+  g.action('red', { type: 'challenge' });
+  assert.ok(g.pending.deploy.blue, 'il computer sceglie subito lo schieramento');
+  g.action('red', { type: 'deploy', formation: 'classico' });
+  assert.ok(g.pending.prepare.blue, 'il computer sceglie subito potere o carta');
+  const inf = g.units.find(u => u.side === 'red' && u.type === 'fanteria_leggera');
+  assert.throws(() => g.action('red', { type: 'prepare', use: 'card', cardUid: 'c1', unitId: inf.id }), /cavalleria/);
+  const r = g.action('red', { type: 'prepare', use: 'card', cardUid: 'c3' });
+  assert.equal(r.kind, 'battle');
+  assert.equal(r.reveal.red.card, 'marcia_forzata');
+  assert.ok(r.initiative.red.parts.some(p => p.label === 'Marcia forzata'));
+  assert.ok(!g.hands.red.some(c => c.uid === 'c3'), 'la carta giocata esce dalla mano');
+  assert.ok(!g.sideEffects.red.forcedMarch, 'effetto solo per quella battaglia');
   if (g.phase === 'playing') {
-    g.action('red', { type: 'endTurn' });
-    const res = g.playBot();
-    assert.ok(g.phase === 'ended' || g.active === 'red', 'il computer gioca e passa il turno');
-    assert.ok(!res || res.kind === 'battle');
+    assert.equal(g.active, 'blue');
+    assert.equal(g.playBot(), null);
+    assert.equal(g.stage, 'deploy'); assert.equal(g.pending.challenger, 'blue');
+    const r2 = fight(g, { red: { formation: 'quadrato' } }, false);
+    assert.equal(r2.attackerSide, 'blue');
+    assert.ok(g.phase === 'ended' || (g.active === 'red' && g.stage === 'facing'));
   }
 });
 
@@ -233,14 +256,14 @@ test('allenamento: eserciti scelti, avversario computer e difficoltà', async ()
   assert.equal(g.publicState().training.difficulty, 'condottiero');
   assert.equal(g.sideEffects.blue.training.hit, DIFFICULTIES.condottiero.hit);
   // la difficoltà entra nei tiri del computer (colpire e iniziativa)
-  const r = g.battle('red');
+  const r = fight(g);
   assert.ok(r.initiative.blue.parts.some(p => p.label.includes('Condottiero')));
   // input ripulito: tipi sconosciuti ignorati, limite di plotoni, mai vuoto
   assert.equal(sanitizeArmy(Array(30).fill('arciere')).length, TRAINING.maxPerType);
   assert.ok(sanitizeArmy(['comandante', 'drago']).length > 0);
   // la partita di allenamento non compare tra le partite aperte e il computer la gioca fino in fondo
   let guard = 0;
-  while (g.phase === 'playing' && guard++ < 100) { if (g.active === 'red') { try { g.battle('red'); } catch {} if (g.phase === 'playing') g.endTurn('red'); } else g.playBot(); }
+  while (g.phase === 'playing' && guard++ < 100) { if (g.active === 'red') fight(g); else { g.playBot(); fight(g, {}, false); } }
   assert.equal(g.phase, 'ended');
 });
 

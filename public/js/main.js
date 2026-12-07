@@ -164,7 +164,10 @@ function turnFlash(s) {
 window.bsApp = app; window.bsSound = sound; // utile per debug e test end-to-end
 const unit = id => app.state?.units.find(u => u.id === id);
 const alive = u => u.men.filter(h => h > 0).length;
-const myTurn = () => app.state?.phase === 'playing' && app.state.active === app.side;
+// di turno e con gli eserciti che si fronteggiano (fase 1): si può manovrare
+const stageOf = () => app.state?.stage ?? 'facing';
+const myTurn = () => app.state?.phase === 'playing' && app.state.active === app.side && stageOf() === 'facing';
+const isPlayer = () => app.side === 'red' || app.side === 'blue';
 const selUnit = () => unit(app.sel.unitId);
 // gruppo selezionato: plotoni propri vivi
 const groupUnits = () => app.sel.group.map(unit).filter(u => u && u.side === app.side && alive(u) > 0);
@@ -331,7 +334,7 @@ function currentOptions() {
   if (!u || !app.state || u.side !== app.side || !myTurn() || alive(u) === 0) return { reach: null, targets: null };
   return {
     reach: u.moved ? null : reachable(app.map, app.state.units, u, opts()),
-    targets: u.attacked ? null : attackTargets(app.state.units, u, opts()),
+    targets: null, // si combatte solo con «Dai battaglia»
   };
 }
 
@@ -425,10 +428,7 @@ $('#cardbar').addEventListener('click', e => {
   if (tinfo) { e.stopPropagation(); const m = $('#hero-modal'); m.innerHTML = troopCardHTML(tinfo.dataset.troopInfo); m.hidden = false; return; }
   const info = e.target.closest('[data-hero-info]');
   if (info) { e.stopPropagation(); showHero(info.dataset.heroInfo); return; }
-  if (e.target.closest('[data-hero-use]')) {
-    const h = HEROES[app.state.heroes[app.side]];
-    send({ type: 'hero' }); toast(`${h.name}: «${h.active.name}»!`); return;
-  }
+  if (e.target.closest('[data-hero-use]')) { sendPrepare({ use: 'hero' }); return; }
   const st = e.target.closest('[data-stack-type]');
   if (st) {
     const ids = app.state.units.filter(u => u.side === (app.side === 'blue' ? 'blue' : 'red') && u.type === st.dataset.stackType && alive(u) > 0).map(u => u.id);
@@ -503,6 +503,7 @@ function blockReason() {
   if (app.side === 'spectator') return { text: 'Sei spettatore: puoi solo guardare la battaglia.' };
   if (s.phase === 'waiting') return { text: `Gli ordini sono bloccati finché non arriva l'avversario. Condividi il codice <b>${s.code}</b> oppure gioca contro il computer.`, bot: true };
   if (s.phase === 'ended') return { text: `La battaglia è finita: vince l'esercito <b>${SIDE_NAME[s.winner]}</b>.` };
+  if (stageOf() !== 'facing') return { text: flowStatusText(), flow: true };
   if (s.active !== app.side) return { text: `Turno di <b>${SIDE_NAME[s.active]}</b>${s.bot === s.active ? ' (il computer sta giocando…)' : ''}: attendi che finisca.` };
   return null;
 }
@@ -514,18 +515,18 @@ function renderMapHud() {
   const block = blockReason();
   const g = groupUnits();
   if (block) {
-    st.className = 'blocked';
+    st.className = block.flow ? 'mine' : 'blocked';
     st.innerHTML = `<span class="ms-ico">⏳</span><span>${block.text}</span>${block.bot ? '<button class="ms-bot" id="ms-bot">♞ Gioca contro il computer</button>' : ''}`;
     const b = $('#ms-bot'); if (b) b.onclick = () => socket.emit('game:addBot', res => { if (!res.ok) toast(res.error); });
   } else {
     const fresh = s.units.filter(u => u.side === app.side && alive(u) > 0 && !(u.moved && u.attacked)).length;
     st.className = 'mine';
     st.innerHTML = `<span class="ms-ico">⚔</span><span><b>Turno ${s.turn}: tocca a te!</b> ${g.length ? 'Scegli un ordine qui sotto per i plotoni selezionati.'
-      : fresh ? 'Seleziona i tuoi plotoni (clic su una pedina o trascina un riquadro), oppure premi <b>Attacca</b> per tutto l\'esercito.'
-      : 'Tutti i plotoni hanno agito: premi <b>Fine turno</b>.'}</span>`;
+      : fresh ? 'Manovra i tuoi plotoni (clic su una pedina o trascina un riquadro) e quando sei pronto premi <b>Dai battaglia</b>.'
+      : 'Premi <b>Dai battaglia</b> o <b>Fine turno</b>.'}</span>`;
   }
   const foe = !g.length && selUnit() && selUnit().side !== app.side ? selUnit() : null;
-  if (!g.length && !foe) { bar.hidden = true; return; }
+  if ((!g.length && !foe) || stageOf() !== 'facing') { bar.hidden = true; return; }
   bar.hidden = false;
   if (foe) {
     bar.innerHTML = `<div class="mo-title"><span class="es-side ${foe.side}">${SIDE_NAME[foe.side]}</span> ${typeName(foe.type)} · ${alive(foe)}/${foe.men.length} uomini</div>
@@ -540,7 +541,7 @@ function renderMapHud() {
   const btn = (id, icon, label, n, verb, cls = '') => `<button data-mo="${id}" class="${cls}" ${!block && n ? '' : 'disabled'}><span>${icon} ${label}</span><small>${why(n, verb) || `${n} ${n === 1 ? 'plotone' : 'plotoni'}`}</small></button>`;
   bar.innerHTML = `<div class="mo-title">${g.length === 1 ? `${unitInfo(g[0]).name} · ${alive(g[0])}/${g[0].men.length} uomini` : `${g.length} plotoni selezionati · ${g.reduce((a, u) => a + alive(u), 0)} uomini`}</div>
     <div class="mo-btns">
-      ${btn('attacca', '⚔', 'Attacca', ready.length, 'combattuto', 'mo-attack')}
+      <button data-mo="attacca" class="mo-attack" ${block ? 'disabled' : ''} title="Dichiara battaglia con tutto l'esercito"><span>⚔ Dai battaglia</span><small>tutto l'esercito</small></button>
       ${btn('muovi', '➜', 'Avanza', movable.length, 'mosso')}
       ${btn('ritirati', '↩', 'Ritirati', movable.length, 'mosso')}
       <button data-mo="schiera" ${block ? 'disabled' : ''} title="Scegli come disporre i plotoni selezionati"><span>⛉ Schiera</span><small>schieramenti</small></button>
@@ -611,7 +612,7 @@ function refresh() {
   renderCardbar({ commander: $('#commander-slot'), troops: $('#troop-cards'), special: $('#special-slots') }, s, app.side, app.sel);
   $('#special-panel').hidden = app.side === 'spectator';
   if (app.sel.cardUid && !s.hands[app.side]?.some(c => c.uid === app.sel.cardUid)) app.sel.cardUid = null;
-  renderGameInfo(); renderEnemy(); renderTactics(); renderSelection(); renderArmy(); renderLog(); renderHexInfo(); renderBattleLast(); renderMapHud(); maybeShowVictory();
+  renderGameInfo(); renderEnemy(); renderTactics(); renderSelection(); renderArmy(); renderLog(); renderHexInfo(); renderBattleLast(); renderMapHud(); renderFlow(); maybeShowVictory();
   $('#btn-endturn').disabled = !myTurn();
   if (!localStorage.getItem('bs-help-seen') && !app.helpShown) { app.helpShown = true; showHelp(); }
 }
@@ -689,13 +690,83 @@ function giveOrder(tactic) {
 // pulsante principale: attacca l'esercito nemico (con il gruppo selezionato o con tutti)
 function renderAttackButton() {
   const b = $('#btn-attack');
-  const s = app.state;
-  const list = ready(orderUnits());
-  const g = orderUnits();
-  b.disabled = !myTurn() || !list.length;
-  b.innerHTML = `⚔ Attacca <small>${!myTurn() ? (s.phase === 'waiting' ? 'attendi l\'avversario' : 'non è il tuo turno') : !list.length ? 'hanno già combattuto' : g ? (g.length === 1 ? 'con il plotone' : `con ${list.length} plotoni`) : list.length < app.state.units.filter(u => u.side === app.side && alive(u) > 0).length ? `con i ${list.length} plotoni pronti` : 'con tutto l\'esercito'}</small>`;
+  const s = app.state, st = stageOf();
+  b.disabled = !myTurn();
+  const sub = st === 'deploy' ? 'fase 3: schieramenti' : st === 'prepare' ? 'fase 4: poteri e carte'
+    : !isPlayer() ? 'spettatore' : s.phase === 'waiting' ? 'attendi l\'avversario' : s.phase !== 'playing' ? 'battaglia finita'
+    : s.active !== app.side ? 'non è il tuo turno' : 'scegli schieramento, poi potere o carta';
+  b.innerHTML = `⚔ Dai battaglia <small>${sub}</small>`;
 }
-$('#btn-attack').onclick = () => giveOrder('attacca');
+$('#btn-attack').onclick = () => send({ type: 'challenge' });
+
+// ------------------------------------------------------------------ battaglia in 5 fasi
+const FLOW_STEPS = ['Si fronteggiano', 'Dai battaglia', 'Schieramento', 'Potere o carta', 'Scontro'];
+let flowPick = null; // fase 4: { use, cardUid, unitId } in costruzione
+let flowFolded = false;
+function flowStatusText() {
+  const s = app.state, P = s.pending, me = app.side, foe = me === 'red' ? 'blue' : 'red';
+  const st = stageOf();
+  const key = st === 'deploy' ? 'deploy' : 'prepare';
+  const what = st === 'deploy' ? 'lo schieramento' : 'potere o carta';
+  if (!isPlayer()) return `<b>${SIDE_NAME[P.challenger]} ha dato battaglia.</b> I comandanti scelgono ${what}…`;
+  if (!P[key][me]) return `<b>${P.challenger === me ? 'Hai dato battaglia!' : `${SIDE_NAME[P.challenger]} ti dà battaglia!`}</b> Scegli ${what} nel riquadro sulla mappa.`;
+  return `Scelta fatta. In attesa di <b>${SIDE_NAME[foe]}</b>${s.bot === foe ? ' (computer)' : ''}…`;
+}
+function sendPrepare(choice) {
+  if (stageOf() !== 'prepare' || !isPlayer() || app.state.pending.prepare[app.side]) { toast('Il potere dell\'eroe e le carte si usano nella fase 4, dopo «Dai battaglia».'); return; }
+  socket.emit('action', { type: 'prepare', ...choice }, res => { if (!res.ok) { toast(res.error); sound.play('error'); } else sound.play('move'); });
+  flowPick = null;
+}
+function renderFlow() {
+  const s = app.state, el = $('#flow-panel');
+  const st = stageOf();
+  const stepIdx = s.phase !== 'playing' ? -1 : st === 'deploy' ? 2 : st === 'prepare' ? 3 : 0;
+  const strip = `<ol class="fl-steps">${FLOW_STEPS.map((t, i) => `<li class="${i === stepIdx ? 'on' : i < stepIdx ? 'done' : ''}"><b>${i + 1}</b>${t}</li>`).join('')}</ol>`;
+  $('#flow-strip').innerHTML = s.phase === 'playing' ? strip : '';
+  if (st === 'facing' || s.phase !== 'playing') { el.hidden = true; flowPick = null; return; }
+  const P = s.pending, me = app.side, key = st === 'deploy' ? 'deploy' : 'prepare';
+  const who = x => `<span class="fl-who ${x}">${SIDE_NAME[x]}${s.bot === x ? ' <em>(computer)</em>' : ''}: ${P[key][x] ? '<b>✓ ha scelto</b>' : '<i>sta scegliendo…</i>'}</span>`;
+  const head = `<div class="fl-head"><button class="fl-fold" data-fold title="Riduci o apri il riquadro per vedere il campo">${flowFolded ? '▴ Apri' : '▾ Riduci'}</button><h3>${st === 'deploy' ? '③ Scegli lo schieramento' : '④ Potere dell\'eroe o carta bonus'}</h3>
+    <p>${SIDE_NAME[P.challenger]} ha dato battaglia. ${st === 'deploy' ? 'Le scelte restano segrete e si rivelano insieme.' : 'Uno solo dei due: il potere dell\'eroe (una volta per partita) o una carta della mano. Poi inizia lo scontro.'}</p>
+    <div class="fl-status">${who('red')}${who('blue')}</div></div>`;
+  let body = '';
+  const done = !isPlayer() || P[key][me];
+  if (done) body = `<p class="fl-wait">${isPlayer() ? 'Scelta fatta: in attesa dell\'avversario…' : 'Stai guardando la battaglia.'}</p>`;
+  else if (st === 'deploy') {
+    body = `<div class="fl-grid">${Object.values(FORMATIONS).map(f => `<button class="fl-opt" data-deploy="${f.id}">${formationSVG(f.id)}<b>${f.icon} ${f.name}</b><small title="${f.description} ${f.effects.join(' · ')}">${f.effects.join(' · ')}</small></button>`).join('')}
+      <button class="fl-opt keep" data-deploy="keep"><span class="fl-keep">⟲</span><b>Resta come sei</b><small>Mantieni la disposizione attuale${(() => { const f = formationOf(s.units.filter(u => u.side === me && alive(u) > 0)); return ` (${f.name.toLowerCase()})`; })()}</small></button></div>`;
+  } else {
+    const heroId = s.heroes?.[me], h = HEROES[heroId];
+    const cmd = s.units.find(u => u.side === me && u.type === 'comandante');
+    const heroOk = h && !s.heroUsed[me] && cmd && alive(cmd) > 0;
+    const hand = s.hands[me] ?? [];
+    const pick = flowPick ?? {};
+    const card = pick.use === 'card' ? hand.find(c => c.uid === pick.cardUid) : null;
+    const sc = card && SPECIAL_CARDS[card.card];
+    const eligible = sc?.target === 'unit' ? s.units.filter(u => u.side === me && u.type !== 'comandante' && (alive(u) > 0 || sc.id === 'cerusico')
+      && (!sc.cavalryOnly || typeInfo(u.type).mounted) && (!sc.archerOnly || u.type === 'arciere')) : [];
+    const ready = pick.use === 'hero' || pick.use === 'none' || (card && (sc.target === 'army' || pick.unitId));
+    body = `<div class="fl-grid prep">
+      <button class="fl-opt hero ${pick.use === 'hero' ? 'sel' : ''}" data-prep="hero" ${heroOk ? '' : 'disabled'}><span class="fl-ico">✦</span><b>${h ? h.active.name : 'Potere dell\'eroe'}</b><small>${!h ? '' : s.heroUsed[me] ? 'Già usato in questa partita.' : h.active.text}</small></button>
+      ${hand.map(c => { const x = SPECIAL_CARDS[c.card]; return `<button class="fl-opt ${pick.cardUid === c.uid ? 'sel' : ''}" data-prep="card" data-card="${c.uid}"><span class="fl-ico">${x.icon}</span><b>${x.name}</b><small>${x.text}</small></button>`; }).join('')}
+      <button class="fl-opt keep ${pick.use === 'none' ? 'sel' : ''}" data-prep="none"><span class="fl-ico">—</span><b>Nessuno</b><small>Si combatte così, tenendo potere e carte per dopo.</small></button></div>
+      ${sc?.target === 'unit' ? `<div class="fl-units"><span>Su quale plotone?</span>${eligible.length ? eligible.map(u => `<button class="${pick.unitId === u.id ? 'sel' : ''}" data-prep-unit="${u.id}">${troopIconSVG(u.type, 18)} ${typeName(u.type).replace('Fanteria pesante — ', '')} <small>${alive(u)}/${u.men.length}</small></button>`).join('') : '<i>nessun plotone adatto</i>'}</div>` : ''}
+      <div class="fl-confirm"><button class="primary" data-prep-go ${ready ? '' : 'disabled'}>⚔ Conferma e combatti</button></div>`;
+  }
+  el.innerHTML = head + body;
+  el.classList.toggle('folded', flowFolded);
+  el.hidden = false;
+}
+$('#flow-panel').addEventListener('click', e => {
+  if (e.target.closest('[data-fold]')) { flowFolded = !flowFolded; renderFlow(); return; }
+  const d = e.target.closest('[data-deploy]');
+  if (d) { socket.emit('action', { type: 'deploy', formation: d.dataset.deploy }, res => { if (!res.ok) toast(res.error); else sound.play('move'); }); return; }
+  const p = e.target.closest('[data-prep]');
+  if (p && !p.disabled) { flowPick = p.dataset.prep === 'card' ? { use: 'card', cardUid: p.dataset.card } : { use: p.dataset.prep }; renderFlow(); return; }
+  const u = e.target.closest('[data-prep-unit]');
+  if (u) { flowPick = { ...flowPick, unitId: u.dataset.prepUnit }; renderFlow(); return; }
+  if (e.target.closest('[data-prep-go]') && flowPick) sendPrepare(flowPick);
+});
 
 // riepilogo dell'eroe avversario e del suo esercito (in alto a destra)
 const enemyArt = {};
@@ -771,17 +842,15 @@ function renderSelection() {
   let cp = '';
   if (card) {
     const sc = SPECIAL_CARDS[card.card];
-    const can = u && u.side === app.side && myTurn();
     cp = `<h3>Carta scelta</h3><b>${sc.icon} ${sc.name}</b><p>${sc.text}</p>
-      <button id="btn-play-card" class="primary" ${can ? '' : 'disabled'}>Gioca su ${u ? typeName(u.type) : '…'}</button>
-      ${can ? '' : '<p class="muted">Seleziona prima un tuo plotone (nel tuo turno).</p>'}`;
+      <p class="muted">Le carte si giocano in battaglia: dopo «Dai battaglia» e la scelta dello schieramento, nella fase <b>Potere o carta</b> (una per battaglia).</p>`;
   }
   $('#card-play').innerHTML = cp; $('#card-play').hidden = !card;
   $('#cards-badge').textContent = app.state.hands[app.side]?.length ?? '';
   if (!u) html += '<p class="muted">Seleziona un plotone sulla mappa o dalla sua carta in alto.</p>';
   el.innerHTML = html;
   const b = $('#btn-play-card');
-  if (b) b.onclick = () => { send({ type: 'card', cardUid: card.uid, unitId: u.id }); app.sel.cardUid = null; };
+
 }
 
 function renderHexInfo() {

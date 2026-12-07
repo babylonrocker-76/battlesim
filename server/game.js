@@ -36,6 +36,8 @@ export class Game {
     this.lastBattle = null;
     this.battles = { red: 0, blue: 0 };
     this.endReason = null;
+    this.stage = 'facing';   // fasi della battaglia: facing → deploy → prepare → (scontro) → facing
+    this.pending = null;
     this.createdAt = Date.now();
     this.setupArmies();
   }
@@ -104,27 +106,14 @@ export class Game {
     return free;
   }
 
-  // turno del computer: attacca con tutto l'esercito, poi passa
+  // turno del computer: dà battaglia (le scelte delle fasi 3 e 4 le fa botChoices)
   playBot() {
-    const side = this.bot;
-    if (!side || this.phase !== 'playing' || this.active !== side) return null;
-    let result = null;
-    let ids;
-    // il computer si schiera una volta, a inizio battaglia (la recluta resta in linea)
-    if (!this.botFormed && !(this.training && DIFFICULTIES[this.training.difficulty]?.piecemeal)) {
-      this.botFormed = true;
-      const f = botFormation(this.units.filter(u => u.side === side), this.units.filter(u => u.side !== side));
-      if (f !== 'linea') try { this.formation(side, f); } catch { /* nessun plotone libero */ }
-    }
-    // in allenamento, la recluta manda avanti solo una parte dell'esercito alla volta
-    if (this.training && DIFFICULTIES[this.training.difficulty]?.piecemeal) {
-      const ready = this.units.filter(u => u.side === side && aliveMen(u) > 0 && !u.attacked && u.type !== 'comandante');
-      const k = Math.max(1, Math.ceil(ready.length / 2));
-      ids = ready.sort(() => Math.random() - 0.5).slice(0, k).map(u => u.id);
-    }
-    try { result = this.battle(side, ids); } catch { /* nessun plotone disponibile */ }
-    if (this.phase === 'playing') this.endTurn(side);
-    return result;
+    const side = this.active;
+    if (!this.isBot(side) || this.phase !== 'playing' || (this.stage ?? 'facing') !== 'facing') return null;
+    this.botResult = null;
+    try { this.challenge(side); } catch { this.endTurn(side); return null; }
+    const r = this.botResult; this.botResult = null;
+    return r;
   }
 
   setupCampaignArmies(sides) {
@@ -202,6 +191,9 @@ export class Game {
   }
 
   action(side, a) {
+    if ((this.stage ?? 'facing') !== 'facing' && !['deploy', 'prepare'].includes(a.type)) throw new Error('La battaglia è iniziata: completa la fase in corso');
+    if (['card', 'hero', 'attack', 'battle'].includes(a.type)) throw new Error('Carte e poteri si usano dopo «Dai battaglia», nella fase Potere o carta');
+    if (a.type === 'order' && (a.tactic === 'attacca' || a.tactic === 'battaglia')) return this.challenge(side);
     switch (a.type) {
       case 'move': return this.move(side, a.unitId, a.col, a.row);
       case 'attack': return this.attack(side, a.unitId, a.targetId);
@@ -211,6 +203,9 @@ export class Game {
       case 'order': return this.order(side, a.tactic, a.unitIds ?? (a.unitId ? [a.unitId] : null));
       case 'battle': return this.battle(side, a.unitIds);
       case 'formation': return this.formation(side, a.formation, a.unitIds);
+      case 'challenge': return this.challenge(side);
+      case 'deploy': return this.chooseDeploy(side, a.formation);
+      case 'prepare': return this.choosePrepare(side, a);
       default: throw new Error('Azione sconosciuta');
     }
   }
@@ -366,6 +361,206 @@ export class Game {
     return null;
   }
 
+  // ------------------------------------------------------------ BATTAGLIA IN 5 FASI
+  // 1. facing  : gli eserciti si fronteggiano; il giocatore di turno può manovrare
+  // 2. challenge: il giocatore di turno sceglie «Dai battaglia»
+  // 3. deploy  : ciascuno sceglie lo schieramento (scelte segrete, rivelate insieme)
+  // 4. prepare : ciascuno può usare il potere dell'eroe O giocare una carta (segreto)
+  // 5. scontro : battaglia campale con tutti i plotoni, poi il turno passa
+  isBot(side) { return side === this.bot || !!this.bots?.includes(side); }
+
+  challenge(side) {
+    this.check(side);
+    if ((this.stage ?? 'facing') !== 'facing') throw new Error('La battaglia è già stata dichiarata');
+    if (!this.units.some(u => u.side !== side && aliveMen(u) > 0)) throw new Error('Nessun nemico in campo');
+    this.stage = 'deploy';
+    this.pending = { challenger: side, deploy: {}, prepare: {} };
+    this.addLog(`${SIDE_NAME[side]} dà battaglia! Ciascuno sceglie lo schieramento.`, 'turn');
+    this.botChoices();
+    return null;
+  }
+
+  checkStage(side, stage) {
+    if (this.phase !== 'playing') throw new Error('La partita non è in corso');
+    if (!SIDES.includes(side)) throw new Error('Gli spettatori non combattono');
+    if (this.stage !== stage) throw new Error('Non è questa la fase della battaglia');
+  }
+
+  // fase 3: schieramento ('keep' = si resta come si è)
+  chooseDeploy(side, formation) {
+    this.checkStage(side, 'deploy');
+    if (this.pending.deploy[side]) throw new Error('Hai già scelto lo schieramento');
+    if (formation !== 'keep' && !FORMATIONS[formation]) throw new Error('Schieramento sconosciuto');
+    this.pending.deploy[side] = formation;
+    if (!SIDES.every(s => this.pending.deploy[s])) return null;
+    for (const s of SIDES) {
+      const f = this.pending.deploy[s];
+      if (f === 'keep') continue;
+      const list = this.units.filter(u => u.side === s && aliveMen(u) > 0);
+      for (const p of placeFormation(this.map, this.units, list, f)) Object.assign(this.unit(p.id), { col: p.col, row: p.row, role: p.role, formation: f });
+    }
+    const fname = s => (this.pending.deploy[s] === 'keep' ? 'resta com\'è' : FORMATIONS[this.pending.deploy[s]].name.toLowerCase());
+    this.addLog(`Schieramenti: Rosso ${fname('red')}, Blu ${fname('blue')}. Ora poteri e carte.`, 'order');
+    this.stage = 'prepare';
+    this.botChoices();
+    return null;
+  }
+
+  // fase 4: { use: 'hero' | 'card' | 'none', cardUid, unitId }
+  choosePrepare(side, a) {
+    this.checkStage(side, 'prepare');
+    if (this.pending.prepare[side]) throw new Error('Hai già fatto la tua scelta');
+    const use = a.use ?? 'none';
+    if (use === 'hero' && this.heroUsed[side]) throw new Error('Il potere dell\'eroe è già stato usato');
+    if (use === 'hero' && !this.units.some(u => u.side === side && u.type === 'comandante' && aliveMen(u) > 0)) throw new Error('Il comandante non è in campo');
+    if (use === 'card') this.validateCard(side, a.cardUid, a.unitId);
+    if (!['hero', 'card', 'none'].includes(use)) throw new Error('Scelta non valida');
+    this.pending.prepare[side] = { use, cardUid: a.cardUid ?? null, unitId: a.unitId ?? null };
+    if (!SIDES.every(s => this.pending.prepare[s])) return null;
+    return this.fight();
+  }
+
+  validateCard(side, cardUid, unitId) {
+    const c = this.hands[side].find(x => x.uid === cardUid);
+    if (!c) throw new Error('Carta non disponibile');
+    const card = SPECIAL_CARDS[c.card];
+    if (card.target !== 'unit') return card;
+    const u = this.unit(unitId);
+    if (!u || u.side !== side || aliveMen(u) === 0 && card.id !== 'cerusico') throw new Error('Scegli un tuo plotone per la carta');
+    if (card.cavalryOnly && !unitInfo(u).mounted) throw new Error('Carta utilizzabile solo dalla cavalleria');
+    if (card.archerOnly && u.type !== 'arciere') throw new Error('Carta utilizzabile solo dagli arcieri');
+    return card;
+  }
+
+  // fase 5: si rivelano le scelte e si combatte
+  fight() {
+    const P = this.pending, side = P.challenger;
+    const reveal = {};
+    for (const s of SIDES) {
+      const ch = P.prepare[s];
+      const f = P.deploy[s];
+      reveal[s] = { formation: f, use: ch.use };
+      if (ch.use === 'hero') { reveal[s].text = this.applyHero(s); reveal[s].name = HEROES[this.heroes[s]].active.name; }
+      if (ch.use === 'card') { const r = this.applyCard(s, ch.cardUid, ch.unitId); Object.assign(reveal[s], r); }
+    }
+    this.checkVictory();
+    let result = null;
+    if (this.phase === 'playing') {
+      for (const u of this.units) if (u.side === side) u.attacked = false;
+      result = this.battle(side);
+      result.reveal = reveal;
+      if (this.lastBattle) this.lastBattle.reveal = reveal;
+    }
+    // gli effetti valgono solo per questa battaglia
+    for (const s of SIDES) {
+      for (const k of ['cavalryCharge', 'ambush', 'ambushDefense', 'reserves', 'surprise', 'battleCry', 'forcedMarch']) delete this.sideEffects[s][k];
+      for (const u of this.units) if (u.side === s) { delete u.effects.attackBonus; delete u.effects.acBonus; delete u.effects.rangeBonus; }
+    }
+    this.stage = 'facing';
+    this.pending = null;
+    if (this.phase === 'playing') this.endTurn(side);
+    return result;
+  }
+
+  applyCard(side, cardUid, unitId) {
+    const card = this.validateCard(side, cardUid, unitId);
+    const hand = this.hands[side];
+    hand.splice(hand.findIndex(c => c.uid === cardUid), 1);
+    const u = card.target === 'unit' ? this.unit(unitId) : null;
+    const fx = this.sideEffects[side];
+    let extra = '';
+    switch (card.id) {
+      case 'carica': u.effects.attackBonus = (u.effects.attackBonus ?? 0) + 3; break;
+      case 'pioggia_frecce': u.effects.attackBonus = (u.effects.attackBonus ?? 0) + 2; break;
+      case 'muro_scudi': u.effects.acBonus = (u.effects.acBonus ?? 0) + 2; break;
+      case 'grido': fx.battleCry = true; break;
+      case 'marcia_forzata': fx.forcedMarch = true; break;
+      case 'cerusico': {
+        const info = unitInfo(u);
+        let pts = rollDice('2d6');
+        extra = ` (+${pts} PV)`;
+        for (let j = 0; j < u.men.length && pts > 0; j++) if (u.men[j] > 0 && u.men[j] < info.hp) { const d = Math.min(pts, info.hp - u.men[j]); u.men[j] += d; pts -= d; }
+        const dead = u.men.findIndex(h => h === 0);
+        if (pts > 0 && dead >= 0) u.men[dead] = Math.min(info.hp, pts);
+        break;
+      }
+    }
+    this.addLog(`${SIDE_NAME[side]} gioca «${card.name}»${u ? ` su ${typeName(u.type)}` : ''}${extra}.`, 'card');
+    return { card: card.id, name: card.name, icon: card.icon, unitType: u?.type ?? null, text: card.text + extra };
+  }
+
+  // potere dell'eroe nella fase 4 (effetti per la battaglia imminente)
+  applyHero(side) {
+    const hero = HEROES[this.heroes[side]];
+    const cmd = this.units.find(u => u.side === side && u.type === 'comandante');
+    const fx = this.sideEffects[side];
+    let extra = '';
+    switch (hero.id) {
+      case 'bande_nere': fx.cavalryCharge = true; break;
+      case 'acuto': fx.ambush = true; fx.ambushDefense = true; break;
+      case 'gattamelata': fx.surprise = true; break;
+      case 'sforza': {
+        fx.reserves = true;
+        const ids = Object.keys(SPECIAL_CARDS), hand = this.hands[side];
+        let n = 0;
+        while (hand.length < HAND_SIZE) hand.push({ uid: `${side}-r${Date.now()}-${n++}`, card: ids[Math.floor(Math.random() * ids.length)] });
+        if (n) extra = ` (${n} nuove carte)`;
+        break;
+      }
+      case 'colleoni': {
+        const hits = [];
+        for (const e of this.units) {
+          if (e.side === side || aliveMen(e) === 0 || distance(e, cmd) > 6) continue;
+          const ac = unitInfo(e).armorClass + terrainInfo(this.map.terrain[e.row * this.map.cols + e.col]).defense;
+          let killed = 0;
+          for (let i = 0; i < 4; i++) {
+            const d20 = 1 + Math.floor(Math.random() * 20);
+            if (d20 === 20 || (d20 !== 1 && d20 + 3 >= ac)) {
+              const j = e.men.findIndex(h => h > 0);
+              if (j >= 0) { e.men[j] = Math.max(0, e.men[j] - rollDice('1d8')); if (!e.men[j]) killed++; }
+            }
+          }
+          if (killed) hits.push(`${typeName(e.type)} −${killed}`);
+        }
+        extra = hits.length ? `: ${hits.join(', ')}` : ': nessun caduto';
+        break;
+      }
+    }
+    this.heroUsed[side] = true;
+    this.addLog(`${hero.name} usa «${hero.active.name}»${extra}!`, 'hero');
+    return hero.active.text + extra;
+  }
+
+  // scelte del computer nelle fasi 3 e 4
+  botChoices() {
+    for (const s of SIDES) {
+      if (!this.isBot(s) || this.phase !== 'playing') continue;
+      const foe = s === 'red' ? 'blue' : 'red';
+      const easy = this.training && DIFFICULTIES[this.training.difficulty]?.piecemeal;
+      if (this.stage === 'deploy' && !this.pending.deploy[s]) {
+        const f = easy ? 'linea' : botFormation(this.units.filter(u => u.side === s), this.units.filter(u => u.side === foe));
+        this.chooseDeploy(s, f);
+      } else if (this.stage === 'prepare' && !this.pending.prepare[s]) {
+        const r = this.chooseBotPrepare(s, easy);
+        if (r) this.botResult = r;
+      }
+    }
+  }
+
+  chooseBotPrepare(side, easy) {
+    const own = this.units.filter(u => u.side === side && aliveMen(u) > 0);
+    const cmdAlive = own.some(u => u.type === 'comandante');
+    if (easy) return this.choosePrepare(side, { use: 'none' });
+    if (!this.heroUsed[side] && cmdAlive && (this.battles[side] >= 1 || Math.random() < 0.5)) return this.choosePrepare(side, { use: 'hero' });
+    const hand = this.hands[side];
+    const pick = (id, f) => { const c = hand.find(x => x.card === id); const u = f ? own.filter(f).sort((a, b) => aliveMen(b) - aliveMen(a))[0] : null; return c && (!f || u) ? { use: 'card', cardUid: c.uid, unitId: u?.id } : null; };
+    const hurt = own.filter(u => u.type !== 'comandante' && u.men.some(h => h < unitInfo(u).hp)).sort((a, b) => aliveMen(a) - aliveMen(b))[0];
+    const choice = pick('carica', u => unitInfo(u).mounted && u.type !== 'comandante') ?? pick('marcia_forzata') ?? pick('grido')
+      ?? pick('pioggia_frecce', u => u.type === 'arciere') ?? pick('muro_scudi', u => u.type !== 'comandante')
+      ?? (hurt ? (c => c && { use: 'card', cardUid: c.uid, unitId: hurt.id })(hand.find(x => x.card === 'cerusico')) : null);
+    return this.choosePrepare(side, choice ?? { use: 'none' });
+  }
+
   // Tattiche di battaglia: ordine a un plotone (unitId) o a tutto l'esercito (unitId omesso)
   // Tattiche: ordine a un gruppo di plotoni (unitIds) o a tutto l'esercito (null).
   // «Attacca» = attacco all'esercito nemico con le regole della battaglia campale.
@@ -476,6 +671,9 @@ export class Game {
       players: Object.fromEntries(SIDES.map(s => [s, this.players[s] && { name: this.players[s].name, connected: this.players[s].connected }])),
       units: this.units, hands: this.hands,
       heroes: this.heroes, heroUsed: this.heroUsed, sideEffects: this.sideEffects,
+      stage: this.stage ?? 'facing',
+      pending: this.pending ? { challenger: this.pending.challenger,
+        deploy: Object.fromEntries(SIDES.map(x => [x, !!this.pending.deploy[x]])), prepare: Object.fromEntries(SIDES.map(x => [x, !!this.pending.prepare[x]])) } : null,
       lastBattle: this.lastBattle, bot: this.bot ?? null, battles: this.battles, endReason: this.endReason, log: this.log.slice(-80),
       campaign: this.campaign ? { code: this.campaign.code, place: this.campaign.place } : null,
       training: this.training ?? null,

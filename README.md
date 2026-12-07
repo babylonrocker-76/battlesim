@@ -22,11 +22,15 @@ Senza Docker (Node 20+): `npm install && npm start`.
 1. Il primo giocatore inserisce il nome, sceglie uno scenario e clicca **Crea partita**.
 2. Condivide il **codice partita** (o il link `?partita=CODICE`) con l'avversario,
    che lo inserisce in **Unisciti**. Chi arriva dopo entra come spettatore.
-3. A turno: seleziona un plotone (dalla mappa o dalla sua carta), clicca un esagono
-   evidenziato per muovere, un nemico cerchiato per attaccare
-   (rosso = mischia, arancio tratteggiato = tiro). Poi **Fine turno**.
-4. Le carte speciali (5 slot) si giocano selezionando carta + plotone.
-5. Vince chi uccide il comandante avversario o ne distrugge tutti i plotoni.
+3. La battaglia si svolge in **5 fasi**:
+   1. **Gli eserciti si fronteggiano.** Chi è di turno può manovrare: selezionare un plotone, cliccare un esagono illuminato per muoverlo, usare Avanza, Ritirati o Schiera su un gruppo. Può anche passare con **Fine turno**.
+   2. **Dai battaglia.** Chi è di turno preme il pulsante dorato e sfida l'esercito nemico.
+   3. **Schieramento.** Ciascuno sceglie lo schieramento di tutto l'esercito, oppure *Resta come sei*. Le scelte sono segrete e si rivelano insieme: le truppe si dispongono sul campo.
+   4. **Potere o carta.** Ciascuno può usare *una* sola cosa: il potere del suo eroe (una volta per partita) oppure una carta bonus della mano (alcune vanno giocate su un plotone). Anche questa scelta è segreta.
+   5. **Scontro.** È la battaglia campale con tutti i plotoni (iniziativa e 3 scontri simultanei). Il rapporto mostra schieramenti, poteri e carte di entrambi, e poi il turno passa all'altro.
+
+   Contro il computer, il computer sceglie subito e attende la tua scelta.
+4. Vince chi uccide il comandante avversario o ne distrugge tutti i plotoni.
 
 Ricaricando la pagina si rientra nella stessa partita (token nel browser).
 Il gioco funziona anche aprendolo da un altro computer della rete: `http://IP-DEL-SERVER:5000`.
@@ -150,13 +154,24 @@ I PV sono per singolo uomo.
 
 **Provvisori** (da definire): movimento, gittata degli arcieri (4), comandante
 (CA 15, 1d8+1, 12 PV, 5 uomini di scorta, aura +1), quantità dell'esercito iniziale,
-effetti dei terreni (`shared/terrain.js`) e delle carte speciali (`shared/specialCards.js`).
+effetti dei terreni (`shared/terrain.js`) e delle carte bonus (`shared/specialCards.js`).
+
+Le **carte bonus** sono 5 per giocatore e se ne gioca una per battaglia, nella fase 4:
+
+| Carta | Effetto |
+|---|---|
+| Carica! | +3 al colpire a un plotone di cavalleria |
+| Muro di scudi | +2 CA a un plotone |
+| Pioggia di frecce | +2 al colpire a un plotone di arcieri |
+| Grido di battaglia | +1 al colpire per tutto l'esercito nel 1° scontro |
+| Marcia forzata | +3 all'iniziativa |
+| Cerusico | cura 2d6 PV a un plotone |
 
 ## Eroi — capitani di ventura (`shared/heroes.js`)
 
 Ogni giocatore sceglie un eroe nella lobby (due giocatori non possono avere lo stesso):
 l'eroe è il comandante dell'esercito. Ha statistiche proprie, un **bonus passivo** e
-un'**abilità attiva** utilizzabile una volta per battaglia (pulsante sulla sua carta).
+un'**abilità attiva**, da usare una volta per partita nella fase 4 della battaglia (*Potere o carta*). Il suo effetto vale per quella battaglia.
 Galleria: `http://localhost:5000/eroi.html`.
 
 | Eroe | Passivo | Abilità (1 volta) |

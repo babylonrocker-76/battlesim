@@ -57,7 +57,8 @@ function campaignBattle(c) {
     games.set(g.code, g);
     if (!att.token && !def.token) { // due eserciti del computer: battaglia simulata subito
       let guard = 0;
-      while (g.phase === 'playing' && guard++ < 200) { g.bot = g.active; g.playBot(); }
+      g.bots = ['red', 'blue'];
+      while (g.phase === 'playing' && guard++ < 200) g.playBot();
     }
     setTimeout(() => broadcast(g), 0);
     return g.code;
@@ -66,7 +67,7 @@ function campaignBattle(c) {
 
 // turno dell'avversario computer, con una breve pausa per leggibilità
 function scheduleBot(g) {
-  if (!g.bot || g.phase !== 'playing' || g.active !== g.bot || g.botPending) return;
+  if (!g.bot || g.phase !== 'playing' || g.active !== g.bot || g.botPending || (g.stage ?? 'facing') !== 'facing') return;
   g.botPending = true;
   setTimeout(() => {
     g.botPending = false;

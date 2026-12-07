@@ -31,7 +31,7 @@ export const HEROES = {
     },
     active: {
       name: 'Carica delle Bande Nere',
-      text: 'Per questo turno tutta la tua cavalleria ha +3 all\'attacco e +2 movimento.',
+      text: 'In questa battaglia tutta la tua cavalleria ha +3 al colpire.',
     },
     lore: 'Figlio di Caterina Sforza, l\'ultimo grande condottiero italiano. Alla morte di papa Leone X listò a lutto le insegne: da allora le sue compagnie furono le Bande Nere.',
   },
@@ -51,7 +51,7 @@ export const HEROES = {
     },
     active: {
       name: 'Bombarde da campo',
-      text: 'Ogni plotone nemico entro 3 esagoni dal comandante subisce 4 tiri d20+3 (danno 1d8).',
+      text: 'Prima dello scontro ogni plotone nemico entro 6 esagoni dal comandante subisce 4 tiri d20+3 (danno 1d8).',
     },
     lore: 'Tra i primi a portare l\'artiglieria in campo aperto. Venezia gli dedicò il celebre monumento equestre del Verrocchio.',
   },
@@ -71,7 +71,7 @@ export const HEROES = {
     },
     active: {
       name: 'Imboscata nel bosco',
-      text: 'Per questo turno i tuoi plotoni nel bosco hanno +3 all\'attacco e +2 CA fino al tuo prossimo turno.',
+      text: 'In questa battaglia i tuoi arcieri hanno +2 al colpire e i plotoni nel bosco +3 al colpire e +2 CA.',
     },
     lore: 'Veterano della Guerra dei Cent\'anni, guidò la Compagnia Bianca e servì Firenze, che lo onorò con l\'affresco di Paolo Uccello in Santa Maria del Fiore.',
   },
@@ -91,7 +91,7 @@ export const HEROES = {
     },
     active: {
       name: 'Rinforzi di riserva',
-      text: 'Riempi tutti gli slot vuoti con nuove carte speciali; tutti i tuoi plotoni hanno +1 movimento in questo turno.',
+      text: 'Rinforzi freschi: in questa battaglia tutti i tuoi plotoni hanno +1 al colpire; e la mano di carte torna piena.',
     },
     lore: 'Da capitano di ventura a duca di Milano: maestro di manovra, vinse più con la strategia che con la forza.',
   },
@@ -111,7 +111,7 @@ export const HEROES = {
     },
     active: {
       name: 'Galeas per montes',
-      text: 'Tutti i tuoi plotoni che non hanno attaccato possono muovere di nuovo, con +2 movimento.',
+      text: 'Manovra a sorpresa: +3 all\'iniziativa e +1 CA a tutti i tuoi plotoni in questa battaglia.',
     },
     lore: 'Astuto e prudente, fece trasportare una flotta via terra fino al lago di Garda. Donatello lo ritrasse a cavallo a Padova.',
   },
@@ -156,6 +156,9 @@ export function heroAttackMods(unit, ctx, sideFx = {}) {
   if (h.id === 'acuto' && unit.type === 'arciere') mods.push({ label: 'Arcieri inglesi', value: 1 });
   if (sideFx.cavalryCharge && CAVALRY.includes(unit.type)) mods.push({ label: 'Carica delle Bande Nere', value: 3 });
   if (sideFx.ambush && ctx.attackerTerrain === 'forest') mods.push({ label: 'Imboscata', value: 3 });
+  if (sideFx.ambush && unit.type === 'arciere') mods.push({ label: 'Arcieri della Compagnia Bianca', value: 2 });
+  if (sideFx.reserves) mods.push({ label: 'Rinforzi di riserva', value: 1 });
+  if (sideFx.battleCry && ctx.clash === 1) mods.push({ label: 'Grido di battaglia', value: 1 });
   if (sideFx.training?.hit) mods.push({ label: `Allenamento: ${sideFx.training.name}`, value: sideFx.training.hit });
   return mods;
 }
@@ -169,6 +172,7 @@ export function heroDefenseMods(unit, ctx, sideFx = {}) {
     if (cmd && distance(cmd, unit) <= 2) parts.push({ label: 'Disciplina veneziana', value: 2 });
   }
   if (sideFx.ambushDefense && ctx.defenderTerrain === 'forest') parts.push({ label: 'Imboscata', value: 2 });
+  if (sideFx.surprise) parts.push({ label: 'Galeas per montes', value: 1 });
   if (sideFx.training?.ac) parts.push({ label: `Allenamento: ${sideFx.training.name}`, value: sideFx.training.ac });
   return parts;
 }

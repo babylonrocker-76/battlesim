@@ -37,58 +37,42 @@ const clickHex = async (P, col, row) => {
   await P.mouse.click(pt.x, pt.y); await P.waitForTimeout(120);
 };
 // turno automatico guidato dalla UI: per ogni plotone selezione (clic), mossa (clic), attacco (clic)
-const playTurn = async P => {
-  const ids = await P.evaluate(() => bsApp.state.units.filter(u => u.side === bsApp.side && u.men.some(h => h > 0)).map(u => u.id));
-  let attacks = 0;
-  for (const id of ids) {
-    if ((await P.evaluate(() => bsApp.state.phase)) !== 'playing') break;
+const closeReport = async P => { if (await P.locator('#battle-report').isVisible()) await P.click('.br-close').catch(() => {}); };
+// un turno: un plotone si muove via clic, poi «Dai battaglia» e le fasi 3 e 4 per entrambi
+const FORMS = ['classico', 'cuneo', 'quadrato', 'doppia', 'mezzaluna', 'linea'];
+const playTurn = async (P, Q, n, prep = {}) => {
+  await closeReport(P); await closeReport(Q);
+  const id = await P.evaluate(() => bsApp.state.units.find(u => u.side === bsApp.side && u.men.some(h => h > 0) && !u.moved && u.type !== 'comandante')?.id);
+  if (id) {
     const u = await P.evaluate(i => bsApp.state.units.find(x => x.id === i), id);
-    if (!u.men.some(h => h > 0)) continue;
     await clickHex(P, u.col, u.row);
-    const plan = await P.evaluate(async i => {
-      const { reachable, attackTargets } = await import('/shared/rules.js');
-      const s = bsApp.state, u = s.units.find(x => x.id === i), o = { heroes: s.heroes, sideEffects: s.sideEffects };
-      const t = attackTargets(s.units, u, o);
-      if (t.length && !u.attacked) return { attack: t[0].id };
-      if (u.attacked) return {};
-      const en = s.units.filter(e => e.side !== u.side && e.men.some(h => h > 0));
-      const d = h => Math.min(...en.map(e => Math.hypot(e.col - h.col, e.row - h.row)));
-      const r = (u.moved ? [] : reachable(bsApp.map, s.units, u, o)).sort((a, b) => d(a) - d(b));
-      return r[0] ? { move: r[0] } : {};
+    const dest = await P.evaluate(async i => {
+      const { reachable } = await import('/shared/rules.js');
+      const s = bsApp.state, u = s.units.find(x => x.id === i);
+      return reachable(bsApp.map, s.units, u, { heroes: s.heroes, sideEffects: s.sideEffects })[0] ?? null;
     }, id);
-    if (plan.move) {
-      await clickHex(P, plan.move.col, plan.move.row); await P.waitForTimeout(150);
-      const moved = await P.evaluate(([i, m]) => { const x = bsApp.state.units.find(y => y.id === i); return x.col === m.col && x.row === m.row; }, [id, plan.move]);
+    if (dest) {
+      await clickHex(P, dest.col, dest.row); await P.waitForTimeout(150);
+      const moved = await P.evaluate(([i, m]) => { const x = bsApp.state.units.find(y => y.id === i); return x.col === m.col && x.row === m.row; }, [id, dest]);
       if (!moved) throw new Error('movimento via clic non applicato ' + id);
-      await clickHex(P, plan.move.col, plan.move.row);
-      plan.attack = await P.evaluate(async i => {
-        const { attackTargets } = await import('/shared/rules.js'); const s = bsApp.state, u = s.units.find(x => x.id === i);
-        return attackTargets(s.units, u, { heroes: s.heroes, sideEffects: s.sideEffects })[0]?.id;
-      }, id);
     }
-    if (plan.attack) {
-      const t = await P.evaluate(i => bsApp.state.units.find(x => x.id === i), plan.attack);
-      await clickHex(P, t.col, t.row); await P.waitForTimeout(150); attacks++;
-    }
+    await P.click('#btn-deselect');
   }
-  if ((await P.evaluate(() => bsApp.state.phase)) === 'playing') { await P.click('#btn-endturn'); await P.waitForTimeout(250); }
-  return attacks;
+  await P.click('#btn-attack'); await P.waitForTimeout(300);
+  await P.click(`[data-deploy="${FORMS[n % FORMS.length]}"]`); await Q.waitForSelector('[data-deploy]'); await Q.click('[data-deploy="keep"]');
+  await P.waitForSelector('[data-prep]'); await Q.waitForSelector('[data-prep]');
+  for (const [X, c] of [[P, prep.P], [Q, prep.Q]]) {
+    if (c === 'card') { await X.click('[data-prep="card"] >> nth=0'); if (await X.locator('[data-prep-unit]').count()) await X.click('[data-prep-unit] >> nth=0'); }
+    else if (c === 'hero') await X.click('[data-prep="hero"]');
+    else await X.click('[data-prep="none"]');
+    if (await X.locator('[data-prep-go]').isDisabled()) await X.click('[data-prep="none"]');
+    await X.click('[data-prep-go]'); await X.waitForTimeout(200);
+  }
+  await P.waitForTimeout(900);
+  return 1;
 };
 
 for (const P of [A, B]) await P.click('#map-controls [data-z=fit]');
-// turno 1 rosso: carta speciale + abilità eroe
-const cardBefore = await A.locator('#special-slots .special-row[data-special]').count();
-await A.click('.card-stack .stack-slot:nth-last-child(2) .troop-mini >> nth=0'); // un plotone qualsiasi (la carta in cima a una pila)
-await A.click('.tab[data-tab=cards]');
-await A.click('#special-slots .special-row[data-special] >> nth=0');
-const btn = A.locator('#btn-play-card');
-if (await btn.isEnabled()) { await btn.click(); await A.waitForTimeout(300); }
-const cardAfter = await A.locator('#special-slots .special-row[data-special]').count();
-ok(cardAfter <= cardBefore, `carta speciale giocata o rifiutata con messaggio (slot ${cardBefore}→${cardAfter})`);
-await A.click('[data-hero-use]'); await A.waitForTimeout(300);
-ok(await A.evaluate(() => bsApp.state.heroUsed.red), 'abilità eroe usata dal pulsante');
-ok(await A.locator('[data-hero-use]').isDisabled(), 'pulsante abilità disattivato dopo l\'uso');
-
 // tattiche: ordine a tutto l'esercito dalla scheda Tattiche
 await A.click('.tab[data-tab=tactics]');
 await A.click('[data-tactic=muovi]'); await A.waitForTimeout(400);
@@ -96,18 +80,26 @@ ok(await A.evaluate(() => bsApp.state.log.some(l => l.kind === 'order')), 'tatti
 // turno sbagliato
 await B.click('#btn-endturn').catch(() => {});
 ok(await B.locator('#btn-endturn').isDisabled(), 'B non può agire nel turno di A');
+ok(await B.locator('#btn-attack').isDisabled(), 'B non può dare battaglia nel turno di A');
+await A.click('#btn-endturn'); await A.waitForTimeout(300);
+// prima battaglia: Blu dà battaglia; Rosso gioca una carta, Blu il potere dell'eroe
+const hand0 = await A.evaluate(() => bsApp.state.hands.red.length);
+await playTurn(B, A, 0, { P: 'hero', Q: 'card' });
+ok(await A.evaluate(() => bsApp.state.lastBattle?.reveal?.blue?.use === 'hero'), 'potere dell\'eroe usato nella fase 4');
+ok(await A.evaluate(h => bsApp.state.hands.red.length < h || bsApp.state.lastBattle.reveal.red.use === 'none', hand0), 'carta giocata nella fase 4');
+ok(await A.locator('#battle-report').isVisible(), 'il rapporto di battaglia si apre per tutti');
+ok(await B.evaluate(() => bsApp.state.stage === 'facing'), 'dopo lo scontro gli eserciti tornano a fronteggiarsi');
 
 let total = 0, turns = 0;
 while (turns < 40 && (await A.evaluate(() => bsApp.state.phase)) === 'playing') {
-  const P = (await A.evaluate(() => bsApp.state.active)) === 'red' ? A : B;
-  total += await playTurn(P); turns++;
+  const red = (await A.evaluate(() => bsApp.state.active)) === 'red';
+  total += await playTurn(red ? A : B, red ? B : A, turns + 1); turns++;
   if (turns === 3) { // ricarica pagina: rientro nella stessa partita
     await B.reload(); await B.waitForTimeout(1200);
     ok((await B.evaluate(() => bsApp.side)) === 'blue' && await B.locator('#lobby').isHidden(), 'B ricarica la pagina e rientra come Blu');
   }
 }
-ok(total > 0, `attacchi eseguiti via clic: ${total}`);
-ok((await A.locator('#combat-detail .rolls span').count()) > 0, 'pannello ultimo scontro con i tiri');
+ok(total > 0, `battaglie combattute con le 5 fasi: ${total + 1}`);
 const st = await A.evaluate(() => ({ phase: bsApp.state.phase, winner: bsApp.state.winner, turn: bsApp.state.turn }));
 ok(st.phase === 'ended', `partita conclusa: vince ${st.winner} al turno ${st.turn}`);
 

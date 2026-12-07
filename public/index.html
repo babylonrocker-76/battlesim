@@ -30,6 +30,8 @@
       <div id="select-box" hidden></div>
       <div id="map-status"></div>
       <div id="map-orders" hidden></div>
+      <div id="flow-strip"></div>
+      <div id="flow-panel" hidden></div>
       <div id="map-help">Sinistro + trascina: seleziona un gruppo · Maiusc + clic: aggiungi · Destro (o spazio) + trascina: sposta la mappa · Rotellina: zoom</div>
       <div id="map-controls">
         <button data-z="in" title="Ingrandisci (anche con la rotellina)">＋</button>
@@ -77,7 +79,7 @@
         </section>
       </div>
       <div class="actions">
-        <button id="btn-attack" class="attack">⚔ Attacca</button>
+        <button id="btn-attack" class="attack">⚔ Dai battaglia</button>
         <button id="btn-endturn" class="primary">Fine turno</button>
         <button id="btn-deselect" title="Annulla selezione">✕</button>
         <button id="btn-lobby" title="Torna alla schermata iniziale">Lobby</button>
@@ -135,7 +137,8 @@
     <ol class="help-steps">
       <li><b>Due eserciti, un turno a testa.</b> Ti serve un avversario: condividi il codice della partita, oppure premi <i>Gioca contro il computer</i>. Finché non c'è, gli ordini sono bloccati.</li>
       <li><b>Seleziona.</b> Clic su una tua pedina (o sulla sua carta in alto). Per un gruppo trascina un riquadro col tasto sinistro, oppure Maiusc + clic.</li>
-      <li><b>Dai un ordine</b> dalla barra che compare sotto la mappa: <b>⚔ Attacca</b> l'esercito nemico, <b>➜ Avanza</b>, <b>↩ Ritirati</b>. Il pulsante dorato <b>Attacca</b> a destra fa attaccare tutti i plotoni pronti.</li>
+      <li><b>Manovra</b> dalla barra sotto la mappa: <b>➜ Avanza</b>, <b>↩ Ritirati</b>, <b>⛉ Schiera</b> un gruppo.</li>
+      <li><b>La battaglia in 5 fasi</b>: ① gli eserciti si fronteggiano · ② chi è di turno preme <b>⚔ Dai battaglia</b> · ③ ciascuno sceglie lo schieramento (in segreto) · ④ ciascuno può usare il potere dell'eroe <i>o</i> una carta bonus · ⑤ lo scontro, poi il turno passa.</li>
       <li><b>La battaglia</b>: iniziativa 1d10 + bonus (chi vince ha +1 al colpire nel primo scontro), poi 3 scontri simultanei. Ogni soldato tira 1d20 contro la CA del nemico (preferendo quelli contro cui ha bonus) e il danno toglie PV al singolo soldato. Il comandante resta in seconda linea finché non cade metà dei suoi plotoni. Il rapporto mostra morti, feriti e ogni tiro.</li>
       <li><b>Ogni plotone</b> può muovere e combattere una volta per turno. Poi premi <b>Fine turno</b>.</li>
       <li><b>Vittoria</b>: cade il comandante nemico (l'eroe e la sua scorta) o tutto il suo esercito.</li>
