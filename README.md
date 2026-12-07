@@ -120,6 +120,27 @@ Dalla lobby: **Nuova campagna** (o *Entra* con il codice di un amico, *Riprendi 
 - **Conseguenze delle scelte** (`REPUTATION`): i saccheggi fanno ribellare le tue signorie, 28 giorni di fedeltà allo stesso
   potere valgono un feudo (un suo castello diventa tuo), la gloria attira volontari, la pietà porta doni, chi tradisce due
   volte perde soldati e viene pagato meno, chi razzia i contadini subisce imboscate.
+- **Difficoltà che cresce coi giorni** (`threatOf` in `server/campaign.js`): la minaccia va da 1 (primo giorno) a 2 (giorno 41)
+  e 3 (giorno 81), mostrata sotto la data (⚔ *Prime schermaglie* … *Guerra totale*).
+  - **Eserciti dei regni**: ogni potere in guerra mette in campo un esercito guidato dal suo generale (Federico Barbarossa,
+    Guido da Landriano per la Lega, Enrico Dandolo, il cardinale Ildebrando, Guglielmo il Vecchio, Umberto III...;
+    `GENERALS` in `shared/heroes.js`). Impero e Lega da subito, gli altri dal giorno 6. Ricevono rinforzi gratis ogni giorno
+    fino a `(30 + 6 × terre) × minaccia` uomini (Impero ×1,7, max 250); nei primi 7 giorni restano sulla difensiva, poi
+    attaccano anche nemici più forti e assaltano città e signorie. Distrutti, si sbandano e tornano dopo 15 giorni.
+    Batterli vale bottino (50 × minaccia) e +25 gloria. A Legnano il Barbarossa perde metà dell'esercito.
+  - **Guarnigioni**: con la minaccia si aggiungono plotoni (picchieri e arcieri, poi spadaccini e cavalleria, poi cavalleria
+    pesante...) e arruolano 2–5 uomini al giorno.
+  - **Condottieri del computer**: compagnie fino a `110 + 2 × giorno` uomini, sussidi dal signore che crescono con la minaccia,
+    più audaci, e assaltano anche le signorie dei condottieri nemici.
+- **Incarichi del signore** (scelta `incarico`): chi serve un potere riceve ordini con scadenza: *prendi una città*,
+  *sconfiggi un esercito* (anche un generale), *difendi una città minacciata*. Premio in fiorini, gloria e una carta;
+  se fallisci −15/−25 gloria e la paga della condotta cala del 15%. Gli obiettivi sono cerchiati sulla mappa (📜).
+- **Nuovi eventi**: *taglia* sulla tua testa (l'esercito di un regno e i suoi condottieri ti danno la caccia, 🎯 sul
+  segnalino), *chiamata alle armi* di un regno, *dissenteria* nei grandi accampamenti fuori città, *veterani d'Oltralpe* per un
+  condottiero rivale, *sobillatori* nelle signorie poco presidiate. Nuove scelte: un *traditore* che apre le porte, una città
+  libera che chiede *protezione*, *prigionieri illustri* da riscattare, arruolare o liberare, una *spia* da interrogare o
+  usare per depistare il nemico, l'*ammutinamento* quando la cassa non basta per la paga. Un evento non si ripete per
+  15 giorni, una scelta per ~12.
 - **Castelli, fortezze e torri**: castelli su poggio con mastio e torri, fortezze stellate (Gavi, Lerici), torri di guardia
   sulle alture e sulle coste.
 - **Eserciti e luogotenenti**: niente più limite di plotoni, al massimo **250 uomini per esercito** (`ECONOMY.maxMen`).

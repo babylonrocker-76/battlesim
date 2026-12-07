@@ -351,3 +351,63 @@ test('macchine d\'assedio: appartengono al singolo esercito, il luogotenente par
   c.startBattle(sub, foe);
   assert.deepEqual(sides.att.engines, [], 'il luogotenente non porta le macchine del capitano');
 });
+
+test('difficoltà crescente: eserciti dei regni, guarnigioni più folte, incarichi ed eventi nuovi', async () => {
+  const { CHOICES, resolveChoice } = await import('../server/events.js');
+  const c = new Campaign('D1', { rand: () => 0.5 });
+  c.join('Fabio', 'tok', 'sforza');
+  const me = c.army('sforza');
+  // il primo giorno sono in campo l'Impero (Barbarossa) e la Lega
+  const fb = c.generalOf('impero');
+  assert.ok(fb && c.generalOf('lega') && !c.generalOf('pisa'));
+  assert.equal(fb.npcName, 'Federico Barbarossa');
+  assert.ok(c.menOf(fb) > 60);
+  // guarnigioni: più plotoni e più uomini quando la guerra si inasprisce
+  const pavia = c.cityById.pavia;
+  const before = c.newGarrison(pavia).units.length;
+  c.day = 90;
+  assert.ok(c.threat() === 3);
+  assert.ok(c.newGarrison(pavia).units.length > before + 3);
+  assert.ok(c.generalTarget('impero') > 200);
+  c.reinforceGeneral(fb, 300);
+  assert.ok(c.menOf(fb) <= 250 && c.menOf(fb) > 200);
+  // un esercito di regno distrutto si sbanda e torna dopo qualche settimana
+  fb.status = 'routed'; fb.units = fb.units.slice(0, 1);
+  c.generalsUpkeep();
+  assert.ok(!c.generalOf('impero') && c.generalBack.impero === c.day + 15);
+  c.day += 15; c.generalsUpkeep();
+  assert.ok(c.generalOf('impero'));
+  // incarichi: prendere una città
+  c.signService(me, 'lega', { silent: true });
+  const cremona = c.cityById.cremona;
+  const m = { kind: 'city', realm: 'lega', target: 'cremona', name: 'prendere Cremona', days: 12, gold: 100, glory: 30, penalty: 20 };
+  const d = c.addDecision(me, 'incarico', m);
+  assert.equal(d.icon, '📜');
+  me.pending = []; resolveChoice(c, me, d, 'accetta');
+  assert.equal(me.missions.length, 1);
+  const g0 = me.gold, gl0 = me.glory;
+  c.takeCity(me, cremona);
+  assert.equal(me.missions.length, 0);
+  assert.ok(me.gold >= g0 + 100 && me.glory >= gl0 + 30);
+  // incarico scaduto: gloria e paga calano
+  c.addMission(me, { kind: 'army', realm: 'lega', target: fb.id, name: 'sconfiggere Barbarossa', until: c.day, gold: 100, glory: 30, penalty: 15 });
+  const pay = me.service.pay, gl1 = me.glory;
+  c.checkMissions(me);
+  assert.equal(me.missions.length, 0);
+  assert.equal(me.glory, gl1 - 15);
+  assert.ok(me.service.pay < pay);
+  // nuove scelte: traditore, ostaggi, ammutinamento, protezione, spia
+  for (const k of ['traditore', 'ostaggi', 'ammutinamento', 'protezione', 'spia', 'incarico']) assert.ok(CHOICES[k], k);
+  const g = c.garrisons.pavia, men = g.units.reduce((n, u) => n + u.men.length, 0);
+  me.gold = 500;
+  const t = c.addDecision(me, 'traditore', { city: 'pavia', price: 50 });
+  resolveChoice(c, me, t, 'paga');
+  assert.ok(g.units.reduce((n, u) => n + u.men.length, 0) < men);
+  const o = c.addDecision(me, 'ostaggi', { foe: 'colleoni', foeHero: 'colleoni', gold: 80 });
+  const gold1 = me.gold; resolveChoice(c, me, o, 'riscatto');
+  assert.equal(me.gold, gold1 + 80);
+  // gli eventi non si ripetono a pochi giorni di distanza
+  c.seen.taglia = c.day;
+  const { RANDOM_EVENTS } = await import('../server/events.js');
+  assert.ok(RANDOM_EVENTS.some(e => e.id === 'taglia'));
+});

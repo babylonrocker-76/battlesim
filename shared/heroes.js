@@ -11,6 +11,7 @@
 // ============================================================================
 import { distance } from './hex.js';
 import { siegeAttackMods, siegeDefenseMods } from './siege.js';
+import { REALMS } from './realms.js';
 
 const CAVALRY = ['cavalleria_leggera', 'cavalleria_pesante', 'comandante'];
 const HEAVY_INF = ['picchiere', 'spadaccino'];
@@ -142,6 +143,35 @@ HEROES.luogotenente = {
   active: { name: 'Avanti, per il capitano!', text: 'Rincuora i suoi uomini.' },
   lore: 'I grandi capitani affidavano parte delle loro genti a luogotenenti fidati.',
 };
+
+// generali dei poteri: guidano gli eserciti dei regni nella campagna (non giocabili)
+export const GENERALS = {
+  impero: { name: 'Federico Barbarossa', epithet: 'l\'imperatore in persona', hp: 14, ac: 17, lore: 'Sceso in Italia per la quinta volta, guida la cavalleria tedesca contro i comuni ribelli.' },
+  lega: { name: 'Guido da Landriano', epithet: 'capitano delle milizie della Lega', hp: 12, ac: 16, lore: 'Console di Milano, guida le milizie dei comuni giurati a Pontida.' },
+  venezia: { name: 'Enrico Dandolo', epithet: 'provveditore della Serenissima', hp: 11, ac: 15, lore: 'Patrizio veneziano: un giorno, doge cieco e novantenne, prenderà Costantinopoli.' },
+  chiesa: { name: 'Il cardinale Ildebrando', epithet: 'legato di papa Alessandro III', hp: 11, ac: 15, lore: 'Legato pontificio in Lombardia, benedice le armi della Lega.' },
+  monferrato: { name: 'Guglielmo il Vecchio', epithet: 'marchese del Monferrato', hp: 12, ac: 16, lore: 'Fedele al Barbarossa, padre di guerrieri e crociati.' },
+  savoia: { name: 'Umberto III di Savoia', epithet: 'il conte santo', hp: 11, ac: 15, lore: 'Conte pio e testardo, nemico giurato dell\'imperatore.' },
+  genova: { name: 'Ingo della Volta', epithet: 'console di Genova', hp: 11, ac: 15, lore: 'Mercante e ammiraglio, difende i traffici del Tirreno.' },
+  pisa: { name: 'Ranieri Gaetani', epithet: 'console di Pisa', hp: 11, ac: 15, lore: 'Capitano della repubblica marinara amica dell\'impero.' },
+  firenze: { name: 'Gherardo Caponsacchi', epithet: 'console di Firenze', hp: 11, ac: 15, lore: 'Guida i cavalieri del giovane comune toscano.' },
+  lucca: { name: 'Ugolino Antelminelli', epithet: 'console di Lucca', hp: 11, ac: 15, lore: 'Difende l\'antica capitale della Tuscia.' },
+};
+export const generalId = realm => `gen_${realm}`;
+for (const [realm, g] of Object.entries(GENERALS)) {
+  const R = REALMS[realm];
+  HEROES[generalId(realm)] = {
+    id: generalId(realm), npc: true, general: realm,
+    name: g.name, epithet: g.epithet, years: 'XII secolo', company: `Esercito di ${R.name}`,
+    motto: `«Per ${R.short}!»`,
+    palette: { bg1: '#141414', bg2: R.color, accent: '#f0d27a', glow: R.color },
+    rarity: 'Generale',
+    stats: { armorClass: g.ac, damage: '1d8+1', hp: g.hp, move: 5 },
+    passive: { name: 'Esercito del regno', text: `Combatte per ${R.name}.` },
+    active: { name: 'Stendardo del regno', text: 'Rincuora i suoi uomini.' },
+    lore: g.lore,
+  };
+}
 
 // eroi giocabili (lobby, campagna)
 export const HERO_IDS = Object.keys(HEROES).filter(id => !HEROES[id].npc);

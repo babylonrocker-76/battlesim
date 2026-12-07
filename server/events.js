@@ -8,18 +8,23 @@
 //  Probabilità e valori sono PROVVISORI.
 // ============================================================================
 import { HEROES } from '../shared/heroes.js';
-import { REALMS, REALM_IDS, relation, pairKey } from '../shared/realms.js';
-import { armyRealm, cityMaster, conquestPrize } from '../shared/campaignRules.js';
+import { REALMS, REALM_IDS, CITY_REALM, relation, pairKey } from '../shared/realms.js';
+import { armyRealm, cityMaster, cityStance, conquestPrize, garrisonMen, heroesHostile } from '../shared/campaignRules.js';
 import { distance, neighbors } from '../shared/hex.js';
 import { CAMPAIGN } from '../shared/campaignMap.js';
-import { fullMen, maxHp } from '../shared/economy.js';
+import { fullMen, maxHp, daysToPay } from '../shared/economy.js';
 
 export const DAILY_EVENT_CHANCE = 0.45;
 
 const pick = (c, list) => list[Math.floor(c.rand() * list.length)];
 const heroName = h => HEROES[h]?.name ?? h;
 const month = day => new Date(Date.UTC(CAMPAIGN.startDate[0], CAMPAIGN.startDate[1], CAMPAIGN.startDate[2] + day - 1)).getUTCMonth();
-const liveArmies = c => c.armies.filter(a => a.status !== 'battle');
+// gli eserciti dei regni non sono toccati dagli eventi dei condottieri (oro, tornei, briganti...)
+const liveArmies = c => c.armies.filter(a => a.status !== 'battle' && !a.general);
+const who = (c, a) => a.sub ? `il luogotenente ${a.leader}` : heroName(a.hero);
+// a chi torna una città ribelle: al potere a cui apparteneva all'inizio, se ha ancora terre
+const CITY_REALM_OF = (c, city) => { const r = CITY_REALM[city.id] ?? null; return r && c.realmCities(r).length ? r : null; };
+const scale = c => 1 + ((c.threat?.() ?? 1) - 1) / 2;
 const realmsWithCities = c => REALM_IDS.filter(r => c.realmCities(r).length);
 const warPairs = c => {
   const out = [];
@@ -74,13 +79,15 @@ export const HISTORIC = [
     run(c) {
       if (relation('impero', 'lega', c.relations) !== 'war') return null;
       for (const city of c.realmCities('impero')) thinGarrison(c, city.id, 0.4);
+      const fb = c.generalOf?.('impero');
+      if (fb && fb.status !== 'battle') thin(fb.units, 0.5, c.rand);
       for (const a of c.armies) {
         if (armyRealm(a) === 'lega') { a.glory += 25; a.gold += 50; }
         if (armyRealm(a) === 'impero') { a.glory = Math.max(0, a.glory - 10); }
       }
       c.addEffect({ type: 'pay', realm: 'lega', mult: 1.3, until: c.day + 13, name: 'Vittoria della Lega', icon: '✚', text: 'Dopo Legnano i comuni pagano il 30% in più.' });
       c.addEffect({ type: 'pay', realm: 'impero', mult: 0.7, until: c.day + 29, name: 'Casse imperiali vuote', icon: '🦅', text: 'Dopo la sconfitta l\'imperatore paga il 30% in meno.' });
-      return '29 maggio 1176: a Legnano la fanteria milanese, stretta attorno al Carroccio, regge l\'urto della cavalleria imperiale e la Lega travolge il Barbarossa! Le guarnigioni imperiali perdono il 40% degli uomini; chi serve la Lega guadagna 50 fiorini e 25 di gloria.';
+      return '29 maggio 1176: a Legnano la fanteria milanese, stretta attorno al Carroccio, regge l\'urto della cavalleria imperiale e la Lega travolge il Barbarossa! Le guarnigioni imperiali perdono il 40% degli uomini e l\'esercito del Barbarossa la metà; chi serve la Lega guadagna 50 fiorini e 25 di gloria.';
     },
   },
   {
@@ -405,6 +412,77 @@ export const RANDOM_EVENTS = [
       return 'Gela il Po e le strade sono lastre di ghiaccio: per 5 giorni tutti gli eserciti marciano 1 punto in meno.';
     },
   },
+  // --- la guerra si fa dura: eventi che mettono alla prova il giocatore
+  {
+    id: 'taglia', name: 'Una taglia sulla tua testa', weight: 5,
+    when(c) {
+      if (c.day < 10) return null;
+      const list = [];
+      for (const a of c.humans()) for (const g of c.armies.filter(x => x.general && x.status !== 'routed')) {
+        const r = g.general, mine = armyRealm(a);
+        const foe = (mine && relation(mine, r, c.relations) === 'war') || a.feud?.[r] >= c.day || Object.values(c.owners).includes(a.hero);
+        if (foe && heroesHostile(c, g, a) && distance(g, a) <= 16) list.push({ a, g });
+      }
+      return list.length ? pick(c, list) : null;
+    },
+    run(c, { a, g }) {
+      const bounty = Math.round(150 * scale(c));
+      g.hunt = { id: a.id, until: c.day + 8 };
+      const hunters = c.armies.filter(x => !x.general && !x.token && armyRealm(x) === g.general && distance(x, a) <= 12);
+      for (const h of hunters) h.hunt = { id: a.id, until: c.day + 6 };
+      return `${REALMS[g.general].ruler[0].toUpperCase() + REALMS[g.general].ruler.slice(1)} mette una taglia di ${bounty} fiorini sulla testa di ${heroName(a.hero)}: ${heroName(g.hero)} e i suoi (${c.menOf(g)} uomini) gli danno la caccia per 8 giorni${hunters.length ? `, insieme a ${hunters.map(h => heroName(h.hero)).join(', ')}` : ''}.`;
+    },
+  },
+  {
+    id: 'leva', name: 'Chiamata alle armi', weight: 4,
+    when(c) {
+      const list = c.armies.filter(x => x.general && x.status === 'ready' && c.menOf(x) < c.generalTarget(x.general) - 30);
+      return list.length ? { g: pick(c, list) } : null;
+    },
+    run(c, { g }) {
+      const n = c.reinforceGeneral(g, Math.round(40 * scale(c)));
+      for (const city of c.realmCities(g.general)) bolsterGarrison(c, city.id, 2);
+      return `${REALMS[g.general].name} chiama alle armi vassalli e milizie: ${n} uomini raggiungono l'esercito di ${heroName(g.hero)} (ora ${c.menOf(g)}) e le guarnigioni si rinforzano.`;
+    },
+  },
+  {
+    id: 'dissenteria', name: 'Dissenteria nel campo', weight: 4,
+    when(c) {
+      const list = liveArmies(c).filter(a => c.menOf(a) >= 150 && !c.friendlyCityAt(a));
+      return list.length ? { list } : null;
+    },
+    run(c, { list }) {
+      return `Acqua cattiva e troppi uomini ammassati: la dissenteria colpisce i grandi accampamenti. ${list.map(a => `${who(c, a)} perde ${thin(a.units, 0.08, c.rand)} uomini`).join(', ')}. Le grandi armate stanno meglio al riparo di una città amica.`;
+    },
+  },
+  {
+    id: 'veterani', name: 'Veterani d\'Oltralpe', weight: 3,
+    when(c) {
+      const list = c.armies.filter(a => !a.token && !a.general && !a.sub && a.status !== 'battle' && c.menOf(a) <= 235);
+      return list.length ? { a: pick(c, list) } : null;
+    },
+    run(c, { a }) {
+      for (const type of ['cavalleria_pesante', 'spadaccino']) {
+        if (c.menOf(a) + fullMen(type) > 250) break;
+        a.units.push({ id: `${a.id ?? a.hero}-${a.nextUnit++}`, type, men: Array(fullMen(type)).fill(maxHp(type, a.hero)) });
+      }
+      return `Una compagnia di veterani tedeschi e borgognoni passa al soldo di ${heroName(a.hero)}: cavalleria pesante e spadaccini rinforzano le sue genti (ora ${c.menOf(a)} uomini).`;
+    },
+  },
+  {
+    id: 'sobillatori', name: 'Sobillatori in città', weight: 3,
+    when(c) {
+      const list = c.map.cities.filter(x => c.owners[x.id] && c.armies.some(a => a.hero === c.owners[x.id] && a.token)
+        && garrisonMen(c.garrisons[x.id]) < 40 && !c.garrisons[x.id]?.battle && !c.armyAt(x.col, x.row));
+      return list.length ? { city: pick(c, list) } : null;
+    },
+    run(c, { city }) {
+      const hero = c.owners[city.id], back = CITY_REALM_OF(c, city);
+      delete c.owners[city.id]; c.cityRealm[city.id] = back;
+      c.garrisons[city.id] = c.newGarrison(city, 0.6);
+      return `Agenti ${back ? `di ${REALMS[back].name}` : 'dei vecchi consoli'} sobillano ${city.name}, lasciata con una guarnigione troppo esigua: la città caccia gli uomini di ${heroName(hero)} e torna ${back ? `a ${REALMS[back].short}` : 'libera'}. Le signorie vanno presidiate!`;
+    },
+  },
 ];
 
 // ---------------------------------------------------------------- scelte del condottiero
@@ -609,6 +687,182 @@ export const CHOICES = {
     },
     ai: (c, a) => a.gold > 250 ? 'compra' : 'rifiuta',
   },
+  // --- incarichi del signore: obiettivi con premi e penalità
+  incarico: {
+    weight: 7, cooldown: 4,
+    when(c, a) {
+      const r = a.service?.realm;
+      if (!r || (a.missions?.length ?? 0) >= 2 || a.service.until - c.day < 5) return null;
+      const mine = c.armiesOf(a.hero), near = (x, d) => mine.some(m => distance(m, x) <= d);
+      const opts = [];
+      const cities = c.map.cities.filter(x => cityStance(c, a, x) === 'assault' && cityMaster(c, x.id).realm && near(x, 10) && !a.missions?.some(m => m.target === x.id));
+      if (cities.length) {
+        const x = pick(c, cities.sort((p, q) => distance(p, a) - distance(q, a)).slice(0, 3));
+        opts.push({ kind: 'city', realm: r, target: x.id, name: `prendere ${x.name}`, days: 12, gold: Math.round(conquestPrize(x).gold * 1.5 * scale(c)), glory: 30, penalty: 20 });
+      }
+      const foes = c.armies.filter(o => o.status !== 'battle' && armyRealm(o) && relation(r, armyRealm(o), c.relations) === 'war' && near(o, 12) && !a.missions?.some(m => m.target === o.id));
+      if (foes.length) {
+        const o = pick(c, foes);
+        opts.push({ kind: 'army', realm: r, target: o.id, name: `sconfiggere ${o.sub ? `il luogotenente ${o.leader}` : heroName(o.hero)}`, days: 10, gold: Math.round((o.general ? 160 : 100) * scale(c)), glory: o.general ? 45 : 30, penalty: 15 });
+      }
+      const threatened = c.realmCities(r).filter(x => c.armies.some(o => o.status !== 'battle' && heroesHostile(c, a, o) && armyRealm(o) && distance(o, x) <= 5) && !a.missions?.some(m => m.target === x.id));
+      if (threatened.length) {
+        const x = pick(c, threatened);
+        opts.push({ kind: 'defend', realm: r, target: x.id, name: `difendere ${x.name}`, days: 6, gold: Math.round(70 * scale(c)), glory: 20, penalty: 25 });
+      }
+      return opts.length ? pick(c, opts) : null;
+    },
+    describe(c, a, m) {
+      const R = REALMS[m.realm];
+      const what = m.kind === 'city' ? `Prendi ${c.cityById[m.target].name} per ${R.short} entro ${m.days} giorni.`
+        : m.kind === 'army' ? `Sconfiggi in battaglia ${m.name.replace('sconfiggere ', '')} entro ${m.days} giorni.`
+        : `Il nemico minaccia ${c.cityById[m.target].name}: non deve cadere nei prossimi ${m.days} giorni.`;
+      return { icon: '📜', title: `Un incarico da ${R.short}`, text: `Un messo di ${R.ruler} porta un ordine sigillato. ${what}`,
+        options: [
+          { id: 'accetta', label: `Accetta (+${m.gold} fiorini, +${m.glory} gloria)`, hint: `se fallisci: −${m.penalty} gloria e la paga della condotta cala` },
+          { id: 'rifiuta', label: 'Declina con una scusa', hint: '−5 gloria: il signore non dimentica' },
+        ] };
+    },
+    resolve(c, a, m, opt) {
+      if (opt === 'accetta' && a.service?.realm === m.realm) {
+        c.addMission(a, { ...m, until: c.day + m.days });
+        return `${heroName(a.hero)} accetta l'incarico di ${REALMS[m.realm].short}: ${m.name} entro ${m.days} giorni.`;
+      }
+      glory(a, -5);
+      return `${heroName(a.hero)} declina l'incarico di ${REALMS[m.realm].short} (${m.name}).`;
+    },
+    ai: () => 'rifiuta',
+  },
+  traditore: {
+    weight: 4,
+    when(c, a) {
+      const list = c.map.cities.filter(x => cityStance(c, a, x) === 'assault' && garrisonMen(c.garrisons[x.id]) >= 20 && !c.garrisons[x.id]?.battle && distance(x, a) <= 4);
+      if (!list.length) return null;
+      const x = pick(c, list);
+      return { city: x.id, price: Math.round((30 + garrisonMen(c.garrisons[x.id]) * 0.6) / 5) * 5 };
+    },
+    describe(c, a, { city, price }) {
+      const C = c.cityById[city];
+      return { icon: '🗝️', title: `Un traditore a ${C.name}`, text: `Un mercante di ${C.name}, nemico dei consoli, giura di avvelenare il pozzo della caserma e aprirti una postierla. Chiede ${price} fiorini.`,
+        options: [
+          { id: 'paga', label: `Paga (−${price} fiorini)`, hint: 'la guarnigione si dimezza; ma potrebbe essere una trappola' },
+          { id: 'rifiuta', label: 'Non fidarti', hint: 'nessuna conseguenza' },
+        ] };
+    },
+    resolve(c, a, { city, price }, opt) {
+      const C = c.cityById[city];
+      if (opt !== 'paga' || a.gold < price) return `${heroName(a.hero)} non si fida del traditore di ${C.name}.`;
+      gold(a, -price);
+      if (c.rand() < 0.2) { bolsterGarrison(c, city, 2); return `Il traditore di ${C.name} era un doppiogiochista: intasca ${price} fiorini e avverte i consoli, che rinforzano le mura.`; }
+      const n = thinGarrison(c, city, 0.5);
+      return `Il traditore mantiene la parola: a ${C.name} ${n} difensori muoiono o fuggono. La città è più debole: è il momento di assaltarla!`;
+    },
+    ai: (c, a) => a.gold > 150 && c.rand() < 0.5 ? 'paga' : 'rifiuta',
+  },
+  protezione: {
+    weight: 3,
+    when(c, a) {
+      const list = c.map.cities.filter(x => cityMaster(c, x.id).free && !c.garrisons[x.id]?.battle && !c.armyAt(x.col, x.row) && distance(x, a) <= 7);
+      if (!list.length) return null;
+      const x = pick(c, list);
+      const foe = c.armies.filter(o => o.general).sort((p, q) => distance(p, x) - distance(q, x))[0];
+      return { city: x.id, foe: foe?.general ?? null };
+    },
+    describe(c, a, { city, foe }) {
+      const C = c.cityById[city], F = foe ? REALMS[foe] : null;
+      const lord = armyRealm(a);
+      return { icon: '🛡️', title: `${C.name} chiede protezione`, text: `I consoli del libero comune di ${C.name}${F ? `, spaventati da ${F.name}` : ''}, offrono le chiavi della città ${lord ? `a ${REALMS[lord].name} per mano tua` : 'a te'} in cambio della tua protezione.`,
+        options: [
+          { id: 'accetta', label: 'Accetta le chiavi', hint: `${lord ? `la città passa a ${REALMS[lord].short} (premio del signore)` : 'diventa una tua signoria'}${F && foe !== lord ? `; ${F.short} ti dichiara guerra e ti manda contro il suo esercito` : ''}` },
+          { id: 'rifiuta', label: 'Declina', hint: 'la città resta libera' },
+        ] };
+    },
+    resolve(c, a, { city, foe }, opt) {
+      const C = c.cityById[city];
+      if (opt !== 'accetta' || !cityMaster(c, city).free) return `${heroName(a.hero)} declina l'offerta di ${C.name}.`;
+      const lord = armyRealm(a);
+      if (lord) { c.cityRealm[city] = lord; gold(a, 60); glory(a, 25); } else { c.owners[city] = a.hero; glory(a, 20); }
+      bolsterGarrison(c, city, 3);
+      let extra = '';
+      const g = foe && foe !== lord && c.generalOf(foe);
+      if (g && heroesHostile(c, g, a)) { a.feud[foe] = c.day + 20; g.hunt = { id: a.id, until: c.day + 8 }; extra = ` Ma ${REALMS[foe].name} non lo perdona: ${heroName(g.hero)} marcia contro di lui.`; }
+      return `${C.name} apre le porte a ${heroName(a.hero)}: ${lord ? `ora è di ${REALMS[lord].short} (+60 fiorini, +25 gloria)` : 'ora è una sua signoria (+20 gloria)'}.${extra}`;
+    },
+    ai: () => 'rifiuta',
+  },
+  ostaggi: {
+    describe(c, a, { foeHero, gold: g }) {
+      return { icon: '⛓️', title: 'Prigionieri illustri', text: `Tra i prigionieri ci sono cavalieri e parenti di ${heroName(foeHero)}. Le loro famiglie offrono ${g} fiorini di riscatto.`,
+        options: [
+          { id: 'riscatto', label: `Chiedi il riscatto (+${g} fiorini)`, hint: 'l\'uso della guerra' },
+          { id: 'arruola', label: 'Arruola i soldati catturati', hint: 'un plotone di fanteria in più; −5 gloria' },
+          { id: 'libera', label: 'Liberali senza riscatto', hint: '+15 gloria: un gesto cavalleresco' },
+        ] };
+    },
+    resolve(c, a, { foeHero, gold: g }, opt, { late } = {}) {
+      if (opt === 'riscatto' && !late) { gold(a, g); return `${heroName(a.hero)} incassa ${g} fiorini di riscatto per i prigionieri di ${heroName(foeHero)}.`; }
+      if (opt === 'arruola' && !late && c.menOf(a) <= 240) {
+        glory(a, -5);
+        const type = 'fanteria_leggera';
+        a.units.push({ id: `${a.id ?? a.hero}-${a.nextUnit++}`, type, men: Array(fullMen(type)).fill(maxHp(type, a.hero)) });
+        return `I prigionieri di ${heroName(foeHero)} cambiano bandiera e si arruolano con ${heroName(a.hero)} (−5 gloria).`;
+      }
+      glory(a, 15); a.deeds.spared++;
+      return `${heroName(a.hero)} libera i prigionieri di ${heroName(foeHero)} senza riscatto: le corti ne cantano la cortesia (+15 gloria).`;
+    },
+    ai: () => 'riscatto',
+  },
+  spia: {
+    weight: 3,
+    when: (c, a) => a.status === 'ready' ? { foe: pick(c, c.armies.filter(o => o.general) ?? [])?.general ?? null } : null,
+    describe(c, a, { foe }) {
+      return { icon: '🕵️', title: 'Una spia nel campo', text: `Le sentinelle catturano un uomo che contava le tende${foe ? `: porta il sigillo di ${REALMS[foe].name}` : ''}.`,
+        options: [
+          { id: 'interroga', label: 'Fallo interrogare', hint: 'scopri i piani del nemico: una carta bonus per la prossima battaglia; −5 gloria' },
+          { id: 'doppio', label: 'Rimandalo con notizie false', hint: '60%: il nemico perde tempo e uomini; altrimenti nulla' },
+          { id: 'libera', label: 'Lascialo andare', hint: 'nessuna conseguenza' },
+        ] };
+    },
+    resolve(c, a, { foe }, opt, { late } = {}) {
+      if (late || opt === 'libera') return `${heroName(a.hero)} lascia andare la spia.`;
+      if (opt === 'interroga') {
+        glory(a, -5); a.deeds.harsh++;
+        const card = c.giveCard(a, 'dalla confessione della spia');
+        if (!card) { gold(a, 30); return `La spia confessa sotto tortura; ${heroName(a.hero)} vende i suoi segreti per 30 fiorini (−5 gloria).`; }
+        return `La spia confessa sotto tortura: ${heroName(a.hero)} conosce i piani del nemico (una carta bonus, −5 gloria).`;
+      }
+      const g = foe && c.generalOf(foe);
+      if (g && g.status === 'ready' && c.rand() < 0.6) {
+        const n = thin(g.units, 0.1, c.rand); g.hunt = null; g.mp = 0;
+        return `La spia porta a ${heroName(g.hero)} notizie false: l'esercito di ${REALMS[foe].short} marcia a vuoto per le paludi e perde ${n} uomini.`;
+      }
+      return 'La spia non abbocca e sparisce nella notte.';
+    },
+    ai: () => 'libera',
+  },
+  ammutinamento: {
+    weight: 8, cooldown: 6,
+    when(c, a) {
+      if (daysToPay(c.day) > 1) return null;
+      const due = c.armiesOf(a.hero).reduce((n, x) => n + c.wageOf(x), 0);
+      return a.gold < due ? { due } : null;
+    },
+    describe(c, a, { due }) {
+      return { icon: '🔥', title: 'Aria di ammutinamento', text: `Si avvicina il giorno di paga: servono ${due} fiorini e in cassa ne hai ${a.gold}. I caporali rumoreggiano davanti alla tua tenda.`,
+        options: [
+          { id: 'razzia', label: 'Lasciali razziare le campagne', hint: '+60 fiorini, −15 gloria; i contadini se ne ricorderanno' },
+          { id: 'discorso', label: 'Parla ai soldati', hint: 'con molta gloria li convinci ad aspettare; altrimenti qualcuno se ne va' },
+          { id: 'nulla', label: 'Non fare nulla', hint: 'alcuni se ne vanno subito' },
+        ] };
+    },
+    resolve(c, a, p, opt, { late } = {}) {
+      if (opt === 'razzia' && !late) { gold(a, 60); glory(a, -15); a.deeds.harsh++; return `Le genti di ${heroName(a.hero)} razziano i villaggi per pagarsi da sé: 60 fiorini, ma nessuno lo dimenticherà (−15 gloria).`; }
+      if (opt === 'discorso' && !late && c.rand() < Math.min(0.85, 0.3 + a.glory / 400)) { glory(a, 5); return `${heroName(a.hero)} parla ai soldati con la voce del capitano: restano fedeli e aspetteranno la paga (+5 gloria).`; }
+      const n = c.armiesOf(a.hero).reduce((k, x) => k + thin(x.units, 0.07, c.rand), 0);
+      return `I soldati di ${heroName(a.hero)} non si fidano più: ${n} disertano prima della paga.`;
+    },
+    ai: () => 'razzia',
+  },
 };
 export function resolveChoice(c, a, d, option, opts = {}) {
   const def = CHOICES[d.kind];
@@ -685,23 +939,34 @@ export function rollEvents(c) {
     note(ev, ev.run(c));
   }
   // conseguenze delle proprie azioni e scelte per i condottieri
-  for (const a of c.armies.filter(x => !x.sub)) {
+  c.seen ??= {};
+  const fresh = (key, days) => !(c.seen[key] > c.day - days);
+  for (const a of c.armies.filter(x => !x.sub && !x.general)) {
     for (const ev of REPUTATION) {
-      if (c.rand() >= ev.chance) continue;
+      if (c.rand() >= ev.chance || !fresh(`${a.hero}:${ev.id}`, 10)) continue;
       const ctx = ev.when(c, a);
-      if (ctx) { const text = ev.run(c, a, ctx); c.addLog(text, 'event'); out.push({ id: ev.id, text, day: c.day, hero: a.hero }); break; }
+      if (ctx) { c.seen[`${a.hero}:${ev.id}`] = c.day; const text = ev.run(c, a, ctx); c.addLog(text, 'event'); out.push({ id: ev.id, text, day: c.day, hero: a.hero }); break; }
     }
-    if (a.status === 'battle' || c.rand() >= (a.token ? CHOICE_CHANCE : 0.1)) continue;
-    const opts = Object.entries(CHOICES).filter(([, d]) => d.when).map(([k, d]) => ({ k, d, ctx: d.when(c, a) })).filter(x => x.ctx);
+    if (a.status === 'battle') continue;
+    // chi serve un potere riceve spesso incarichi dal suo signore
+    if (a.token && a.service && !a.missions?.length && fresh(`${a.hero}:incarico`, CHOICES.incarico.cooldown) && c.rand() < 0.3) {
+      const ctx = CHOICES.incarico.when(c, a);
+      if (ctx) { c.seen[`${a.hero}:incarico`] = c.day; c.addDecision(a, 'incarico', ctx); continue; }
+    }
+    if (c.rand() >= (a.token ? CHOICE_CHANCE : 0.1)) continue;
+    // la stessa scelta non si ripresenta prima di qualche giorno
+    const opts = Object.entries(CHOICES).filter(([k, d]) => d.when && fresh(`${a.hero}:${k}`, d.cooldown ?? 12))
+      .map(([k, d]) => ({ k, d, ctx: d.when(c, a) })).filter(x => x.ctx);
     let roll = c.rand() * opts.reduce((n, x) => n + x.d.weight, 0);
-    for (const x of opts) { roll -= x.d.weight; if (roll < 0) { c.addDecision(a, x.k, x.ctx); break; } }
+    for (const x of opts) { roll -= x.d.weight; if (roll < 0) { c.seen[`${a.hero}:${x.k}`] = c.day; c.addDecision(a, x.k, x.ctx); break; } }
   }
   if (out.some(e => !e.hero) || c.rand() >= DAILY_EVENT_CHANCE) return out;
-  const options = RANDOM_EVENTS.map(ev => ({ ev, ctx: ev.when(c) })).filter(x => x.ctx);
+  // un evento già accaduto non torna per un paio di settimane
+  const options = RANDOM_EVENTS.filter(ev => fresh(ev.id, 15)).map(ev => ({ ev, ctx: ev.when(c) })).filter(x => x.ctx);
   let roll = c.rand() * options.reduce((n, x) => n + x.ev.weight, 0);
   for (const { ev, ctx } of options) {
     roll -= ev.weight;
-    if (roll < 0) { note(ev, ev.run(c, ctx)); break; }
+    if (roll < 0) { c.seen[ev.id] = c.day; note(ev, ev.run(c, ctx)); break; }
   }
   return out;
 }

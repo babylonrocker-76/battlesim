@@ -228,8 +228,8 @@ function showTarget(a, e, canAttack) {
     : !canAttack && selArmy() && !heroesHostileUI(selArmy(), a) ? 'Serve un potere amico del tuo signore: non puoi attaccarlo.'
     : !canAttack ? 'Troppo lontano per oggi: avvicinati.' : '';
   box.innerHTML = `<div class="c-hero"><div class="portrait">${heroArtSVG(a.hero, 'tg' + a.hero)}</div>
-    <div><h4>${h.name}</h4><div class="sub">${a.human ? `guidato da ${a.player}` : 'guidato dal computer'} · ${owned} ${owned === 1 ? 'signoria' : 'signorie'}</div>
-    <div class="sub">${armyRealm(a) ? `al servizio di ${realmTag(armyRealm(a))}` : 'libero, senza condotta'} · ${a.title} (${a.glory} gloria)</div>
+    <div><h4>${h.name}</h4>${a.general ? `<div class="sub">${h.epithet} · esercito di ${realmTag(a.general)}</div><div class="sub">Sconfiggerlo vale un ricco bottino e molta gloria.</div>` : `<div class="sub">${a.human ? `guidato da ${a.player}` : 'guidato dal computer'} · ${owned} ${owned === 1 ? 'signoria' : 'signorie'}</div>
+    <div class="sub">${armyRealm(a) ? `al servizio di ${realmTag(armyRealm(a))}` : 'libero, senza condotta'} · ${a.title} (${a.glory} gloria)</div>`}
     <div class="sub">${a.men} uomini</div>
     <div class="sub">${a.wins} vittorie · ${a.losses} sconfitte</div></div></div>
     ${why ? `<div class="c-status">${why}</div>` : `<div class="c-status">Battaglia: <b>${SCENARIOS[scenarioPreview(a)]?.name ?? ''}</b></div>`}
@@ -334,15 +334,36 @@ function drawArmy(a, me, mine = me) {
   ctx.strokeStyle = h.palette.accent; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, Math.PI * 2); ctx.stroke();
   ctx.strokeStyle = '#1a1008'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(p.x, p.y, R + 1.6, 0, Math.PI * 2); ctx.stroke();
   // nome sotto
-  const label = a.sub ? `⚐ ${a.leader.split(' ')[0]}` : a.human ? a.player : h.name.split(' ').at(-1);
+  const label = a.sub ? `⚐ ${a.leader.split(' ')[0]}` : a.human ? a.player : a.general ? `${REALMS[a.general].emblem} ${h.name.split(' ').at(-1)} · ${a.men}` : h.name.split(' ').at(-1);
   ctx.font = `600 ${S * 0.42}px Cinzel, Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const tw = ctx.measureText(label).width + 10;
   ctx.fillStyle = a.human ? 'rgba(122,42,29,0.92)' : 'rgba(28,21,16,0.88)'; ctx.strokeStyle = h.palette.accent; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.roundRect(p.x - tw / 2, p.y + R + 3, tw, S * 0.56, 4); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#f5e7bd'; ctx.fillText(label, p.x, p.y + R + 3 + S * 0.29);
   if (a.status === 'battle') { ctx.font = `${S * 0.9}px serif`; ctx.fillText('⚔', p.x, p.y - R - S * 0.35); }
+  // ti dà la caccia (taglia, ordine del suo signore)
+  else if (a.hunt && a.hunt.until >= app.state.day && myArmies().some(x => x.id === a.hunt.id)) {
+    ctx.font = `${S * 0.7}px serif`; ctx.fillText('🎯', p.x - R * 0.9, p.y - R * 0.9);
+  }
   if (a.status === 'routed') { ctx.font = `600 ${S * 0.34}px Georgia`; ctx.fillStyle = '#ffe08a'; ctx.fillText(`riordino ${a.routedDays}g`, p.x, p.y - R - S * 0.2); }
   ctx.restore();
+}
+
+// obiettivi degli incarichi del signore: anello dorato con il sigillo
+function drawMissions() {
+  const me = myArmy();
+  for (const m of me?.missions ?? []) {
+    const t = m.kind === 'army' ? app.state.armies.find(x => x.id === m.target) : map.cities.find(c => c.id === m.target);
+    if (!t) continue;
+    const p = m.kind === 'army' ? armyPos(t) : center(t.col, t.row, S);
+    ctx.save();
+    ctx.strokeStyle = m.kind === 'defend' ? 'rgba(120,200,255,0.95)' : 'rgba(255,205,80,0.95)'; ctx.lineWidth = 3;
+    ctx.setLineDash([3, 5]); ctx.lineDashOffset = performance.now() / 80;
+    ctx.beginPath(); ctx.arc(p.x, p.y, S * 1.35, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.font = `${S * 0.75}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('📜', p.x + S * 1.15, p.y - S * 1.05);
+    ctx.restore();
+  }
 }
 
 function drawFlag(c, hero) {
@@ -429,6 +450,7 @@ function loop() {
         ctx.setLineDash([]);
       }
       if (app.hover) { const p = center(app.hover.col, app.hover.row, S); ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.5; hexPath(ctx, p.x, p.y, S * 0.97); ctx.stroke(); }
+      drawMissions();
       const armies = [...app.state.armies].sort((a, b) => a.row - b.row);
       for (const a of armies) drawArmy(a, a.hero === app.hero && a.id === selArmy()?.id, a.hero === app.hero);
     }
@@ -441,7 +463,9 @@ const portrait = (id, cls = 'portrait') => `<div class="${cls}">${heroArtSVG(id,
 function renderSide() {
   const s = app.state, me = myArmy();
   const owned = id => Object.values(s.owners).filter(x => x === id).length;
+  const T = s.threat ?? 1, tl = T >= 2.6 ? ['Guerra totale', 4] : T >= 2.1 ? ['Guerra aspra', 3] : T >= 1.5 ? ['La guerra si inasprisce', 2] : ['Prime schermaglie', 1];
   $('#c-plaque').innerHTML = `<div class="cp-title">Campagna d'Italia</div><div class="cp-date">${s.date} · giorno ${s.day}</div>
+    <div class="cp-threat" title="Col passare dei giorni gli eserciti dei regni e dei condottieri crescono e le guarnigioni si fanno più folte">${'⚔'.repeat(tl[1])}<span>${'⚔'.repeat(4 - tl[1])}</span> ${tl[0]}</div>
     <div class="cp-code">Codice per far entrare un amico: <b>${s.code}</b></div>`;
   if (me) {
     const h = HEROES[me.hero], sel = selArmy(), max = movePointsFor(me.hero);
@@ -464,10 +488,16 @@ function renderSide() {
     renderTroops(sel);
     renderService(me, s);
   } else $('#c-me').innerHTML = '<h3>Spettatore</h3><p class="muted">Tutti i condottieri sono già guidati da qualcuno.</p>';
-  $('#c-armies').innerHTML = `<h3>Condottieri</h3>${s.armies.filter(a => !a.sub).map(a => `<div class="c-army ${a.hero === app.hero ? 'me' : ''}" data-hero="${a.hero}">
+  const gens = s.armies.filter(a => a.general);
+  $('#c-armies').innerHTML = `<h3>Condottieri</h3>${s.armies.filter(a => !a.sub && !a.general).map(a => `<div class="c-army ${a.hero === app.hero ? 'me' : ''}" data-hero="${a.hero}">
     <div class="dot" style="border-color:${HEROES[a.hero].palette.accent}">${heroArtSVG(a.hero, 'dt' + a.hero)}</div>
     <div class="info"><b>${HEROES[a.hero].name}</b><span>${armyRealm(a) ? REALMS[armyRealm(a)].emblem + ' ' + REALMS[armyRealm(a)].short : 'libero'} · ${a.title}</span><span>${a.human ? a.player + (a.connected ? '' : ' (assente)') : 'computer'}${a.status === 'battle' ? ' · ⚔ in battaglia' : a.status === 'routed' ? ' · in riordino' : a.human && a.done ? ' · ha finito' : ''}</span></div>
-    <div class="score"><b>${a.glory}</b> gloria · ${s.armies.filter(x => x.hero === a.hero).reduce((n, x) => n + x.men, 0)} uomini${a.armies > 1 ? ` in ${a.armies} eserciti` : ''}<br>💰 ${a.gold} · ${owned(a.hero)} sign. · ${a.wins}V ${a.losses}S</div></div>`).join('')}`;
+    <div class="score"><b>${a.glory}</b> gloria · ${s.armies.filter(x => x.hero === a.hero).reduce((n, x) => n + x.men, 0)} uomini${a.armies > 1 ? ` in ${a.armies} eserciti` : ''}<br>💰 ${a.gold} · ${owned(a.hero)} sign. · ${a.wins}V ${a.losses}S</div></div>`).join('')}
+    ${gens.length ? `<h4 class="c-gens-title">Eserciti dei regni</h4>${gens.map(a => { const R = REALMS[a.general], hunt = a.hunt && a.hunt.until >= s.day && myArmies().some(x => x.id === a.hunt.id);
+      return `<div class="c-army c-gen" data-hero="${a.hero}" style="--rc:${R.color}">
+      <div class="dot" style="border-color:${R.color}">${heroArtSVG(a.hero, 'dt' + a.hero)}</div>
+      <div class="info"><b>${HEROES[a.hero].name}</b><span>${R.emblem} ${R.short}${a.status === 'battle' ? ' · ⚔ in battaglia' : a.status === 'routed' ? ' · in riordino' : ''}</span>${hunt ? '<span class="hunt">🎯 ti dà la caccia!</span>' : ''}</div>
+      <div class="score"><b>${a.men}</b> uomini<br>${a.wins}V ${a.losses}S</div></div>`; }).join('')}` : ''}`;
   renderRealms(s, me);
   renderEffects(s);
   renderDecision(me);
@@ -532,6 +562,15 @@ function gloryHTML(me) {
 }
 
 // condotta: al servizio di chi, paga, giorni; oppure le offerte dei poteri in guerra
+// incarichi del signore in corso
+function missionsHTML(me, s) {
+  const list = me.missions ?? [];
+  if (!list.length) return '';
+  const nameOf = m => m.name;
+  return `<div class="c-missions"><b>📜 Incarichi</b>${list.map(m => { const left = m.until - s.day;
+    return `<div class="c-mission ${m.kind}"><span>${m.kind === 'defend' ? '🛡' : m.kind === 'army' ? '⚔' : '🏰'} ${nameOf(m)[0].toUpperCase() + nameOf(m).slice(1)}</span>
+    <small>${m.kind === 'defend' ? (left > 0 ? `resisti ancora ${left} ${left === 1 ? 'giorno' : 'giorni'}` : 'ultimo giorno') : left > 0 ? `entro ${left} ${left === 1 ? 'giorno' : 'giorni'}` : '<b>ultimo giorno!</b>'} · premio ${m.gold} fiorini e +${m.glory} gloria · se fallisci −${m.penalty} gloria</small></div>`; }).join('')}</div>`;
+}
 function renderService(me, s) {
   const el = $('#c-service');
   if (me.service) {
@@ -542,6 +581,7 @@ function renderService(me, s) {
       <div class="c-svc-row">💰 <b>${me.service.pay}</b> fiorini al giorno · 🏆 +${SERVICE.gloryPerDay} gloria al giorno</div>
       <div class="c-svc-row">⏳ ${left > 1 ? `ancora <b>${left}</b> giorni` : '<b>ultimo giorno</b>'} · a fine condotta +${SERVICE.endGlory} gloria</div>
       <div class="c-svc-row">⚔ Nemici: ${foes || 'nessuno'}</div>
+      ${missionsHTML(me, s)}
       <div class="c-svc-row small">Ogni nemico sconfitto: +${SERVICE.victoryGold} fiorini e +${SERVICE.victoryGlory} gloria. Ogni città presa per ${R.short}: +${SERVICE.cityGold} fiorini e +${SERVICE.cityGlory} gloria. Puoi entrare e arruolare nelle città di ${R.short} e dei suoi alleati.</div>
       <button class="c-quit" data-quit="${app.quitArmed ? 'go' : 'arm'}">${app.quitArmed ? 'Conferma: rompi la condotta' : 'Rompi la condotta'}</button>
       ${app.quitArmed ? `<small class="warn">Perderai ${-SERVICE.betrayalGlory} gloria e ${R.short} non ti assolderà per ${SERVICE.banDays} giorni.</small>` : ''}`;
