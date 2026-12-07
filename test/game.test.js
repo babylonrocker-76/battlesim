@@ -218,3 +218,28 @@ test('regole 1, 3, 4: scontri simultanei, comandante in seconda linea, cavalleri
   assert.deepEqual([activeEdge(cav, arc, { clash: 1 }).malus, activeEdge(cav, arc, { clash: 3 }).bonus], [true, true]);
   assert.ok(!activeEdge(arc, cav, { ranged: true }).bonus && activeEdge(cav, arc, {}).bonus);
 });
+
+test('allenamento: eserciti scelti, avversario computer e difficoltà', async () => {
+  const { Game } = await import('../server/game.js');
+  const { DIFFICULTIES, sanitizeArmy, TRAINING } = await import('../shared/training.js');
+  const g = new Game('TR1', 'radura');
+  g.setupTraining({ name: 'Io', token: 't1', hero: 'sforza', army: ['cavalleria_pesante', 'picchiere', 'arciere'] },
+    { hero: 'acuto', difficulty: 'condottiero', army: ['milizia', 'milizia', 'spadaccino'] });
+  assert.equal(g.phase, 'playing'); assert.equal(g.bot, 'blue');
+  assert.deepEqual(g.heroes, { red: 'sforza', blue: 'acuto' });
+  const types = s => g.units.filter(u => u.side === s).map(u => u.type).sort();
+  assert.deepEqual(types('red'), ['arciere', 'cavalleria_pesante', 'comandante', 'picchiere']);
+  assert.deepEqual(types('blue'), ['comandante', 'milizia', 'milizia', 'spadaccino']);
+  assert.equal(g.publicState().training.difficulty, 'condottiero');
+  assert.equal(g.sideEffects.blue.training.hit, DIFFICULTIES.condottiero.hit);
+  // la difficoltà entra nei tiri del computer (colpire e iniziativa)
+  const r = g.battle('red');
+  assert.ok(r.initiative.blue.parts.some(p => p.label.includes('Condottiero')));
+  // input ripulito: tipi sconosciuti ignorati, limite di plotoni, mai vuoto
+  assert.equal(sanitizeArmy(Array(30).fill('arciere')).length, TRAINING.maxPerType);
+  assert.ok(sanitizeArmy(['comandante', 'drago']).length > 0);
+  // la partita di allenamento non compare tra le partite aperte e il computer la gioca fino in fondo
+  let guard = 0;
+  while (g.phase === 'playing' && guard++ < 100) { if (g.active === 'red') { try { g.battle('red'); } catch {} if (g.phase === 'playing') g.endTurn('red'); } else g.playBot(); }
+  assert.equal(g.phase, 'ended');
+});

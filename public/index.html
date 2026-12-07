@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/css/style.css">
   <link rel="stylesheet" href="/css/heroes.css">
   <link rel="stylesheet" href="/css/battle.css">
+  <link rel="stylesheet" href="/css/training.css">
   <!-- entrando in una partita da un link (es. dalla campagna) la lobby non deve comparire nemmeno per un attimo -->
   <script>if (/[?&]partita=/.test(location.search)) document.documentElement.classList.add('entering');</script>
 </head>
@@ -101,6 +102,10 @@
           <span class="ce-join"><input id="campaign-code" maxlength="6" placeholder="Codice"><button id="btn-campaign-join">Entra</button></span>
         </div>
       </div>
+      <div class="campaign-entry training-entry">
+        <div class="ce-text"><b>⚒ Allenamento</b><span>Una battaglia di prova contro il computer: scegli tu quali plotoni arruolare, la difficoltà e le truppe dell'avversario.</span></div>
+        <div class="ce-btns"><button id="btn-training" class="primary">Prepara l'allenamento</button></div>
+      </div>
       <div class="lobby-cols">
         <div>
           <h2>Nuova battaglia</h2>
@@ -121,6 +126,7 @@
     </div>
   </div>
 
+  <div id="training-modal" hidden><div class="tr-panel"></div></div>
   <div id="hero-modal" class="hero-modal" hidden></div>
   <div id="card-preview" hidden></div>
   <div id="help-modal" hidden><div class="help-box">

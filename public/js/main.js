@@ -16,6 +16,8 @@ import { heroArtSVG } from './heroArt.js';
 import { victoryHTML } from './victory.js';
 import { sound } from './audio.js';
 import { troopIconSVG } from './troopArt.js';
+import { initTraining, lastTrainingRequest } from './training.js';
+import { DIFFICULTIES } from '/shared/training.js';
 
 const $ = s => document.querySelector(s);
 const socket = io();
@@ -96,6 +98,15 @@ $('#btn-campaign').onclick = () => goCampaign('?nuova=1');
 $('#btn-campaign-join').onclick = () => { const c = $('#campaign-code').value.trim().toUpperCase(); if (c) goCampaign(`?campagna=${c}`); };
 if (localStorage.getItem('bs-campaign')) { $('#btn-campaign-resume').hidden = false; $('#btn-campaign-resume').onclick = () => goCampaign(`?campagna=${localStorage.getItem('bs-campaign')}`); }
 $('#btn-create').onclick = () => socket.emit('game:create', { name: playerName(), scenario: chosenScenario, token, hero: chosenHero }, onEntered);
+// modalità allenamento: eserciti e avversario a scelta, contro il computer
+const startTraining = req => socket.emit('game:training', { ...req, name: playerName(), token, hero: chosenHero }, res => { training.close(); onEntered(res); });
+const training = initTraining({ hero: () => chosenHero, start: startTraining });
+$('#btn-training').onclick = () => training.open();
+{
+  const q = new URLSearchParams(location.search).get('allenamento');
+  if (q === 'rigioca') { document.documentElement.classList.add('entering'); socket.once('connect', () => startTraining(lastTrainingRequest())); }
+  else if (q) { history.replaceState(null, '', '/'); training.open(); }
+}
 const join = code => socket.emit('game:join', { code, name: playerName(), token, hero: chosenHero }, onEntered);
 $('#btn-join').onclick = () => join($('#join-code').value.trim());
 $('#open-games').addEventListener('click', e => { const b = e.target.closest('[data-code]'); if (b) join(b.dataset.code); });
@@ -581,6 +592,8 @@ $('#victory-modal').addEventListener('click', e => {
   $('#victory-modal').hidden = true;
   if (b.dataset.vp === 'report') openBattleReport(app.lastBattle ?? app.state.lastBattle);
   if (b.dataset.vp === 'lobby') location.href = '/';
+  if (b.dataset.vp === 'training') location.href = '/?allenamento=1';
+  if (b.dataset.vp === 'rematch') location.href = '/?allenamento=rigioca';
   if (b.dataset.vp === 'campaign') location.href = `/campagna.html?campagna=${app.state.campaign.code}`;
 });
 
@@ -657,7 +670,7 @@ function renderEnemy() {
   el.style.setProperty('--hc-bg1', h.palette.bg1); el.style.setProperty('--hc-bg2', h.palette.bg2);
   el.innerHTML = `<div class="es-portrait" data-show-hero="${heroId}" title="Vedi la carta di ${h.name}">${enemyArt[heroId]}</div>
     <div class="es-body">
-      <div class="es-who"><span class="es-side ${foe}">${SIDE_NAME[foe]}</span> ${s.players[foe].name}${s.bot === foe ? ' <em>(computer)</em>' : ''}</div>
+      <div class="es-who"><span class="es-side ${foe}">${SIDE_NAME[foe]}</span> ${s.players[foe].name}${s.bot === foe ? ' <em>(computer)</em>' : ''}${s.training && DIFFICULTIES[s.training.difficulty] ? ` <span class="es-diff" title="${DIFFICULTIES[s.training.difficulty].description}">${DIFFICULTIES[s.training.difficulty].icon} ${DIFFICULTIES[s.training.difficulty].name}</span>` : ''}</div>
       <div class="es-name">${h.name}</div>
       <div class="es-stats"><span title="Classe armatura">🛡 ${h.stats.armorClass}</span><span title="Danno">⚔ ${h.stats.damage}</span>
         <span title="Scorta">👥 ${cmd ? alive(cmd) : 0}/${cmd?.men.length ?? 0}</span>
@@ -677,7 +690,7 @@ function renderGameInfo() {
   else if (s.phase === 'ended') banner = `<div class="turn-banner mine">Vittoria: esercito ${SIDE_NAME[s.winner]}!</div>`;
   else banner = `<div class="turn-banner ${myTurn() ? 'mine' : 'theirs'}">Turno ${s.turn} · ${myTurn() ? 'Tocca a te!' : `Muove ${SIDE_NAME[s.active]}`}</div>`;
   $('#game-info').innerHTML = `<h3>${SCENARIOS[s.scenario].name}</h3>
-    <dl class="kv"><dt>Codice</dt><dd><span class="code">${s.code}</span></dd>
+    <dl class="kv">${s.training ? `<dt>Modalità</dt><dd>⚒ Allenamento · ${DIFFICULTIES[s.training.difficulty]?.name ?? ''}</dd>` : ''}<dt>Codice</dt><dd><span class="code">${s.code}</span></dd>
     <dt class="side-red">Rosso</dt><dd>${p('red')}</dd><dt class="side-blue">Blu</dt><dd>${p('blue')}</dd>
     <dt>Tu sei</dt><dd class="side-${app.side}">${SIDE_NAME[app.side]}</dd>
     ${['red', 'blue'].filter(x => s.heroes?.[x]).map(x => `<dt class="side-${x}">Eroe</dt><dd><a href="#" data-show-hero="${s.heroes[x]}">${HEROES[s.heroes[x]].name}</a>${s.heroUsed[x] ? ' <span class="muted">(abilità usata)</span>' : ''}</dd>`).join('')}

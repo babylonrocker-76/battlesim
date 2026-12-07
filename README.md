@@ -33,6 +33,25 @@ Il gioco funziona anche aprendolo da un altro computer della rete: `http://IP-DE
 
 Test: `npm test` (regole) e `node test/e2e.mjs http://IP:5000/` (partita completa in 3 browser, richiede Playwright).
 
+## Allenamento (`shared/training.js`)
+
+Dalla pagina iniziale, **Prepara l'allenamento** apre una battaglia di prova contro il computer:
+
+- **Il tuo esercito**: l'eroe scelto nella pagina iniziale più fino a 12 plotoni (al massimo 8 per tipo), scelti tra tutte le truppe. Ci sono le scorciatoie *Esercito base*, *Casuale* e *Svuota*.
+- **L'avversario**: un eroe a scelta o tirato a sorte, le sue truppe (anche *Come il mio*) e la difficoltà.
+- **Il campo**: uno degli scenari.
+
+Le scelte restano salvate nel browser. Finita la battaglia, *Rivincita* riparte con gli stessi eserciti e *Cambia eserciti* riapre il pannello. Le partite di allenamento non compaiono tra le partite aperte.
+
+| Difficoltà | Effetto sul computer | Il giocatore vince* |
+|---|---|---|
+| 🌱 Recluta | −1 al colpire, attacca con metà esercito per volta | ~80% |
+| ⚔ Soldato | nessuno | ~50% |
+| 🛡 Veterano | +1 al colpire | ~24% |
+| 👑 Condottiero | +1 al colpire, +1 CA, +1 iniziativa | ~5% |
+
+\* Il dato viene da 600 battaglie simulate a eserciti base uguali, con il giocatore che attacca sempre con tutto l'esercito.
+
 ## Campagna d'Italia — la mappa principale (`/campagna.html`)
 
 Dalla lobby: **Nuova campagna** (o *Entra* con il codice di un amico, *Riprendi la campagna*).

@@ -142,6 +142,7 @@ export function heroAttackMods(unit, ctx, sideFx = {}) {
   if (h.id === 'acuto' && unit.type === 'arciere') mods.push({ label: 'Arcieri inglesi', value: 1 });
   if (sideFx.cavalryCharge && CAVALRY.includes(unit.type)) mods.push({ label: 'Carica delle Bande Nere', value: 3 });
   if (sideFx.ambush && ctx.attackerTerrain === 'forest') mods.push({ label: 'Imboscata', value: 3 });
+  if (sideFx.training?.hit) mods.push({ label: `Allenamento: ${sideFx.training.name}`, value: sideFx.training.hit });
   return mods;
 }
 
@@ -154,6 +155,7 @@ export function heroDefenseMods(unit, ctx, sideFx = {}) {
     if (cmd && distance(cmd, unit) <= 2) parts.push({ label: 'Disciplina veneziana', value: 2 });
   }
   if (sideFx.ambushDefense && ctx.defenderTerrain === 'forest') parts.push({ label: 'Imboscata', value: 2 });
+  if (sideFx.training?.ac) parts.push({ label: `Allenamento: ${sideFx.training.name}`, value: sideFx.training.ac });
   return parts;
 }
 

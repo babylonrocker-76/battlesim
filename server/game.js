@@ -10,6 +10,7 @@ import { resolveAttack, aliveMen, rollDice, commanderProtected } from '../shared
 import { resolveLineBattle } from '../shared/battle.js';
 import { reachable, attackTargets, unitAt } from '../shared/rules.js';
 import { distance } from '../shared/hex.js';
+import { DIFFICULTIES, DEFAULT_DIFFICULTY, sanitizeArmy } from '../shared/training.js';
 
 const SIDES = ['red', 'blue'];
 export const SIDE_NAME = { red: 'Rosso', blue: 'Blu' };
@@ -107,7 +108,14 @@ export class Game {
     const side = this.bot;
     if (!side || this.phase !== 'playing' || this.active !== side) return null;
     let result = null;
-    try { result = this.battle(side); } catch { /* nessun plotone disponibile */ }
+    let ids;
+    // in allenamento, la recluta manda avanti solo una parte dell'esercito alla volta
+    if (this.training && DIFFICULTIES[this.training.difficulty]?.piecemeal) {
+      const ready = this.units.filter(u => u.side === side && aliveMen(u) > 0 && !u.attacked && u.type !== 'comandante');
+      const k = Math.max(1, Math.ceil(ready.length / 2));
+      ids = ready.sort(() => Math.random() - 0.5).slice(0, k).map(u => u.id);
+    }
+    try { result = this.battle(side, ids); } catch { /* nessun plotone disponibile */ }
     if (this.phase === 'playing') this.endTurn(side);
     return result;
   }
@@ -149,6 +157,25 @@ export class Game {
     this.campaign = campaign;
     this.phase = 'playing';
     this.addLog(`${HEROES[this.heroes.red].name} attacca ${HEROES[this.heroes.blue].name} ${campaign.place}: gli eserciti sono schierati.`, 'turn');
+    this.addLog(`La battaglia ha inizio! Turno 1: muove ${SIDE_NAME.red}.`, 'turn');
+  }
+
+  // Battaglia di allenamento: il giocatore (Rosso) contro il computer (Blu), eserciti scelti a piacere.
+  // me = { name, token, hero, army: [tipi] }, foe = { hero, difficulty, army: [tipi] }
+  setupTraining(me, foe) {
+    const diff = DIFFICULTIES[foe.difficulty] ? foe.difficulty : DEFAULT_DIFFICULTY;
+    const build = list => ['comandante', ...sanitizeArmy(list)].map((type, i) => ({ id: `t${i}`, type, men: Array(typeInfo(type).men).fill(typeInfo(type).hp) }));
+    this.setupCampaignArmies({ red: { units: build(me.army) }, blue: { units: build(foe.army) } });
+    this.players = { red: null, blue: null };
+    this.heroes = { red: null, blue: null };
+    this.training = { difficulty: diff };
+    const D = DIFFICULTIES[diff];
+    if (D.hit || D.ac || D.init) this.sideEffects.blue.training = { name: D.name, hit: D.hit, ac: D.ac, init: D.init };
+    this.join(me.name, me.token, me.hero);
+    const enemyHero = foe.hero && foe.hero !== this.heroes.red ? foe.hero : null;
+    this.addBot(enemyHero ?? HERO_IDS.filter(h => h !== this.heroes.red)[Math.floor(Math.random() * (HERO_IDS.length - 1))]);
+    this.log = this.log.filter(l => l.kind !== 'turn');
+    this.addLog(`Allenamento contro il computer, difficoltà ${D.name}: ${D.description}`, 'turn');
     this.addLog(`La battaglia ha inizio! Turno 1: muove ${SIDE_NAME.red}.`, 'turn');
   }
 
@@ -254,7 +281,7 @@ export class Game {
       defenderIds = [...new Set(list.map(a => foes.slice().sort((x, y) => distance(a, x) - distance(a, y) || Math.abs(a.row - x.row) - Math.abs(a.row - y.row))[0].id))];
     }
     const r = resolveLineBattle(this.units, {
-      attackerSide: side, attackerIds: whole ? null : list.map(u => u.id), defenderIds, heroes: this.heroes,
+      attackerSide: side, attackerIds: whole ? null : list.map(u => u.id), defenderIds, heroes: this.heroes, sideEffects: this.sideEffects,
       ctxFor: (a, d) => this.combatCtx(a, d), rand,
     });
     for (const u of list) { u.moved = true; u.attacked = true; delete u.effects.attackBonus; delete u.effects.rangeBonus; }
@@ -421,6 +448,7 @@ export class Game {
       heroes: this.heroes, heroUsed: this.heroUsed, sideEffects: this.sideEffects,
       lastBattle: this.lastBattle, bot: this.bot ?? null, battles: this.battles, endReason: this.endReason, log: this.log.slice(-80),
       campaign: this.campaign ? { code: this.campaign.code, place: this.campaign.place } : null,
+      training: this.training ?? null,
     };
   }
 }

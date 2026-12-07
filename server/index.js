@@ -28,7 +28,7 @@ function newCode() {
   return c;
 }
 
-const lobby = () => [...games.values()].filter(g => g.phase !== 'ended').map(g => ({
+const lobby = () => [...games.values()].filter(g => g.phase !== 'ended' && !g.training).map(g => ({
   code: g.code, scenario: g.scenario, scenarioName: SCENARIOS[g.scenario].name, phase: g.phase,
   players: { red: g.players.red?.name ?? null, blue: g.players.blue?.name ?? null },
   heroes: g.heroes,
@@ -98,6 +98,16 @@ io.on('connection', socket => {
       const g = new Game(newCode(), scenario);
       games.set(g.code, g);
       enter(g, name, token || crypto.randomUUID(), hero, ack);
+    } catch (e) { ack?.({ ok: false, error: e.message }); }
+  });
+
+  // modalità allenamento: eserciti scelti dal giocatore, avversario computer
+  socket.on('game:training', ({ name, scenario, token, hero, army, enemy = {} } = {}, ack) => {
+    try {
+      const g = new Game(newCode(), scenario);
+      g.setupTraining({ name, token: token || crypto.randomUUID(), hero, army }, { hero: enemy.hero, difficulty: enemy.difficulty, army: enemy.army });
+      games.set(g.code, g);
+      enter(g, name, g.players.red.token, hero, ack);
     } catch (e) { ack?.({ ok: false, error: e.message }); }
   });
 

@@ -22,8 +22,10 @@ export const BATTLE_CONFIG = {
   initiativeHit: 1, // +1 al colpire nel primo scontro per chi vince l'iniziativa
   initiativeDie: 10,
   // bonus PROVVISORI all'iniziativa
-  initiativeBonus(side, units, heroes) {
+  initiativeBonus(side, units, heroes, sideEffects) {
     const parts = [];
+    const tr = sideEffects?.[side]?.training;
+    if (tr?.init) parts.push({ label: `Allenamento: ${tr.name}`, value: tr.init });
     const cmd = units.find(u => u.side === side && u.type === 'comandante' && aliveMen(u) > 0);
     if (cmd) parts.push({ label: 'comandante in campo', value: 1 });
     if (cmd && heroes?.[side] === 'bande_nere') parts.push({ label: 'Il Gran Diavolo', value: 1 });
@@ -105,13 +107,13 @@ function applyClash(phases) {
   }));
 }
 
-export function rollInitiative(units, heroes, rand = Math.random) {
+export function rollInitiative(units, heroes, rand = Math.random, sideEffects = null) {
   const rolls = [];
   let res;
   do {
     res = {};
     for (const side of ['red', 'blue']) {
-      const parts = BATTLE_CONFIG.initiativeBonus(side, units, heroes);
+      const parts = BATTLE_CONFIG.initiativeBonus(side, units, heroes, sideEffects);
       const roll = 1 + Math.floor(rand() * BATTLE_CONFIG.initiativeDie);
       res[side] = { roll, parts, bonus: parts.reduce((a, p) => a + p.value, 0) };
       res[side].total = roll + res[side].bonus;
@@ -125,7 +127,7 @@ export function rollInitiative(units, heroes, rand = Math.random) {
 // units: tutti i plotoni (vengono modificati). ctxFor(att, def) -> contesto di
 // combattimento (terreno, aura, eroi). Restituisce il rapporto completo.
 // attackerIds/defenderIds: plotoni impegnati (null = tutto l'esercito)
-export function resolveLineBattle(units, { attackerSide, heroes, ctxFor, rand = Math.random, attackerIds = null, defenderIds = null }) {
+export function resolveLineBattle(units, { attackerSide, heroes, ctxFor, rand = Math.random, attackerIds = null, defenderIds = null, sideEffects = null }) {
   const engaged = attackerIds || defenderIds ? new Set([
     ...units.filter(u => u.side === attackerSide && (!attackerIds || attackerIds.includes(u.id))).map(u => u.id),
     ...units.filter(u => u.side !== attackerSide && (!defenderIds || defenderIds.includes(u.id))).map(u => u.id),
@@ -133,7 +135,7 @@ export function resolveLineBattle(units, { attackerSide, heroes, ctxFor, rand = 
   const inFight = u => !engaged || engaged.has(u.id);
   const start = { red: census(units, 'red'), blue: census(units, 'blue') };
   const snap = new Map(units.map(u => [u.id, [...u.men]]));
-  const initiative = rollInitiative(units, heroes, rand);
+  const initiative = rollInitiative(units, heroes, rand, sideEffects);
   const order = [initiative.first, other(initiative.first)];
   const clashes = [];
   for (let n = 1; n <= BATTLE_CONFIG.clashes; n++) {
