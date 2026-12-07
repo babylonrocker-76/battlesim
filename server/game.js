@@ -11,6 +11,7 @@ import { resolveLineBattle } from '../shared/battle.js';
 import { reachable, attackTargets, unitAt } from '../shared/rules.js';
 import { distance } from '../shared/hex.js';
 import { DIFFICULTIES, DEFAULT_DIFFICULTY, sanitizeArmy } from '../shared/training.js';
+import { FORMATIONS, placeFormation, botFormation } from '../shared/formations.js';
 
 const SIDES = ['red', 'blue'];
 export const SIDE_NAME = { red: 'Rosso', blue: 'Blu' };
@@ -109,6 +110,12 @@ export class Game {
     if (!side || this.phase !== 'playing' || this.active !== side) return null;
     let result = null;
     let ids;
+    // il computer si schiera una volta, a inizio battaglia (la recluta resta in linea)
+    if (!this.botFormed && !(this.training && DIFFICULTIES[this.training.difficulty]?.piecemeal)) {
+      this.botFormed = true;
+      const f = botFormation(this.units.filter(u => u.side === side), this.units.filter(u => u.side !== side));
+      if (f !== 'linea') try { this.formation(side, f); } catch { /* nessun plotone libero */ }
+    }
     // in allenamento, la recluta manda avanti solo una parte dell'esercito alla volta
     if (this.training && DIFFICULTIES[this.training.difficulty]?.piecemeal) {
       const ready = this.units.filter(u => u.side === side && aliveMen(u) > 0 && !u.attacked && u.type !== 'comandante');
@@ -203,6 +210,7 @@ export class Game {
       case 'hero': return this.useHero(side);
       case 'order': return this.order(side, a.tactic, a.unitIds ?? (a.unitId ? [a.unitId] : null));
       case 'battle': return this.battle(side, a.unitIds);
+      case 'formation': return this.formation(side, a.formation, a.unitIds);
       default: throw new Error('Azione sconosciuta');
     }
   }
@@ -285,6 +293,8 @@ export class Game {
       ctxFor: (a, d) => this.combatCtx(a, d), rand,
     });
     for (const u of list) { u.moved = true; u.attacked = true; delete u.effects.attackBonus; delete u.effects.rangeBonus; }
+    // la riserva che è entrata in battaglia ora fa parte della prima linea
+    for (const p of r.platoons) { const u = this.unit(p.id); if (u.role === 'reserve') u.role = 'front'; }
     const I = r.initiative;
     const who = whole ? 'tutto l\'esercito' : list.length === 1 ? typeName(list[0].type) : `${list.length} plotoni`;
     this.addLog(`${SIDE_NAME[side]} attacca l'esercito nemico con ${who}!` + (defenderIds ? ` Rispondono ${defenderIds.length} plotoni nemici.` : ''), 'combat');
@@ -333,6 +343,26 @@ export class Game {
     }
     hand.splice(i, 1);
     this.addLog(`${SIDE_NAME[side]} gioca «${card.name}» su ${typeName(u.type)}${extra}.`, 'card');
+    return null;
+  }
+
+  // Schieramento: i plotoni scelti (o tutto l'esercito) si dispongono sul campo secondo
+  // lo schieramento e ne prendono il ruolo (prima linea, ala, retrovie, riserva).
+  // Schierarsi prende il movimento del turno; nello stesso turno ci si può rischierare.
+  formation(side, id, unitIds) {
+    this.check(side);
+    const F = FORMATIONS[id];
+    if (!F) throw new Error('Schieramento sconosciuto');
+    let list = this.units.filter(u => u.side === side && aliveMen(u) > 0);
+    if (unitIds?.length) list = list.filter(u => unitIds.includes(u.id));
+    const free = list.filter(u => !u.attacked && (!u.moved || u.formedTurn === this.turn));
+    if (!free.length) throw new Error('Questi plotoni hanno già mosso o combattuto in questo turno');
+    for (const p of placeFormation(this.map, this.units, free, id)) {
+      const u = this.unit(p.id);
+      Object.assign(u, { col: p.col, row: p.row, role: p.role, formation: id, moved: true, formedTurn: this.turn });
+    }
+    const who = !unitIds?.length ? 'l\'esercito' : free.length === 1 ? typeName(free[0].type) : `${free.length} plotoni`;
+    this.addLog(`${SIDE_NAME[side]} schiera ${who} ${F.name.toLowerCase()}${free.length < list.length ? ` (${list.length - free.length} plotoni hanno già mosso)` : ''}.`, 'order');
     return null;
   }
 

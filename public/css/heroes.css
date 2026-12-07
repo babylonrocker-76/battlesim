@@ -176,3 +176,17 @@
 #card-preview .hero-card { margin: 0; }
 #card-preview .hc-inner { margin: 0; }
 @keyframes pv-in { from { opacity: 0; transform: translateY(-6px) scale(.96); } to { opacity: 1; transform: none; } }
+
+/* pile di carte dello stesso tipo (barra in alto) */
+.card-stack { position: relative; display: flex; align-items: center; flex: none; padding-right: 4px; }
+.stack-slot { position: relative; z-index: var(--i); transition: margin-left .18s ease, transform .18s ease; display: flex; }
+.stack-slot.solo { z-index: auto; }
+.card-stack .stack-slot + .stack-slot { margin-left: calc(var(--cw) * -0.86); transform: translateY(calc(var(--i) * -2px)); }
+.card-stack:hover .stack-slot + .stack-slot, .card-stack:focus-within .stack-slot + .stack-slot { margin-left: calc(var(--cw) * -0.42); transform: none; }
+.card-stack .stack-slot:has(.selected) { z-index: 40; }
+.card-stack:hover .stack-slot:hover { z-index: 45; }
+.stack-count { position: absolute; z-index: 60; top: 50%; left: -2px; transform: translateY(-50%); min-width: 28px; height: 24px; padding: 0 6px; border-radius: 12px;
+  font-family: 'Cinzel', serif; font-weight: 700; font-size: 13px; line-height: 1; color: #2a1a08; border: 1px solid #3a2608;
+  background: radial-gradient(circle at 35% 30%, #fff2b0, #c9962e 55%, #7a5410); box-shadow: 0 2px 5px #000c; cursor: pointer; }
+.stack-count:hover { filter: brightness(1.12); }
+.card-stack:hover .stack-count { top: 4px; transform: none; }

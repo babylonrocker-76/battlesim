@@ -160,16 +160,47 @@ Galleria: `http://localhost:5000/eroi.html`.
 
 Licenza storica: i condottieri sono del XIV–XVI secolo. Lo stemma del Gattamelata è di fantasia.
 
-## Schieramento e tattiche (`shared/deployments.js`, `shared/tactics.js`)
+## Schieramenti e tattiche (`shared/formations.js`, `shared/tactics.js`)
 
-- **Schieramento in linea** (unico per ora): tutte le truppe su una linea, comandante al centro,
-  fanteria ai lati, arcieri alle ali; i due eserciti si fronteggiano a 5 esagoni (distanza di scontro).
-  Se il terreno lo impedisce (fiume, mura, abitato) la linea arretra fino a trovare spazio.
-- **Tattiche di battaglia** (scheda *Tattiche*): **Attacca**, **Muovi**, **Ritirati**, come ordine
-  a un plotone selezionato o a tutto l'esercito.
-- Per aggiungerne altre basta una nuova voce in `DEPLOYMENTS` / `TACTICS`.
+A inizio partita i due eserciti sono **in linea**, a 5 esagoni l'uno dall'altro. Dalla scheda **Tattiche**, oppure dal pulsante **⛉ Schiera** sotto la mappa, si sceglie uno schieramento. Vale per i plotoni selezionati, o per tutto l'esercito se non ce ne sono. I plotoni si dispongono sul campo attorno alla loro posizione, rivolti verso il nemico. Schierarsi prende il movimento del turno, ma nello stesso turno si può cambiare idea.
 
-Pedine della mappa: `/pedine.html`. Passando il mouse su una carta in alto se ne vede l'ingrandimento.
+Ogni plotone riceve un **ruolo**, segnato sulla pedina: **A** ala, **R** retrovie, **S** riserva.
+
+| Ruolo | In battaglia |
+|---|---|
+| prima linea | è il bersaglio dei colpi in mischia |
+| ala | copre il fianco. Se il fianco nemico è scoperto lo **aggira**: +2 al colpire e può colpire le retrovie |
+| retrovie | in mischia si colpiscono solo quando la prima linea è rotta, o da chi aggira. I tiratori nemici le colpiscono sempre |
+| riserva | non combatte nel 1° scontro e non si può colpire. Entra dal 2° fresca (+1 al colpire). Finché c'è, la prima linea ha +1 CA. Dopo la prima battaglia passa in prima linea |
+
+| Schieramento | Disposizione | Effetti |
+|---|---|---|
+| ▬ In linea | tutti su una linea | +1 iniziativa · fianchi coperti · arcieri esposti in mischia |
+| ⛉ Ordine classico | fanteria davanti, arcieri dietro, cavalleria alle ali | arcieri al riparo · la cavalleria aggira i fianchi scoperti · senza cavalleria i fianchi sono scoperti |
+| ▲ A cuneo | i più pesanti in punta, ventaglio dietro | +1 iniziativa · impeto: +1 al colpire per la prima linea nel 1° scontro · fianchi scoperti |
+| ■ A quadrato | blocco chiuso, picchieri davanti, arcieri e comandante dentro | +2 CA contro la cavalleria · non si aggira · −1 al colpire in mischia · −2 iniziativa |
+| ☰ Doppia linea | fanti leggeri davanti, arcieri in mezzo, riserva pesante dietro | riserva (vedi sopra) · fianchi coperti |
+| ☾ A mezzaluna | centro arretrato, ali avanzate con la cavalleria | le ali aggirano · accerchiamento: dal 2° scontro le ali hanno +1 se si è più numerosi · −1 iniziativa |
+
+Il computer sceglie lo schieramento al suo primo turno, in base al proprio esercito e a quello nemico. Per esempio sceglie il quadrato con i picchieri contro molta cavalleria, la mezzaluna se ha cavalleria. In allenamento la *Recluta* resta in linea.
+
+**Battaglie simulate** (`node tools/simulate-formations.mjs 150 misto|base|cavalleria`): media delle vittorie di ogni schieramento contro tutti gli altri, a eserciti uguali.
+
+| Esercito | linea | classico | cuneo | quadrato | doppia | mezzaluna |
+|---|---|---|---|---|---|---|
+| misto (fanti, arcieri, 2 cavalieri) | 33% | 54% | 57% | 50% | 46% | 57% |
+| base (4 fanti, 2 arcieri) | 36% | 48% | 62% | 55% | 41% | 55% |
+| cavalleria (4 cavalieri) | 60% | 42% | 47% | 66% | 33% | 45% |
+
+Nessuno schieramento vince sempre:
+- la mezzaluna batte il cuneo, che ha i fianchi scoperti;
+- il quadrato è il migliore contro la cavalleria;
+- la linea è debole quando ha arcieri da proteggere, ma è buona per un esercito tutto a cavallo.
+
+- **Tattiche di battaglia**: **Attacca**, **Muovi** e **Ritirati**, come ordine a un gruppo selezionato o a tutto l'esercito.
+- Per aggiungere schieramenti o tattiche basta una nuova voce in `FORMATIONS` / `TACTICS`.
+
+Pedine della mappa: `/pedine.html`. Nella barra in alto le carte dello stesso tipo sono **impilate**. Passando il mouse sulla pila le carte si aprono a ventaglio; il numero (×3) seleziona tutti i plotoni di quel tipo. Passando il mouse su una carta se ne vede l'ingrandimento.
 
 ## Combattimento (`shared/combat.js`, `shared/battle.js`)
 

@@ -243,3 +243,49 @@ test('allenamento: eserciti scelti, avversario computer e difficoltà', async ()
   while (g.phase === 'playing' && guard++ < 100) { if (g.active === 'red') { try { g.battle('red'); } catch {} if (g.phase === 'playing') g.endTurn('red'); } else g.playBot(); }
   assert.equal(g.phase, 'ended');
 });
+
+test('schieramenti: disposizione sul campo, ruoli e effetti in battaglia', async () => {
+  const { Game } = await import('../server/game.js');
+  const { FORMATIONS, FORMATION_IDS } = await import('../shared/formations.js');
+  const { resolveLineBattle } = await import('../shared/battle.js');
+  const army = ['fanteria_leggera', 'fanteria_leggera', 'picchiere', 'spadaccino', 'arciere', 'arciere', 'cavalleria_leggera', 'cavalleria_pesante'];
+  for (const id of FORMATION_IDS) {
+    const g = new Game('F' + id, 'radura');
+    g.setupTraining({ name: 'Io', token: 't', hero: 'sforza', army }, { difficulty: 'soldato', army });
+    g.formation('red', id);
+    const red = g.units.filter(u => u.side === 'red');
+    assert.equal(new Set(red.map(u => `${u.col},${u.row}`)).size, red.length, `${id}: un plotone per esagono`);
+    assert.ok(red.every(u => u.formation === id && u.role && u.moved), `${id}: ruoli assegnati`);
+    assert.ok(new Set(g.units.map(u => `${u.col},${u.row}`)).size === g.units.length, `${id}: nessuna sovrapposizione col nemico`);
+  }
+  const g = new Game('F2', 'radura');
+  g.setupTraining({ name: 'Io', token: 't', hero: 'sforza', army }, { difficulty: 'soldato', army });
+  g.formation('red', 'classico');
+  assert.deepEqual(g.units.filter(u => u.side === 'red' && u.type === 'arciere').map(u => u.role), ['rear', 'rear']);
+  assert.ok(g.units.filter(u => u.side === 'red' && u.type.startsWith('cavalleria')).every(u => u.role === 'flank'));
+  assert.throws(() => g.formation('red', 'boh'));
+
+  const mk = (id, side, type, role, formation) => ({ id, side, type, role, formation, men: Array(type.startsWith('cav') ? 5 : 10).fill(10), effects: {} });
+  // retrovie: la fanteria nemica non colpisce gli arcieri finché la prima linea regge
+  const u1 = [mk('a', 'red', 'fanteria_leggera', 'front', 'classico'), mk('b', 'red', 'arciere', 'rear', 'classico'),
+    mk('c', 'blue', 'fanteria_leggera', 'front', 'linea'), mk('d', 'blue', 'fanteria_leggera', 'front', 'linea')];
+  const r1 = resolveLineBattle(u1, { attackerSide: 'blue', heroes: {}, ctxFor: () => ({}) });
+  const blueRolls = r1.clashes[0].phases.find(p => p.side === 'blue').rolls;
+  assert.ok(blueRolls.every(x => x.t === 'a'), 'arcieri al riparo nel 1° scontro');
+  assert.equal(r1.formations.red.id, 'classico');
+  // riserva: assente nel 1° scontro, poi entra fresca
+  const u2 = [mk('a', 'red', 'fanteria_leggera', 'front', 'doppia'), mk('r', 'red', 'spadaccino', 'reserve', 'doppia'), mk('c', 'blue', 'milizia', 'front', 'linea')];
+  u2[2].men = Array(10).fill(30);
+  const r2 = resolveLineBattle(u2, { attackerSide: 'red', heroes: {}, ctxFor: () => ({}) });
+  const redPh = n => r2.clashes[n].phases.find(p => p.side === 'red');
+  assert.ok(!redPh(0).byUnit.some(b => b.unitId === 'r'), 'la riserva non combatte nel 1° scontro');
+  assert.ok(redPh(1).byUnit.some(b => b.unitId === 'r'), 'la riserva entra nel 2° scontro');
+  assert.ok(r2.clashes[0].phases.find(p => p.side === 'blue').rolls.every(x => x.t === 'a'), 'la riserva non si colpisce nel 1° scontro');
+  // aggiramento e quadrato
+  const u3 = [mk('k', 'red', 'cavalleria_leggera', 'flank', 'classico'), mk('f', 'red', 'fanteria_leggera', 'front', 'classico'),
+    mk('x', 'blue', 'fanteria_leggera', 'front', 'cuneo'), mk('y', 'blue', 'arciere', 'rear', 'cuneo')];
+  const r3 = resolveLineBattle(u3, { attackerSide: 'red', heroes: {}, ctxFor: () => ({}) });
+  assert.ok(r3.formations.red.notes.some(n => n.includes('aggirano')), 'il cuneo ha i fianchi scoperti');
+  assert.ok(r3.clashes[0].phases.find(p => p.side === 'red').rolls.some(x => x.t === 'y'), 'chi aggira colpisce le retrovie');
+  assert.equal(FORMATIONS.quadrato.coversFlanks, true);
+});

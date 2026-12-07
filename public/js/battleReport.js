@@ -154,12 +154,14 @@ export function battleReportHTML(r, { units = [], heroes = {}, turn, mySide, end
     <div class="br-body"><header class="br-head">
       <div class="br-crest">${crossedSwords}</div>
       <h2>Battaglia campale</h2>
-      <p>Turno ${turn ?? r.turn ?? ''} · all'assalto <b class="t-${r.attackerSide}">${SIDE[r.attackerSide]}</b> · eserciti schierati in linea</p>
+      <p>Turno ${turn ?? r.turn ?? ''} · all'assalto <b class="t-${r.attackerSide}">${SIDE[r.attackerSide]}</b> · ${r.formations ? `${SIDE.red} ${r.formations.red.name.toLowerCase()}, ${SIDE.blue} ${r.formations.blue.name.toLowerCase()}` : 'eserciti schierati in linea'}</p>
       <div class="br-ribbon ${winner ?? r.winner ?? ''}"><b>${verdict}</b><small>${sub}</small></div>
     </header>
       <section class="br-front">${banner(r, 'red', heroes, me)}${initiative(r.initiative)}${banner(r, 'blue', heroes, me)}</section>
+      ${r.formations ? `<section class="br-formations">${['red', 'blue'].map(sd => `<div class="${sd}"><b>${r.formations[sd].icon} ${SIDE[sd]}: ${r.formations[sd].name}</b>
+        ${r.formations[sd].notes.length ? `<ul>${r.formations[sd].notes.map(n => `<li>${n}</li>`).join('')}</ul>` : '<ul><li>nessun effetto particolare</li></ul>'}</div>`).join('')}</section>` : ''}
       <section class="br-sec"><div class="br-sec-title"><span>I tre scontri</span></div>
-        <p class="br-hint">Scontri simultanei: in ogni scontro tutti i soldati colpiscono insieme, preferendo i nemici contro cui hanno bonus. Il comandante resta in seconda linea finché non cade metà dei suoi plotoni.</p>
+        <p class="br-hint">Scontri simultanei: in ogni scontro tutti i soldati colpiscono insieme, preferendo i nemici contro cui hanno bonus. In mischia si colpiscono prima linea e ali; le retrovie solo a linea rotta o aggirando un fianco scoperto. La riserva entra dal 2° scontro. Il comandante resta in seconda linea finché non cade metà dei suoi plotoni.</p>
         <div class="br-clashes">${r.clashes.map(c => clashCard(c, r.initiative)).join('')}
           ${r.clashes.length < 3 ? `<article class="br-clash over"><div class="br-clash-num"><span>✠</span></div><div class="br-clash-title">Campo sgombro</div>
             <p>La battaglia è finita dopo ${r.clashes.length} ${r.clashes.length === 1 ? 'scontro' : 'scontri'}: uno schieramento è stato annientato.</p></article>` : ''}</div></section>

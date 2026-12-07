@@ -6,7 +6,7 @@ import { heroCardHTML, enableTilt } from './heroCard.js';
 import { troopCardHTML } from './troopCard.js';
 import { TERRAIN, terrainInfo } from '/shared/terrain.js';
 import { SPECIAL_CARDS } from '/shared/specialCards.js';
-import { DEPLOYMENTS } from '/shared/deployments.js';
+import { FORMATIONS, ROLE_NAMES, formationOf } from '/shared/formations.js';
 import { TACTICS } from '/shared/tactics.js';
 import { reachable, attackTargets, movePoints, attackRange } from '/shared/rules.js';
 import { renderTerrain, drawFrame, HEX, SCALE } from './mapRenderer.js';
@@ -179,7 +179,7 @@ const opts = () => ({ heroes: app.state?.heroes, sideEffects: app.state?.sideEff
 function send(action) {
   socket.emit('action', action, res => {
     if (!res.ok) { toast(res.error); sound.play('error'); return; }
-    if (action.type === 'move' || (action.type === 'order' && action.tactic !== 'attacca')) sound.play('move');
+    if (action.type === 'move' || action.type === 'formation' || (action.type === 'order' && action.tactic !== 'attacca')) sound.play('move');
     if (action.type === 'endTurn') sound.play('endTurn');
   });
 }
@@ -429,6 +429,12 @@ $('#cardbar').addEventListener('click', e => {
     const h = HEROES[app.state.heroes[app.side]];
     send({ type: 'hero' }); toast(`${h.name}: «${h.active.name}»!`); return;
   }
+  const st = e.target.closest('[data-stack-type]');
+  if (st) {
+    const ids = app.state.units.filter(u => u.side === (app.side === 'blue' ? 'blue' : 'red') && u.type === st.dataset.stackType && alive(u) > 0).map(u => u.id);
+    if (app.side === 'red' || app.side === 'blue') { if (ids.length) setGroup(ids); } else { app.sel.unitId = ids[0] ?? null; refresh(); }
+    return;
+  }
   const c = e.target.closest('[data-unit]');
   if (c) {
     const own = unit(c.dataset.unit)?.side === app.side;
@@ -537,6 +543,7 @@ function renderMapHud() {
       ${btn('attacca', '⚔', 'Attacca', ready.length, 'combattuto', 'mo-attack')}
       ${btn('muovi', '➜', 'Avanza', movable.length, 'mosso')}
       ${btn('ritirati', '↩', 'Ritirati', movable.length, 'mosso')}
+      <button data-mo="schiera" ${block ? 'disabled' : ''} title="Scegli come disporre i plotoni selezionati"><span>⛉ Schiera</span><small>schieramenti</small></button>
       ${hasCmd && hero ? `<button data-mo="hero" ${!block && !s.heroUsed[app.side] ? '' : 'disabled'} title="${hero.active.text}"><span>✦ ${hero.active.name}</span><small>${s.heroUsed[app.side] ? 'già usata' : 'abilità dell\'eroe'}</small></button>` : ''}
       <button data-mo="clear"><span>✕</span><small>deseleziona</small></button>
     </div>
@@ -547,7 +554,9 @@ $('#map-orders').addEventListener('click', e => {
   const k = b.dataset.mo;
   if (k === 'clear') { app.sel.group = []; app.sel.unitId = null; refresh(); return; }
   if (k === 'hero') { send({ type: 'hero' }); return; }
-  orderTarget = 'group'; giveOrder(k);
+  orderTarget = 'group';
+  if (k === 'schiera') { document.querySelector('.tab[data-tab="tactics"]').click(); refresh(); document.querySelector('#deploy-panel').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  giveOrder(k);
 });
 
 // controlli audio: pulsanti rapidi sulla mappa + pannello nella scheda Battaglia
@@ -612,11 +621,45 @@ let orderTarget = 'army'; // 'army' | 'group'
 // plotoni a cui va l'ordine: gruppo selezionato oppure tutto l'esercito
 const orderUnits = () => (orderTarget === 'group' && groupUnits().length ? groupUnits() : null);
 const ready = list => (list ?? app.state.units.filter(u => u.side === app.side && alive(u) > 0)).filter(u => !u.attacked);
+// Schieramenti: i plotoni scelti (o tutto l'esercito) si dispongono sul campo
+const ROLE_COLOR = { front: '#b8452f', flank: '#c9962e', rear: '#4f9a48', reserve: '#4a74b0', command: '#f7e08a' };
+const SAMPLE_ARMY = ['comandante', 'fanteria_leggera', 'fanteria_leggera', 'picchiere', 'spadaccino', 'arciere', 'arciere', 'cavalleria_leggera', 'cavalleria_pesante']
+  .map((type, i) => ({ id: 'x' + i, type, men: [1] }));
+const formationArt = {};
+function formationSVG(id) {
+  if (formationArt[id]) return formationArt[id];
+  const L = FORMATIONS[id].layout(SAMPLE_ARMY);
+  const r0 = Math.min(...L.map(s => s.rank)), r1 = Math.max(...L.map(s => s.rank));
+  const f0 = Math.min(...L.map(s => s.file)), f1 = Math.max(...L.map(s => s.file));
+  const W = (f1 - f0 + 1) * 9 + 6, H = (r1 - r0 + 1) * 9 + 12;
+  const dots = L.map(s => `<circle cx="${(s.file - f0) * 9 + 7.5}" cy="${(s.rank - r0) * 9 + 13.5}" r="3.6" fill="${ROLE_COLOR[s.role]}" stroke="#1c1510" stroke-width=".8"/>`).join('');
+  return (formationArt[id] = `<svg viewBox="0 0 ${W} ${H}" class="fm-art"><path d="M${W / 2 - 5},5 L${W / 2},1 L${W / 2 + 5},5" fill="none" stroke="#e2483a" stroke-width="1.2"/>${dots}</svg>`);
+}
+function renderFormations() {
+  const s = app.state;
+  const can = myTurn() && app.side !== 'spectator';
+  const g = orderUnits();
+  const mine = (g ?? s.units.filter(u => u.side === app.side)).filter(u => alive(u) > 0);
+  const cur = mine.length ? formationOf(mine).id : null;
+  const free = mine.filter(u => !u.attacked && (!u.moved || u.formedTurn === s.turn));
+  const who = g ? (g.length === 1 ? 'il plotone selezionato' : `i ${g.length} plotoni selezionati`) : 'tutto l\'esercito';
+  $('#deploy-panel').innerHTML = `<h3>Schieramento</h3>
+    <p class="muted fm-who">Si schiera ${who}. ${can && !free.length ? 'Hanno già mosso in questo turno.' : 'Schierarsi prende il movimento del turno; nello stesso turno si può cambiare idea.'}</p>
+    <div class="fm-legend">${['front', 'flank', 'rear', 'reserve', 'command'].map(r => `<span><i style="background:${ROLE_COLOR[r]}"></i>${ROLE_NAMES[r]}</span>`).join('')}</div>
+    ${Object.values(FORMATIONS).map(f => `<button class="tactic-tile btn fm-tile ${cur === f.id ? 'active' : ''}" data-formation="${f.id}" ${can && free.length ? '' : 'disabled'}>
+      ${formationSVG(f.id)}<span><b>${f.icon} ${f.name}</b>${cur === f.id ? ' <em class="in-use">in uso</em>' : ''}<small>${f.description}</small>
+      <ul class="fm-fx">${f.effects.map(e => `<li>${e}</li>`).join('')}</ul></span></button>`).join('')}`;
+}
+$('#deploy-panel').addEventListener('click', e => {
+  const b = e.target.closest('[data-formation]');
+  if (!b || b.disabled) return;
+  const list = orderUnits();
+  send({ type: 'formation', formation: b.dataset.formation, ...(list ? { unitIds: list.map(u => u.id) } : {}) });
+});
+
 function renderTactics() {
   const s = app.state;
-  $('#deploy-panel').innerHTML = `<h3>Schieramento</h3>` + Object.values(DEPLOYMENTS).map(d =>
-    `<div class="tactic-tile ${s.deployment === d.id ? 'active' : ''}"><span class="ti">${d.icon}</span>
-      <span><b>${d.name}</b>${s.deployment === d.id ? ' <em class="in-use">in uso</em>' : ''}<small>${d.description}</small></span></div>`).join('');
+  renderFormations();
   const g = groupUnits();
   orderTarget = g.length ? 'group' : 'army';
   const can = myTurn() && app.side !== 'spectator';

@@ -80,6 +80,7 @@ export function attackModifiers(att, def, ctx = {}) {
   const ta = terrainInfo(ctx.attackerTerrain);
   if (ta.attackBonus) hit.push({ label: ta.name, value: ta.attackBonus });
   if (att.effects?.attackBonus) hit.push({ label: 'carta', value: att.effects.attackBonus });
+  for (const m of ctx.formationHit ?? []) hit.push(m);
   return { hit, dmg };
 }
 
@@ -90,6 +91,7 @@ export function defenseParts(def, ctx = {}) {
   const td = terrainInfo(ctx.defenderTerrain);
   if (td.defense) parts.push({ label: td.name, value: td.defense });
   if (def.effects?.acBonus) parts.push({ label: 'carta', value: def.effects.acBonus });
+  for (const m of ctx.formationAC ?? []) parts.push(m);
   return parts;
 }
 

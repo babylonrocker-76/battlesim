@@ -268,6 +268,14 @@ export function drawFrame(ctx, terrainCanvas, view) {
     ctx.fillStyle = '#1c1510'; ctx.strokeStyle = '#c9962e'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(bx, by, S * 0.27, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#f5e7bd'; ctx.fillText(String(alive), bx, by + 0.5);
+    // ruolo nello schieramento (ala, retrovie, riserva): scudetto in alto a sinistra
+    const RB = { flank: ['A', '#c9962e'], rear: ['R', '#3f7a3a'], reserve: ['S', '#3a5a8a'] }[u.role];
+    if (RB && u.type !== 'comandante') {
+      const rx = p.x - D * 0.36, ry = p.y - D * 0.36;
+      ctx.fillStyle = RB[1]; ctx.strokeStyle = '#1c1510'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(rx, ry, S * 0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.font = `bold ${S * 0.3}px Georgia`; ctx.fillStyle = '#fff'; ctx.fillText(RB[0], rx, ry + 0.5);
+    }
     ctx.globalAlpha = 1;
     if (targets.has(u.id)) {
       const t = targets.get(u.id);

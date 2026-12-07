@@ -78,7 +78,7 @@ const playTurn = async P => {
 for (const P of [A, B]) await P.click('#map-controls [data-z=fit]');
 // turno 1 rosso: carta speciale + abilità eroe
 const cardBefore = await A.locator('#special-slots .special-row[data-special]').count();
-await A.click('.troop-mini >> nth=2'); // un plotone qualsiasi
+await A.click('.card-stack .stack-slot:nth-last-child(2) .troop-mini >> nth=0'); // un plotone qualsiasi (la carta in cima a una pila)
 await A.click('.tab[data-tab=cards]');
 await A.click('#special-slots .special-row[data-special] >> nth=0');
 const btn = A.locator('#btn-play-card');

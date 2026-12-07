@@ -12,18 +12,25 @@
 //     Chi vince l'iniziativa ha +1 al colpire nel primo scontro.
 //  3. Il comandante è in seconda linea: si può colpire solo quando è caduta
 //     almeno metà dei plotoni del suo schieramento.
+//  4. Schieramenti (shared/formations.js): ogni plotone ha un ruolo (prima
+//     linea, ala, retrovie, riserva). In mischia si colpisce la prima linea e le
+//     ali; le retrovie solo quando la prima linea è rotta, oppure da un'ala che
+//     aggira un fianco scoperto. La riserva entra dal 2° scontro. Ogni
+//     schieramento aggiunge i suoi effetti (iniziativa, impeto, quadrato...).
 //  La battaglia termina prima se uno schieramento non ha più uomini.
 // ============================================================================
 import { typeInfo, unitInfo } from './troops.js';
 import { aliveMen, livingIdx, strike, commanderProtected } from './combat.js';
+import { FORMATION_CONFIG as FC, formationOf, roleOf } from './formations.js';
 
 export const BATTLE_CONFIG = {
   clashes: 3,
   initiativeHit: 1, // +1 al colpire nel primo scontro per chi vince l'iniziativa
   initiativeDie: 10,
   // bonus PROVVISORI all'iniziativa
-  initiativeBonus(side, units, heroes, sideEffects) {
+  initiativeBonus(side, units, heroes, sideEffects, formation) {
     const parts = [];
+    if (formation?.init) parts.push({ label: `schieramento ${formation.name}`, value: formation.init });
     const tr = sideEffects?.[side]?.training;
     if (tr?.init) parts.push({ label: `Allenamento: ${tr.name}`, value: tr.init });
     const cmd = units.find(u => u.side === side && u.type === 'comandante' && aliveMen(u) > 0);
@@ -62,22 +69,67 @@ function chooseTarget(att, enemies, rand) {
   return { unit: u, man: i, preferred: pool.length > 0 };
 }
 
+// Situazione degli schieramenti all'inizio di uno scontro
+function fieldState(units, inFight, formations, n) {
+  const st = {};
+  for (const side of ['red', 'blue']) {
+    const mine = units.filter(u => u.side === side && aliveMen(u) > 0 && inFight(u));
+    const active = mine.filter(u => roleOf(u) !== 'reserve' || n >= 2);
+    st[side] = {
+      formation: formations[side],
+      active: new Set(active.map(u => u.id)),
+      men: active.reduce((a, u) => a + aliveMen(u), 0),
+      // fianchi coperti dallo schieramento o da plotoni d'ala ancora in piedi
+      covered: formations[side].coversFlanks || mine.some(u => roleOf(u) === 'flank'),
+      // prima linea rotta: nessun plotone di prima linea, ala o riserva in campo
+      reserve: mine.some(u => roleOf(u) === 'reserve'),
+      broken: !active.some(u => ['front', 'flank', 'reserve'].includes(roleOf(u))),
+    };
+  }
+  return st;
+}
+
+// Modificatori dello schieramento per un colpo di `att` contro `def`
+function formationMods(att, def, field, n) {
+  const A = field[att.side], D = field[def.side];
+  const hit = [], ac = [];
+  const melee = (typeInfo(att.type)?.range ?? 1) <= 1;
+  if (roleOf(att) === 'flank' && !D.covered) hit.push({ label: 'aggiramento', value: FC.flankHit });
+  if (A.formation.impeto && n === 1 && roleOf(att) === 'front') hit.push({ label: 'impeto del cuneo', value: FC.impetoHit });
+  if (roleOf(att) === 'reserve' && n >= 2) hit.push({ label: 'riserva fresca', value: FC.freshHit });
+  if (A.formation.envelop && n >= 2 && roleOf(att) === 'flank' && A.men > D.men) hit.push({ label: 'accerchiamento', value: FC.envelopHit });
+  if (A.formation.square && melee) hit.push({ label: 'quadrato fermo', value: FC.squareHit });
+  if (D.reserve && roleOf(def) === 'front') ac.push({ label: 'linea sostenuta dalla riserva', value: FC.backedAC });
+  if (D.formation.square && typeInfo(att.type)?.mounted) ac.push({ label: 'quadrato contro la cavalleria', value: FC.squareAC });
+  return { hit, ac };
+}
+
 // Una fase: tutti i soldati vivi di `side` attaccano
-// engaged: id dei plotoni impegnati dalla parte che attacca (null = tutti)
-function phase(side, units, ctxFor, rand, engaged, extra = {}) {
+// engaged: id dei plotoni impegnati (null = tutti); field: situazione degli schieramenti
+function phase(side, units, ctxFor, rand, engaged, extra = {}, field = null) {
   const isEngaged = u => !engaged || engaged.has(u.id);
-  const own = units.filter(u => u.side === side && aliveMen(u) > 0 && isEngaged(u));
-  const enemies = units.filter(u => u.side !== side && isEngaged(u) && !commanderProtected(u, units));
+  const own = units.filter(u => u.side === side && aliveMen(u) > 0 && isEngaged(u) && (!field || field[side].active.has(u.id)));
+  const enemies = units.filter(u => u.side !== side && isEngaged(u) && !commanderProtected(u, units) && (!field || field[u.side].active.has(u.id)));
+  const foe = side === 'red' ? 'blue' : 'red';
+  // in mischia si colpiscono prima linea e ali; le retrovie se la linea è rotta o aggirando
+  const exposed = enemies.filter(e => !field || field[foe].broken || !['rear', 'command'].includes(roleOf(e)) || e.type === 'comandante');
+  const poolFor = u => {
+    if (!field || (typeInfo(u.type)?.range ?? 1) > 1) return enemies;
+    if (roleOf(u) === 'flank' && !field[foe].covered) return enemies;
+    return exposed.some(e => aliveMen(e) > 0) ? exposed : enemies;
+  };
   const rolls = [];
   const byUnit = {};
   // gli attaccanti sono contati all'inizio della fase
   const attackers = own.map(u => ({ u, n: aliveMen(u) }));
   for (const { u, n } of attackers) {
     const s = (byUnit[u.id] = { unitId: u.id, type: u.type, attacks: 0, hits: 0, dmg: 0, kills: 0, preferred: 0, targets: {} });
+    const pool = poolFor(u);
     for (let k = 0; k < n; k++) {
-      const tg = chooseTarget(u, enemies, rand);
+      const tg = chooseTarget(u, pool, rand);
       if (!tg) break;
-      const r = strike(u, tg.unit, tg.man, { ...ctxFor(u, tg.unit), ...extra }, rand, false);
+      const fm = field ? formationMods(u, tg.unit, field, extra.clash) : null;
+      const r = strike(u, tg.unit, tg.man, { ...ctxFor(u, tg.unit), ...extra, ...(fm ? { formationHit: fm.hit, formationAC: fm.ac } : {}) }, rand, false);
       r.pref = tg.preferred;
       r.unit = tg.unit;
       rolls.push(r);
@@ -87,6 +139,25 @@ function phase(side, units, ctxFor, rand, engaged, extra = {}) {
     }
   }
   return { side, rolls, byUnit };
+}
+
+// Cosa comporta lo schieramento di ciascuno, in parole (per il rapporto)
+function formationNotes(units, inFight, field) {
+  const out = { red: [], blue: [] };
+  for (const side of ['red', 'blue']) {
+    const foe = side === 'red' ? 'blue' : 'red', F = field[side].formation;
+    const mine = units.filter(u => u.side === side && aliveMen(u) > 0 && inFight(u));
+    const has = r => mine.some(u => roleOf(u) === r);
+    if (F.init) out[side].push(`${F.init > 0 ? '+' : ''}${F.init} all'iniziativa`);
+    if (has('flank') && !field[foe].covered) out[side].push(`le ali aggirano il fianco scoperto (+${FC.flankHit} al colpire, colpiscono le retrovie)`);
+    if (!field[side].covered) out[side].push('fianchi scoperti');
+    if (has('rear')) out[side].push('arcieri al riparo dietro la prima linea');
+    if (has('reserve')) out[side].push(`riserva: entra nel 2° scontro, fresca (+${FC.freshHit} al colpire); prima linea sostenuta (+${FC.backedAC} CA)`);
+    if (F.impeto) out[side].push(`impeto: +${FC.impetoHit} alla prima linea nel 1° scontro`);
+    if (F.square) out[side].push(`+${FC.squareAC} CA contro la cavalleria, ${FC.squareHit} al colpire in mischia`);
+    if (F.envelop) out[side].push(`accerchiamento: le ali +${FC.envelopHit} dal 2° scontro se più numerosi`);
+  }
+  return out;
 }
 
 // applica insieme i danni di tutte le fasi dello scontro, poi conta gli uccisi
@@ -107,13 +178,13 @@ function applyClash(phases) {
   }));
 }
 
-export function rollInitiative(units, heroes, rand = Math.random, sideEffects = null) {
+export function rollInitiative(units, heroes, rand = Math.random, sideEffects = null, formations = null) {
   const rolls = [];
   let res;
   do {
     res = {};
     for (const side of ['red', 'blue']) {
-      const parts = BATTLE_CONFIG.initiativeBonus(side, units, heroes, sideEffects);
+      const parts = BATTLE_CONFIG.initiativeBonus(side, units, heroes, sideEffects, formations?.[side]);
       const roll = 1 + Math.floor(rand() * BATTLE_CONFIG.initiativeDie);
       res[side] = { roll, parts, bonus: parts.reduce((a, p) => a + p.value, 0) };
       res[side].total = roll + res[side].bonus;
@@ -135,13 +206,20 @@ export function resolveLineBattle(units, { attackerSide, heroes, ctxFor, rand = 
   const inFight = u => !engaged || engaged.has(u.id);
   const start = { red: census(units, 'red'), blue: census(units, 'blue') };
   const snap = new Map(units.map(u => [u.id, [...u.men]]));
-  const initiative = rollInitiative(units, heroes, rand, sideEffects);
+  const formations = {
+    red: formationOf(units.filter(u => u.side === 'red' && inFight(u))),
+    blue: formationOf(units.filter(u => u.side === 'blue' && inFight(u))),
+  };
+  const initiative = rollInitiative(units, heroes, rand, sideEffects, formations);
   const order = [initiative.first, other(initiative.first)];
   const clashes = [];
+  let notes = { red: [], blue: [] };
   for (let n = 1; n <= BATTLE_CONFIG.clashes; n++) {
     if (order.some(s => !units.some(u => u.side === s && aliveMen(u) > 0 && inFight(u)))) break;
     const before = { red: census(units, 'red'), blue: census(units, 'blue') };
-    const phases = applyClash(order.map(side => phase(side, units, ctxFor, rand, engaged, { clash: n, initiative: n === 1 && side === initiative.first ? BATTLE_CONFIG.initiativeHit : 0 })));
+    const field = fieldState(units, inFight, formations, n);
+    if (n === 1) notes = formationNotes(units, inFight, field);
+    const phases = applyClash(order.map(side => phase(side, units, ctxFor, rand, engaged, { clash: n, initiative: n === 1 && side === initiative.first ? BATTLE_CONFIG.initiativeHit : 0 }, field)));
     const after = { red: census(units, 'red'), blue: census(units, 'blue') };
     const delta = s => ({
       dead: after[s].dead - before[s].dead,
@@ -167,5 +245,6 @@ export function resolveLineBattle(units, { attackerSide, heroes, ctxFor, rand = 
       taken: recv.length, takenHits: recv.filter(r => r.hit).length, takenDmg: recv.reduce((a, r) => a + r.dmg, 0),
     };
   });
-  return { kind: 'battle', attackerSide, attackerIds, defenderIds, initiative, clashes, start, end, winner, platoons };
+  const formationInfo = Object.fromEntries(['red', 'blue'].map(sd => [sd, { id: formations[sd].id, name: formations[sd].name, icon: formations[sd].icon, notes: notes[sd] }]));
+  return { kind: 'battle', attackerSide, attackerIds, defenderIds, initiative, clashes, start, end, winner, platoons, formations: formationInfo };
 }
