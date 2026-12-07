@@ -137,8 +137,7 @@ socket.on('combat', r => {
   if (r.kind === 'battle') {
     const kills = r.clashes.reduce((a, c) => a + c.losses.red.dead + c.losses.blue.dead, 0);
     sound.play('horn');
-    sound.battle(14); // urla e clamore in lontananza
-    setTimeout(() => sound.play('clash', 10), 1500);
+    setTimeout(() => { sound.play('clash', 10); sound.battle(1.5); }, 1500); // spade e urla in lontananza, insieme
     setTimeout(() => sound.play('fall', Math.ceil(kills / 6)), 2600);
     onBattle(r); return;
   }
