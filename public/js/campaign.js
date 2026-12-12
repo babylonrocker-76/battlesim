@@ -417,7 +417,7 @@ function loop() {
     const k = cam.dpr * cam.zoom;
     ctx.setTransform(k, 0, 0, k, cam.dpr * cam.ox, cam.dpr * cam.oy);
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(app.terrain, 0, 0);
+    ctx.drawImage(app.terrain, 0, 0, mapW, mapH);
     if (app.state) {
       if (app.showBorders) { const L = realmLayer(); ctx.drawImage(L.canvas, 0, 0, L.canvas.width / L.scale, L.canvas.height / L.scale); }
       for (const c of map.cities) {

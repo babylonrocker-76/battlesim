@@ -117,6 +117,86 @@ export const HEROES = {
     },
     lore: 'Astuto e prudente, fece trasportare una flotta via terra fino al lago di Garda. Donatello lo ritrasse a cavallo a Padova.',
   },
+  braccio: {
+    id: 'braccio',
+    name: 'Braccio da Montone',
+    epithet: 'Il Fortebraccio',
+    years: '1368 – 1424',
+    company: 'Scuola braccesca',
+    motto: '«Chi non osa non vince.»',
+    palette: { bg1: '#1d1206', bg2: '#5a3a12', accent: '#e8b84a', glow: '#ff9d3a' },
+    rarity: 'Leggendario',
+    stats: { armorClass: 15, damage: '1d8+2', hp: 12, move: 5 },
+    passive: {
+      name: 'Assalto braccesco',
+      text: 'Spadaccini e fanteria leggera hanno +1 all\'attacco.',
+    },
+    active: {
+      name: 'Squadre a rotazione',
+      text: 'Squadre fresche entrano in linea a turno: in questa battaglia tutti i tuoi plotoni hanno +1 al colpire e +1 movimento.',
+    },
+    lore: 'Perugino, signore di mezza Italia centrale: inventò il combattimento a squadre che si danno il cambio, rivale eterno degli Sforza.',
+  },
+  alberico: {
+    id: 'alberico',
+    name: 'Alberico da Barbiano',
+    epithet: 'Gran Conestabile del Regno',
+    years: '1348 – 1409',
+    company: 'Compagnia di San Giorgio',
+    motto: '«Liberata l\'Italia dai barbari.»',
+    palette: { bg1: '#2a0a0a', bg2: '#6e1414', accent: '#f2f2f2', glow: '#ff6a6a' },
+    rarity: 'Leggendario',
+    stats: { armorClass: 16, damage: '1d8+1', hp: 12, move: 5 },
+    passive: {
+      name: 'Lancia italiana',
+      text: 'La cavalleria pesante ha +1 CA e +1 all\'attacco.',
+    },
+    active: {
+      name: 'Carica di San Giorgio',
+      text: 'In questa battaglia tutta la tua cavalleria ha +3 al colpire e +2 movimento.',
+    },
+    lore: 'Romagnolo, fondò la prima grande compagnia di soli italiani e sconfisse i bretoni a Marino nel 1379. Servì il Regno di Napoli come gran conestabile.',
+  },
+  federico: {
+    id: 'federico',
+    name: 'Federico da Montefeltro',
+    epithet: 'Il Duca di Urbino',
+    years: '1422 – 1482',
+    company: 'Signoria di Urbino',
+    motto: '«Ich bin.»',
+    palette: { bg1: '#0c1a33', bg2: '#1f3f73', accent: '#e9c46a', glow: '#9cc4ff' },
+    rarity: 'Leggendario',
+    stats: { armorClass: 16, damage: '1d8+1', hp: 12, move: 5 },
+    passive: {
+      name: 'Prudenza del capitano',
+      text: 'I plotoni a 1 esagono dal comandante hanno +1 CA.',
+    },
+    active: {
+      name: 'Mai sconfitto',
+      text: 'Manovra studiata a tavolino: +3 all\'iniziativa e +1 CA a tutti i tuoi plotoni in questa battaglia.',
+    },
+    lore: 'Il condottiero umanista: non perse quasi mai una battaglia e con i guadagni della guerra costruì il palazzo di Urbino e la sua biblioteca.',
+  },
+  piccinino: {
+    id: 'piccinino',
+    name: 'Niccolò Piccinino',
+    epithet: 'Il piccolo grande capitano',
+    years: '1386 – 1444',
+    company: 'Scuola braccesca',
+    motto: '«Piccolo di corpo, grande d\'animo.»',
+    palette: { bg1: '#0f2414', bg2: '#2c5a2a', accent: '#f0d27a', glow: '#b8f07a' },
+    rarity: 'Leggendario',
+    stats: { armorClass: 15, damage: '1d8+1', hp: 11, move: 6 },
+    passive: {
+      name: 'Audacia',
+      text: 'Fanteria leggera e arcieri hanno +1 movimento.',
+    },
+    active: {
+      name: 'Colpo di mano',
+      text: 'In questa battaglia i tuoi arcieri hanno +2 al colpire, i plotoni nel bosco +3 al colpire e +2 CA, e il primo scontro +1.',
+    },
+    lore: 'Allievo di Braccio, minuto e zoppo, servì i Visconti per vent\'anni: famoso per le sue marce fulminee e i colpi di mano.',
+  },
 };
 
 // comandante non giocabile delle guarnigioni cittadine (campagna)
@@ -155,6 +235,8 @@ export const GENERALS = {
   genova: { name: 'Ingo della Volta', epithet: 'console di Genova', hp: 11, ac: 15, lore: 'Mercante e ammiraglio, difende i traffici del Tirreno.' },
   pisa: { name: 'Ranieri Gaetani', epithet: 'console di Pisa', hp: 11, ac: 15, lore: 'Capitano della repubblica marinara amica dell\'impero.' },
   firenze: { name: 'Gherardo Caponsacchi', epithet: 'console di Firenze', hp: 11, ac: 15, lore: 'Guida i cavalieri del giovane comune toscano.' },
+  sicilia: { name: 'Tancredi di Lecce', epithet: 'conte di Lecce, gran conestabile del Regno', hp: 13, ac: 16, lore: 'Nipote di re Ruggero, comanda gli eserciti normanni del Regno di Sicilia; un giorno ne sarà re.' },
+  roma: { name: 'Giordano Pierleoni', epithet: 'patrizio del Senato romano', hp: 11, ac: 15, lore: 'Guida le milizie del Campidoglio, gelose della libertà di Roma.' },
   lucca: { name: 'Ugolino Antelminelli', epithet: 'console di Lucca', hp: 11, ac: 15, lore: 'Difende l\'antica capitale della Tuscia.' },
 };
 export const generalId = realm => `gen_${realm}`;
@@ -197,6 +279,8 @@ export function heroAttackMods(unit, ctx, sideFx = {}) {
   if (!h) return mods;
   if (h.id === 'bande_nere' && unit.type === 'cavalleria_leggera') mods.push({ label: 'Bande Nere', value: 1 });
   if (h.id === 'acuto' && unit.type === 'arciere') mods.push({ label: 'Arcieri inglesi', value: 1 });
+  if (h.id === 'braccio' && ['spadaccino', 'fanteria_leggera'].includes(unit.type)) mods.push({ label: 'Assalto braccesco', value: 1 });
+  if (h.id === 'alberico' && unit.type === 'cavalleria_pesante') mods.push({ label: 'Lancia italiana', value: 1 });
   if (sideFx.cavalryCharge && CAVALRY.includes(unit.type)) mods.push({ label: 'Carica delle Bande Nere', value: 3 });
   if (sideFx.ambush && ctx.attackerTerrain === 'forest') mods.push({ label: 'Imboscata', value: 3 });
   if (sideFx.ambush && unit.type === 'arciere') mods.push({ label: 'Arcieri della Compagnia Bianca', value: 2 });
@@ -215,8 +299,13 @@ export function heroDefenseMods(unit, ctx, sideFx = {}) {
     const cmd = commanderOf(unit.side, ctx.units);
     if (cmd && distance(cmd, unit) <= 2) parts.push({ label: 'Disciplina veneziana', value: 2 });
   }
+  if (h.id === 'alberico' && unit.type === 'cavalleria_pesante') parts.push({ label: 'Lancia italiana', value: 1 });
+  if (h.id === 'federico' && unit.type !== 'comandante') {
+    const cmd = commanderOf(unit.side, ctx.units);
+    if (cmd && distance(cmd, unit) <= 1) parts.push({ label: 'Prudenza del capitano', value: 1 });
+  }
   if (sideFx.ambushDefense && ctx.defenderTerrain === 'forest') parts.push({ label: 'Imboscata', value: 2 });
-  if (sideFx.surprise) parts.push({ label: 'Galeas per montes', value: 1 });
+  if (sideFx.surprise) parts.push({ label: h.id === 'federico' ? 'Mai sconfitto' : 'Galeas per montes', value: 1 });
   parts.push(...siegeDefenseMods(unit, ctx, sideFx));
   if (sideFx.training?.ac) parts.push({ label: `Allenamento: ${sideFx.training.name}`, value: sideFx.training.ac });
   return parts;
@@ -226,6 +315,7 @@ export function heroMoveBonus(unit, heroes, sideFx = {}) {
   const h = heroOf(unit.side, heroes);
   let b = 0;
   if (h?.id === 'bande_nere' && unit.type === 'cavalleria_leggera') b += 1;
+  if (h?.id === 'piccinino' && ['fanteria_leggera', 'arciere'].includes(unit.type)) b += 1;
   if (sideFx.cavalryCharge && CAVALRY.includes(unit.type)) b += 2;
   if (sideFx.reserves) b += 1;
   return b;

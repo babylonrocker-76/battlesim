@@ -1,5 +1,5 @@
 // ============================================================================
-//  MAPPA DELLA CAMPAGNA — l'Italia settentrionale (e la Tuscia) nel 1176
+//  MAPPA DELLA CAMPAGNA — l'Italia del 1176, dalle Alpi alla Sicilia
 // ----------------------------------------------------------------------------
 //  Geografia reale approssimata (longitudine/latitudine): Alpi, Appennino,
 //  Pianura Padana, laghi prealpini, Po e affluenti, mare Adriatico e Ligure,
@@ -16,9 +16,16 @@
 import { SQRT3, center, neighbors, pixelToHex, distance } from './hex.js';
 import { makeNoise } from './noise.js';
 
+// La scala è quella della prima mappa (Italia settentrionale, 72×62 esagoni da 7,4° a 12,9° E
+// e da 46,45° a 43,55° N): la mappa si è allungata verso est e verso sud mantenendo gli stessi
+// esagoni al nord, così le partite salvate restano valide.
+const OLD = { cols: 72, rows: 62, dLon: 5.5, dLat: 2.9 };
+const OLD_W = SQRT3 * (OLD.cols + 0.5), OLD_H = 1.5 * (OLD.rows - 1) + 2;
+const COLS_N = 147, ROWS_N = 211;
 export const CAMPAIGN = {
-  cols: 72, rows: 62,
-  lon0: 7.4, lon1: 12.9, lat0: 46.45, lat1: 43.55,
+  cols: COLS_N, rows: ROWS_N,
+  lon0: 7.4, lon1: 7.4 + OLD.dLon * (SQRT3 * (COLS_N + 0.5)) / OLD_W,
+  lat0: 46.45, lat1: 46.45 - OLD.dLat * (1.5 * (ROWS_N - 1) + 2) / OLD_H,
   seed: 1176,
   mpPerDay: 6,            // punti movimento di un esercito al giorno
   startDate: [1176, 3, 1], // 1 aprile 1176 (mese da 0)
@@ -89,6 +96,61 @@ const APENNINE = [[7.4, 44.14], [7.9, 44.22], [8.4, 44.44], [8.9, 44.56], [9.4, 
 const LIGURIAN = [[7.0, 43.75], [7.5, 43.78], [8.0, 43.95], [8.3, 44.15], [8.6, 44.33], [8.93, 44.40], [9.3, 44.32], [9.6, 44.15], [9.85, 44.06], [10.1, 43.95], [10.22, 43.84], [10.27, 43.6], [10.3, 43.4]];
 const TUSCAN = [[43.3, 10.45], [43.6, 10.29], [43.85, 10.22], [44.0, 10.05]]; // lat -> lon
 const ADRIATIC = [[43.5, 13.5], [43.9, 12.93], [44.06, 12.6], [44.26, 12.37], [44.42, 12.29], [44.7, 12.25], [44.82, 12.33], [44.95, 12.55], [45.05, 12.42], [45.22, 12.31], [45.42, 12.40], [45.5, 12.62], [45.62, 12.9], [45.8, 13.2], [46.5, 13.5]];
+// Italia centrale e meridionale, isole e sponda dalmata: poligoni [lon, lat] delle terre emerse
+// (a sud di SEAM_LAT e a est della vecchia mappa il mare è ciò che resta fuori dalle terre)
+const SEAM_LAT = 43.75, SEAM_LON = 12.95;
+const PENINSULA = [[10.2, 44.6], [10.25, 43.9], [10.27, 43.62], [10.32, 43.45], [10.5, 43.2], [10.53, 42.95], [10.75, 42.8], [11.1, 42.55],
+  [11.2, 42.4], [11.6, 42.3], [11.8, 42.1], [12.1, 41.95], [12.25, 41.73], [12.6, 41.45], [12.9, 41.3], [13.05, 41.22], [13.25, 41.28],
+  [13.58, 41.21], [13.85, 41.1], [14.05, 40.83], [14.25, 40.83], [14.45, 40.72], [14.33, 40.58], [14.6, 40.63], [14.77, 40.67],
+  [14.95, 40.45], [14.98, 40.3], [15.1, 40.15], [15.28, 40.03], [15.63, 40.07], [15.78, 39.9], [15.85, 39.6], [16.04, 39.36],
+  [16.15, 39.0], [16.2, 38.9], [16.0, 38.75], [15.85, 38.65], [15.9, 38.45], [15.8, 38.3], [15.66, 38.22], [15.63, 38.0],
+  [15.68, 37.93], [16.06, 37.92], [16.2, 38.1], [16.35, 38.35], [16.55, 38.6], [16.6, 38.85], [16.95, 38.95], [17.18, 39.03],
+  [17.1, 39.25], [17.05, 39.5], [16.8, 39.65], [16.55, 39.72], [16.6, 40.05], [16.85, 40.35], [17.2, 40.45], [17.5, 40.3],
+  [17.9, 40.1], [17.98, 40.05], [18.2, 39.85], [18.36, 39.8], [18.5, 40.1], [18.52, 40.15], [18.2, 40.45], [17.97, 40.65],
+  [17.6, 40.8], [17.3, 40.95], [16.88, 41.14], [16.5, 41.26], [16.28, 41.33], [16.0, 41.45], [15.92, 41.62], [16.1, 41.7],
+  [16.18, 41.88], [15.9, 41.95], [15.55, 41.92], [15.35, 41.9], [15.0, 42.0], [14.71, 42.11], [14.4, 42.35], [14.21, 42.46],
+  [14.05, 42.65], [13.88, 42.95], [13.73, 43.3], [13.62, 43.55], [13.5, 43.63], [13.22, 43.72], [13.02, 43.84], [12.93, 43.92], [12.93, 44.6]];
+const SICILY = [[15.66, 38.27], [15.24, 38.22], [14.6, 38.07], [14.02, 38.04], [13.75, 38.0], [13.36, 38.16], [13.1, 38.2], [12.73, 38.18],
+  [12.5, 38.02], [12.43, 37.8], [12.59, 37.65], [13.08, 37.5], [13.58, 37.27], [13.94, 37.1], [14.25, 37.06], [14.85, 36.73],
+  [15.13, 36.69], [15.29, 37.07], [15.22, 37.23], [15.09, 37.5], [15.29, 37.85], [15.45, 38.05], [15.55, 38.2]];
+const SARDINIA = [[9.19, 41.24], [9.5, 40.92], [9.83, 40.53], [9.73, 40.38], [9.7, 39.93], [9.62, 39.3], [9.52, 39.13], [9.11, 39.2],
+  [9.0, 38.98], [8.65, 38.87], [8.4, 39.05], [8.5, 39.9], [8.38, 40.05], [8.47, 40.3], [8.3, 40.56], [8.16, 40.6], [8.2, 40.95],
+  [8.4, 40.84], [8.72, 40.92], [8.87, 41.0]];
+const CORSICA = [[9.4, 43.0], [9.45, 42.7], [9.53, 42.3], [9.4, 41.85], [9.28, 41.6], [9.16, 41.39], [8.9, 41.67], [8.73, 41.92],
+  [8.6, 42.13], [8.75, 42.57], [9.3, 42.68], [9.33, 42.96]];
+// Friuli, Istria e Dalmazia (la sponda orientale dell'Adriatico)
+const BALKAN = [[12.9, 46.7], [12.9, 45.64], [13.1, 45.7], [13.38, 45.68], [13.55, 45.78], [13.75, 45.65], [13.6, 45.5], [13.6, 45.2],
+  [13.85, 44.85], [13.95, 44.75], [14.45, 44.5], [15.15, 44.15], [15.85, 43.75], [16.4, 43.5], [17.0, 43.3], [17.5, 43.0],
+  [18.1, 42.65], [18.6, 42.4], [19.6, 42.0], [19.6, 46.7]];
+const LANDS = [PENINSULA, SICILY, SARDINIA, CORSICA, BALKAN];
+// lo stretto di Messina: acque basse da traghettare (passabili come la laguna)
+const STRAIT = [[15.56, 38.17], [15.7, 38.3]];
+// rilievi del Centro-Sud: l'Appennino fino all'Aspromonte, le catene delle isole e le Dinariche
+const APENNINE_S = [[13, 43.55], [13.2, 43.2], [13.3, 42.9], [13.55, 42.45], [14.05, 42.05], [14.1, 41.75], [14.4, 41.45], [14.8, 41.05],
+  [15.2, 40.85], [15.6, 40.5], [15.8, 40.2], [16.15, 39.9], [16.2, 39.5], [16.45, 39.25], [16.3, 38.8], [16.05, 38.4], [15.9, 38.15]];
+const RIDGES = [
+  [[13.5, 37.85], [14.0, 37.9], [14.5, 37.95], [15.2, 38.0], [15.5, 38.15]],       // Madonie, Nebrodi, Peloritani
+  [[9.35, 42.85], [9.1, 42.4], [9.15, 41.9], [9.2, 41.6]],                         // Corsica
+  [[13.9, 46.2], [14.6, 45.5], [15.3, 44.8], [16.0, 44.1], [16.8, 43.6], [17.6, 43.1], [18.4, 42.7]], // Alpi Giulie e Dinariche
+];
+// punto dentro un poligono e distanza dal suo contorno (in gradi di latitudine)
+function insidePoly(lon, lat, P) {
+  let inside = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const [xi, yi] = P[i], [xj, yj] = P[j];
+    if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+// distanza con segno dalla costa più vicina: positiva sulla terra, negativa in mare
+function landDist(lon, lat) {
+  let best = -Infinity;
+  for (const P of LANDS) {
+    const d = polyDist(lon, lat, [...P, P[0]]);
+    best = Math.max(best, insidePoly(lon, lat, P) ? d : -d);
+  }
+  return best;
+}
 const ARNO = [[11.75, 43.75], [11.6, 43.8], [11.4, 43.77], [11.25, 43.77], [11.0, 43.75], [10.7, 43.7], [10.4, 43.7], [10.2, 43.68]];
 const VALLEYS = [
   [[11.1, 46.5], [11.05, 45.95], [10.93, 45.65], [10.99, 45.44]],
@@ -105,6 +167,18 @@ const HILLS = [
   [11.35, 43.5, 0.3, 0.22],  // Chianti
   [10.55, 43.79, 0.05, 0.3], // Monte Pisano
   [10.5, 45.5, 0.12, 0.12],  // colline moreniche del Garda
+  // Centro-Sud e isole
+  [11.62, 42.88, 0.12, 0.35], // Monte Amiata
+  [12.7, 41.75, 0.1, 0.25],   // Colli Albani
+  [14.43, 40.82, 0.04, 0.4],  // Vesuvio
+  [15.95, 41.8, 0.18, 0.3],   // Gargano
+  [16.6, 40.9, 0.35, 0.12],   // Murge
+  [15.0, 37.75, 0.15, 0.75],  // Etna
+  [14.3, 37.55, 0.3, 0.22],   // altopiano siciliano
+  [9.3, 40.0, 0.35, 0.35],    // Gennargentu
+  [9.2, 40.85, 0.2, 0.25],    // Limbara
+  [11.3, 43.15, 0.3, 0.2],    // colline senesi
+  [12.4, 42.95, 0.35, 0.18],  // colline umbre
 ];
 // laghi: spezzata [lon,lat] + larghezza (gradi) all'inizio e alla fine
 export const LAKES = [
@@ -114,6 +188,9 @@ export const LAKES = [
   { name: 'Lago d\'Iseo', pts: [[10.04, 45.66], [10.07, 45.75], [10.1, 45.84]], w: [0.025, 0.02] },
   { name: 'Lago di Garda', pts: [[10.62, 45.49], [10.64, 45.6], [10.75, 45.72], [10.85, 45.87]], w: [0.075, 0.02] },
   { name: 'Lago di Lugano', pts: [[8.9, 45.92], [8.98, 45.97], [9.1, 46.0]], w: [0.015, 0.015] },
+  { name: 'Lago Trasimeno', pts: [[12.04, 43.16], [12.16, 43.12]], w: [0.06, 0.06] },
+  { name: 'Lago di Bolsena', pts: [[11.92, 42.64], [11.95, 42.56]], w: [0.06, 0.06] },
+  { name: 'Lago di Bracciano', pts: [[12.2, 42.13], [12.25, 42.1]], w: [0.04, 0.04] },
 ];
 // fiumi: spezzate [lon,lat], larghezza relativa
 export const RIVERS = [
@@ -133,6 +210,14 @@ export const RIVERS = [
   { name: 'Panaro', w: 0.3, pts: [[10.9, 44.3], [11.0, 44.55], [11.2, 44.8], [11.3, 44.96]] },
   { name: 'Reno', w: 0.45, pts: [[11.0, 44.1], [11.25, 44.4], [11.3, 44.6], [11.6, 44.7], [12.0, 44.65], [12.25, 44.6]] },
   { name: 'Arno', w: 0.55, pts: [[11.85, 43.75], ...ARNO.slice(1)] },
+  { name: 'Tevere', w: 0.6, pts: [[12.1, 43.5], [12.3, 43.25], [12.38, 43.0], [12.4, 42.7], [12.55, 42.35], [12.5, 41.95], [12.26, 41.74]] },
+  { name: 'Ombrone', w: 0.35, pts: [[11.45, 43.25], [11.3, 42.95], [11.05, 42.68]] },
+  { name: 'Liri', w: 0.4, pts: [[13.4, 41.75], [13.7, 41.5], [13.77, 41.24]] },
+  { name: 'Volturno', w: 0.5, pts: [[14.2, 41.75], [14.3, 41.35], [14.2, 41.1], [13.96, 41.02]] },
+  { name: 'Pescara', w: 0.35, pts: [[13.85, 42.1], [14.0, 42.3], [14.21, 42.46]] },
+  { name: 'Ofanto', w: 0.4, pts: [[15.15, 40.85], [15.6, 41.0], [15.9, 41.15], [16.15, 41.33]] },
+  { name: 'Crati', w: 0.35, pts: [[16.28, 39.15], [16.25, 39.4], [16.4, 39.6], [16.52, 39.71]] },
+  { name: 'Simeto', w: 0.35, pts: [[14.75, 37.85], [14.85, 37.6], [15.08, 37.4]] },
   { name: 'Serchio', w: 0.3, pts: [[10.3, 44.15], [10.45, 44.0], [10.47, 43.86], [10.33, 43.78], [10.24, 43.76]] },
 ];
 
@@ -187,6 +272,57 @@ export const CITIES = [
   { id: 'rocca_san_casciano', name: 'Rocca San Casciano', lon: 11.84, lat: 44.06, size: 1, kind: 'castle' },
   { id: 'montefeltro', name: 'Montefeltro', lon: 12.56, lat: 43.8, size: 1, kind: 'castle' },
   { id: 'bassano', name: 'Bassano', lon: 11.73, lat: 45.77, size: 1, kind: 'castle' },
+  // --- Italia centrale
+  { id: 'siena', name: 'Siena', lon: 11.33, lat: 43.32, size: 2 },
+  { id: 'arezzo', name: 'Arezzo', lon: 11.88, lat: 43.46, size: 1 },
+  { id: 'perugia', name: 'Perugia', lon: 12.39, lat: 43.11, size: 2 },
+  { id: 'foligno', name: 'Foligno', lon: 12.7, lat: 42.95, size: 1 },
+  { id: 'spoleto', name: 'Spoleto', lon: 12.74, lat: 42.73, size: 1 },
+  { id: 'orvieto', name: 'Orvieto', lon: 12.11, lat: 42.72, size: 1 },
+  { id: 'viterbo', name: 'Viterbo', lon: 12.1, lat: 42.42, size: 1 },
+  { id: 'grosseto', name: 'Grosseto', lon: 11.11, lat: 42.77, size: 1 },
+  { id: 'sovana', name: 'Sovana', lon: 11.65, lat: 42.65, size: 1, kind: 'castle' },
+  { id: 'roma', name: 'Roma', lon: 12.5, lat: 41.9, size: 3 },
+  { id: 'tivoli', name: 'Tivoli', lon: 12.8, lat: 41.96, size: 1 },
+  { id: 'tuscolo', name: 'Tuscolo', lon: 12.7, lat: 41.79, size: 1, kind: 'castle' },
+  { id: 'anagni', name: 'Anagni', lon: 13.15, lat: 41.74, size: 1 },
+  { id: 'terracina', name: 'Terracina', lon: 13.25, lat: 41.3, size: 1 },
+  { id: 'ancona', name: 'Ancona', lon: 13.5, lat: 43.6, size: 2 },
+  { id: 'fermo', name: 'Fermo', lon: 13.72, lat: 43.16, size: 1 },
+  { id: 'ascoli', name: 'Ascoli', lon: 13.58, lat: 42.85, size: 1 },
+  { id: 'civitella', name: 'Fortezza di Civitella', lon: 13.67, lat: 42.65, size: 2, kind: 'fortress' },
+  // --- Regno di Sicilia: Abruzzo, Campania, Puglia, Calabria
+  { id: 'chieti', name: 'Chieti', lon: 14.17, lat: 42.35, size: 1 },
+  { id: 'sulmona', name: 'Sulmona', lon: 13.93, lat: 42.05, size: 1 },
+  { id: 'montecassino', name: 'Montecassino', lon: 13.81, lat: 41.49, size: 1, kind: 'castle' },
+  { id: 'gaeta', name: 'Gaeta', lon: 13.6, lat: 41.25, size: 1 },
+  { id: 'capua', name: 'Capua', lon: 14.25, lat: 41.1, size: 2 },
+  { id: 'benevento', name: 'Benevento', lon: 14.78, lat: 41.13, size: 2 },
+  { id: 'napoli', name: 'Napoli', lon: 14.27, lat: 40.86, size: 3 },
+  { id: 'amalfi', name: 'Amalfi', lon: 14.58, lat: 40.66, size: 1 },
+  { id: 'salerno', name: 'Salerno', lon: 14.79, lat: 40.7, size: 2 },
+  { id: 'melfi', name: 'Melfi', lon: 15.65, lat: 40.99, size: 1, kind: 'castle' },
+  { id: 'foggia', name: 'Foggia', lon: 15.55, lat: 41.46, size: 1 },
+  { id: 'trani', name: 'Trani', lon: 16.4, lat: 41.24, size: 1 },
+  { id: 'bari', name: 'Bari', lon: 16.85, lat: 41.1, size: 2 },
+  { id: 'matera', name: 'Matera', lon: 16.6, lat: 40.67, size: 1 },
+  { id: 'taranto', name: 'Taranto', lon: 17.27, lat: 40.49, size: 2 },
+  { id: 'brindisi', name: 'Brindisi', lon: 17.9, lat: 40.61, size: 1 },
+  { id: 'lecce', name: 'Lecce', lon: 18.17, lat: 40.35, size: 1 },
+  { id: 'otranto', name: 'Otranto', lon: 18.44, lat: 40.14, size: 1 },
+  { id: 'rossano', name: 'Rossano', lon: 16.63, lat: 39.58, size: 1, kind: 'castle' },
+  { id: 'cosenza', name: 'Cosenza', lon: 16.25, lat: 39.3, size: 1 },
+  { id: 'catanzaro', name: 'Catanzaro', lon: 16.59, lat: 38.9, size: 1 },
+  { id: 'reggio_calabria', name: 'Reggio di Calabria', lon: 15.69, lat: 38.1, size: 1 },
+  // --- Sicilia
+  { id: 'messina', name: 'Messina', lon: 15.53, lat: 38.18, size: 2 },
+  { id: 'catania', name: 'Catania', lon: 15.07, lat: 37.51, size: 2 },
+  { id: 'siracusa', name: 'Siracusa', lon: 15.25, lat: 37.08, size: 2 },
+  { id: 'castrogiovanni', name: 'Castrogiovanni', lon: 14.28, lat: 37.57, size: 2, kind: 'fortress' },
+  { id: 'agrigento', name: 'Agrigento', lon: 13.58, lat: 37.33, size: 1 },
+  { id: 'palermo', name: 'Palermo', lon: 13.36, lat: 38.1, size: 3 },
+  { id: 'cefalu', name: 'Cefalù', lon: 14.02, lat: 38.0, size: 1 },
+  { id: 'trapani', name: 'Trapani', lon: 12.56, lat: 38.0, size: 1 },
 ];
 export const ROADS = [
   ['torino', 'asti'], ['torino', 'vercelli'], ['asti', 'alessandria'], ['alessandria', 'genova'], ['alessandria', 'pavia'],
@@ -200,6 +336,21 @@ export const ROADS = [
   ['como', 'seprio'], ['piacenza', 'castell_arquato'], ['modena', 'vignola'], ['verona', 'soave'], ['parma', 'pontremoli'],
   ['torino', 'ivrea'], ['vercelli', 'ivrea'], ['alessandria', 'gavi'], ['genova', 'lerici'], ['bologna', 'castel_san_pietro'],
   ['firenze', 'rocca_san_casciano'], ['vicenza', 'bassano'], ['treviso', 'bassano'],
+  // Italia centrale (via Cassia, Flaminia, Salaria, Aurelia)
+  ['firenze', 'siena'], ['firenze', 'arezzo'], ['arezzo', 'perugia'], ['perugia', 'foligno'], ['foligno', 'spoleto'],
+  ['siena', 'grosseto'], ['siena', 'orvieto'], ['orvieto', 'viterbo'], ['viterbo', 'roma'], ['sovana', 'orvieto'], ['grosseto', 'sovana'],
+  ['pisa', 'grosseto'], ['spoleto', 'roma'], ['roma', 'tivoli'], ['roma', 'tuscolo'], ['tuscolo', 'anagni'], ['roma', 'terracina'],
+  ['rimini', 'ancona'], ['foligno', 'ancona'], ['ancona', 'fermo'], ['fermo', 'ascoli'], ['spoleto', 'ascoli'], ['ascoli', 'civitella'],
+  // Regno di Sicilia (via Appia, Latina, Traiana, Popilia)
+  ['civitella', 'chieti'], ['chieti', 'sulmona'], ['sulmona', 'tivoli'], ['anagni', 'montecassino'], ['montecassino', 'capua'],
+  ['terracina', 'gaeta'], ['gaeta', 'capua'], ['capua', 'napoli'], ['napoli', 'salerno'], ['salerno', 'amalfi'], ['capua', 'benevento'],
+  ['benevento', 'foggia'], ['benevento', 'melfi'], ['melfi', 'foggia'], ['chieti', 'foggia'], ['foggia', 'trani'], ['trani', 'bari'],
+  ['bari', 'brindisi'], ['brindisi', 'lecce'], ['lecce', 'otranto'], ['bari', 'matera'], ['matera', 'taranto'], ['taranto', 'brindisi'],
+  ['melfi', 'matera'], ['salerno', 'cosenza'], ['cosenza', 'rossano'], ['rossano', 'taranto'], ['cosenza', 'catanzaro'],
+  ['catanzaro', 'reggio_calabria'], ['reggio_calabria', 'messina'],
+  // Sicilia
+  ['messina', 'catania'], ['catania', 'siracusa'], ['messina', 'cefalu'], ['cefalu', 'palermo'], ['palermo', 'trapani'],
+  ['palermo', 'agrigento'], ['agrigento', 'castrogiovanni'], ['castrogiovanni', 'catania'], ['trapani', 'agrigento'],
 ];
 
 const geoNoise = makeNoise(CAMPAIGN.seed);
@@ -212,13 +363,30 @@ export function sampleGeo(x, y) {
   const { fbm, ridged } = geoNoise;
   const jit = (fbm(x * 0.09, y * 0.09, 4) - 0.5);
   // --- acque
-  const lig = lerpTable(LIGURIAN, lon) + jit * 0.06;
-  const adr = lerpTable(ADRIATIC, lat) + jit * 0.08;
   let water = null, depth = 0;
-  if (lat < lig && lon < 10.4) { water = 'sea'; depth = lig - lat; }
-  if (!water && lat < 44.05 && lon < lerpTable(TUSCAN, lat) + jit * 0.05) { water = 'sea'; depth = (lerpTable(TUSCAN, lat) - lon) * KX; }
-  if (lon > adr) { water = 'sea'; depth = Math.max(depth, (lon - adr) * KX); }
-  else if (lat > 45.18 && lat < 45.58 && lon > adr - 0.2 + jit * 0.05) water = 'lagoon';
+  if (lat >= SEAM_LAT && lon <= SEAM_LON) {
+    // l'Italia settentrionale della prima mappa, invariata
+    const lig = lerpTable(LIGURIAN, lon) + jit * 0.06;
+    const adr = lerpTable(ADRIATIC, lat) + jit * 0.08;
+    if (lat < lig && lon < 10.4) { water = 'sea'; depth = lig - lat; }
+    if (!water && lat < 44.05 && lon < lerpTable(TUSCAN, lat) + jit * 0.05) { water = 'sea'; depth = (lerpTable(TUSCAN, lat) - lon) * KX; }
+    if (lon > adr) { water = 'sea'; depth = Math.max(depth, (lon - adr) * KX); }
+    else if (lat > 45.18 && lat < 45.58 && lon > adr - 0.2 + jit * 0.05) water = 'lagoon';
+  } else if (lat >= SEAM_LAT) {
+    // a est della prima mappa: alto Adriatico (stessa costa e stessi fondali di prima), Friuli e Dalmazia
+    const adr = lerpTable(ADRIATIC, lat) + jit * 0.08;
+    const dB = polyDist(lon, lat, [...BALKAN, BALKAN[0]]), inB = insidePoly(lon, lat, BALKAN);
+    if (lon > adr && !(inB || dB < jit * 0.05)) { water = 'sea'; depth = Math.min((lon - adr) * KX, dB); }
+  } else {
+    const d = landDist(lon, lat) + jit * 0.05;
+    if (d < 0) {
+      water = 'sea'; depth = -d;
+      // vicino alla prima mappa i fondali seguono le vecchie coste, senza scalini
+      if (lon < 10.4 && lat > 43.3) depth = Math.min(depth, Math.max(0, lerpTable(LIGURIAN, lon) - lat), Math.max(0, (lerpTable(TUSCAN, lat) - lon) * KX));
+      if (lat > 43.3 && lon > 12.5) depth = Math.min(depth, Math.max(0, (lon - lerpTable(ADRIATIC, lat)) * KX));
+    }
+    if (polyDist(lon, lat, STRAIT) < 0.045) { water = 'lagoon'; depth = 0; }
+  }
   let lakeD = Infinity;
   for (const L of LAKES) {
     for (let i = 1; i < L.pts.length; i++) {
@@ -232,14 +400,18 @@ export function sampleGeo(x, y) {
   if (!water && lakeD < 0) { water = 'lake'; depth = -lakeD; }
 
   // --- rilievo
-  let e = 0.06 + 0.06 * fbm(x * 0.05, y * 0.05) + 0.035 * (1 - x / WORLD_W);
+  let e = 0.06 + 0.06 * fbm(x * 0.05, y * 0.05) + 0.035 * Math.max(0, 1 - x / OLD_W);
   // Alpi (nord e ovest)
   const a = Math.max((lat - lerpTable(ALPS_FOOT, lon)) / 0.38, (lerpTable(WEST_FOOT, lat) - lon) * KX / 0.28) + jit * 0.5;
   const r = 0.7 * ridged(x * 0.11, y * 0.11) + 0.3 * ridged(x * 0.33 + 9, y * 0.33, 3);
   e += smooth(-0.2, 1, a) * (0.3 + 0.55 * r) + Math.max(0, a - 1) * 0.12;
   // Appennino
-  const dA = polyDist(lon, lat, APENNINE) * (1 + jit * 0.6);
+  const dA = Math.min(polyDist(lon, lat, APENNINE), lat < 43.6 || lon > 12.9 ? polyDist(lon, lat, APENNINE_S) : Infinity) * (1 + jit * 0.6);
   e += (0.3 * Math.exp(-((dA / 0.16) ** 2)) + 0.2 * Math.exp(-((dA / 0.42) ** 2))) * (0.45 + 0.75 * r);
+  if (lat < SEAM_LAT || lon > SEAM_LON) for (const R of RIDGES) {
+    const dR = polyDist(lon, lat, R) * (1 + jit * 0.6);
+    e += (0.32 * Math.exp(-((dR / 0.14) ** 2)) + 0.15 * Math.exp(-((dR / 0.35) ** 2))) * (0.45 + 0.75 * r);
+  }
   for (const [hl, ht, rad, h] of HILLS) {
     const d = Math.hypot((lon - hl) * KX, lat - ht);
     e += h * Math.exp(-((d / rad) ** 2)) * (0.6 + 0.6 * fbm(x * 0.3, y * 0.3, 3));
@@ -316,7 +488,9 @@ export function generateCampaignMap() {
     if (terrain[i] !== 'plain' && terrain[i] !== 'forest') continue;
     const p = center(c, r, 1), { lon, lat } = toGeo(p.x, p.y);
     const delta = Math.hypot((lon - 12.3) * KX, lat - 44.95) < 0.13 || Math.hypot((lon - 12.1) * KX, lat - 44.66) < 0.1
-      || Math.hypot((lon - 10.83) * KX, lat - 45.15) < 0.035;
+      || Math.hypot((lon - 10.83) * KX, lat - 45.15) < 0.035
+      || Math.hypot((lon - 13.0) * KX, lat - 41.42) < 0.12   // Paludi Pontine
+      || Math.hypot((lon - 11.0) * KX, lat - 42.72) < 0.06;  // Maremma
     const nearRiver = neighbors(c, r, cols, rows).some(n => river[idx(n.col, n.row)]) || river[i];
     if (delta || (elev[i] < 0.085 && nearRiver && wetValue(p.x, p.y) > 0.64)) terrain[i] = 'marsh';
   }

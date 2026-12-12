@@ -776,6 +776,10 @@ export class Game {
     switch (hero.id) {
       case 'bande_nere': fx.cavalryCharge = true; break;
       case 'acuto': fx.ambush = true; fx.ambushDefense = true; break;
+      case 'braccio': fx.reserves = true; break;
+      case 'alberico': fx.cavalryCharge = true; break;
+      case 'federico': fx.surprise = true; break;
+      case 'piccinino': fx.ambush = true; fx.ambushDefense = true; fx.battleCry = true; break;
       case 'gattamelata': fx.surprise = true; break;
       case 'sforza': {
         fx.reserves = true;
@@ -874,6 +878,10 @@ export class Game {
     switch (hero.id) {
       case 'bande_nere': fx.cavalryCharge = true; break;
       case 'acuto': fx.ambush = true; fx.ambushDefense = true; break;
+      case 'braccio': fx.reserves = true; break;
+      case 'alberico': fx.cavalryCharge = true; break;
+      case 'federico': fx.surprise = true; break;
+      case 'piccinino': fx.ambush = true; fx.ambushDefense = true; fx.battleCry = true; break;
       case 'sforza': {
         fx.reserves = true;
         const ids = Object.keys(SPECIAL_CARDS);

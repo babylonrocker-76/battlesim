@@ -22,7 +22,7 @@ export function realmSignature(state) {
 }
 
 export function buildRealmLayer(map, state, S, worldW, worldH) {
-  const scale = 0.5; // metà risoluzione: basta per tinte e linee, costa un quarto della memoria
+  const scale = 0.3; // risoluzione ridotta: basta per tinte e linee e costa poca memoria (la mappa è grande)
   const cv = document.createElement('canvas');
   cv.width = Math.ceil(worldW * S * scale); cv.height = Math.ceil(worldH * S * scale);
   const ctx = cv.getContext('2d');

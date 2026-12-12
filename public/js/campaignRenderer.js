@@ -9,7 +9,10 @@ import { pixelToHex } from '/shared/hex.js';
 export const CHEX = 26;
 // Versione del disegno: aumentala quando cambiano la geografia o il disegno della mappa,
 // così i browser scartano la copia in cache e ridisegnano.
-export const MAP_VERSION = 3;      // raggio esagono in pixel del mondo
+export const MAP_VERSION = 4;      // raggio esagono in pixel del mondo
+// l'immagine della mappa (dalle Alpi alla Sicilia) si disegna a questa frazione della scala del mondo:
+// così pesa come la vecchia mappa del solo Nord; sullo schermo si ingrandisce
+export const MAP_PX = 0.62;
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const mix = (c1, c2, t) => [lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t)];
@@ -81,10 +84,11 @@ function treeSprites() {
 
 // ---------------------------------------------------------------- render completo
 export async function renderCampaign(map = generateCampaignMap()) {
-  const S = CHEX, W = Math.ceil(WORLD_W * S), H = Math.ceil(WORLD_H * S);
+  const S = CHEX, W = Math.ceil(WORLD_W * S), H = Math.ceil(WORLD_H * S), K = MAP_PX;
   const relief = await renderRelief(map);
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const cv = document.createElement('canvas'); cv.width = Math.ceil(W * K); cv.height = Math.ceil(H * K);
   const ctx = cv.getContext('2d');
+  ctx.scale(K, K);
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(relief.canvas, 0, 0, W, H);
   const rand = (() => { let s = 12345; return () => ((s = Math.imul(s ^ (s >>> 15), 2246822507) + 0x9e3779b9 | 0) >>> 0) / 4294967296; })();
@@ -100,8 +104,9 @@ export async function renderCampaign(map = generateCampaignMap()) {
 
   // campi coltivati: mosaico continuo di appezzamenti, a poderi con orientamenti diversi
   const crops = ['rgba(200,178,96,0.30)', 'rgba(120,142,60,0.26)', 'rgba(150,116,70,0.28)', 'rgba(176,164,82,0.26)', 'rgba(104,128,62,0.24)', 'rgba(0,0,0,0)'];
-  const fieldCv = document.createElement('canvas'); fieldCv.width = W; fieldCv.height = H;
+  const fieldCv = document.createElement('canvas'); fieldCv.width = cv.width; fieldCv.height = cv.height;
   const fx = fieldCv.getContext('2d');
+  fx.scale(K, K);
   const isFarm = (c, r) => c >= 0 && r >= 0 && c < map.cols && r < map.rows && ['farmland', 'city'].includes(map.terrain[r * map.cols + c]);
   const EST = S * 2.6;
   for (let ey = -EST; ey < H + EST; ey += EST) for (let ex = -EST; ex < W + EST; ex += EST) {
@@ -125,17 +130,18 @@ export async function renderCampaign(map = generateCampaignMap()) {
     fx.restore();
   }
   // maschera sfumata: niente bordi a forma di esagono, niente campi sull'acqua
-  const mask = document.createElement('canvas'); mask.width = W; mask.height = H;
+  const mask = document.createElement('canvas'); mask.width = cv.width; mask.height = cv.height;
   const mx = mask.getContext('2d');
+  mx.scale(K, K);
   { // disegno a bassa risoluzione e un'unica sfocatura
     const q = 4, sm = document.createElement('canvas'); sm.width = Math.ceil(W / q); sm.height = Math.ceil(H / q);
     const sx = sm.getContext('2d'); sx.fillStyle = '#fff';
     each((c, r, t, p) => { if (isFarm(c, r)) { sx.beginPath(); sx.arc((p.x + (rand() - .5) * S * 0.4) / q, (p.y + (rand() - .5) * S * 0.4) / q, S * 0.95 / q, 0, Math.PI * 2); sx.fill(); } });
-    mx.filter = `blur(${S * 0.35}px)`; mx.drawImage(sm, 0, 0, W, H); mx.filter = 'none';
+    mx.filter = `blur(${S * 0.35 * K}px)`; mx.drawImage(sm, 0, 0, W, H); mx.filter = 'none';
   }
   mx.globalCompositeOperation = 'destination-out'; mx.drawImage(relief.water, 0, 0, W, H);
-  fx.globalCompositeOperation = 'destination-in'; fx.drawImage(mask, 0, 0);
-  ctx.drawImage(fieldCv, 0, 0);
+  fx.setTransform(1, 0, 0, 1, 0, 0); fx.globalCompositeOperation = 'destination-in'; fx.drawImage(mask, 0, 0);
+  ctx.drawImage(fieldCv, 0, 0, W, H);
   fieldCv.width = mask.width = 1; // libera memoria
 
   // paludi: pozze e canneti
@@ -235,11 +241,16 @@ export async function renderCampaign(map = generateCampaignMap()) {
     ctx.restore();
   };
   const G = (lon, lat) => { const p = fromGeo(lon, lat); return { x: p.x * S, y: p.y * S }; };
-  for (const [t, lon, lat, sz] of [['MARE ADRIATICO', 12.75, 44.6, 30], ['MAR LIGURE', 8.6, 43.95, 34]]) {
+  for (const [t, lon, lat, sz] of [['MARE ADRIATICO', 12.75, 44.6, 30], ['MAR LIGURE', 8.6, 43.95, 34], ['MARE ADRIATICO', 15.6, 42.9, 44],
+    ['MAR TIRRENO', 12.3, 39.9, 56], ['MAR IONIO', 17.6, 38.2, 48], ['CANALE DI SICILIA', 12.6, 36.95, 26], ['STRETTO DI MESSINA', 16.15, 38.35, 14]]) {
     const p = G(lon, lat); label(t, p.x, p.y, sz, { italic: true, color: 'rgba(210,230,240,0.8)', stroke: 'rgba(20,40,60,0.4)', spacing: 8, font: 'EB Garamond' });
   }
   for (const [t, lon, lat, sz] of [['A L P I', 9.7, 46.15, 40], ['A P P E N N I N O', 10.6, 44.3, 30], ['LOMBARDIA', 9.4, 45.3, 26], ['MARCA VERONESE', 11.5, 45.32, 22],
-    ['ROMAGNA', 11.95, 44.2, 22], ['EMILIA', 10.6, 44.88, 24], ['TUSCIA', 10.9, 43.62, 28], ['PIEMONTE', 7.95, 44.95, 22], ['LIGURIA', 8.3, 44.32, 20]]) {
+    ['ROMAGNA', 11.95, 44.2, 22], ['EMILIA', 10.6, 44.88, 24], ['TUSCIA', 10.9, 43.62, 28], ['PIEMONTE', 7.95, 44.95, 22], ['LIGURIA', 8.3, 44.32, 20],
+    ['MARCA ANCONITANA', 13.25, 43.35, 22], ['DUCATO DI SPOLETO', 12.85, 42.85, 20], ['PATRIMONIO DI SAN PIETRO', 12.15, 42.2, 20], ['ABRUZZO', 13.95, 42.25, 24],
+    ['TERRA DI LAVORO', 14.15, 41.3, 22], ['PRINCIPATO', 15.15, 40.55, 22], ['APULIA', 16.25, 41.05, 30], ['TERRA D\'OTRANTO', 17.8, 40.4, 20], ['BASILICATA', 16.1, 40.35, 22],
+    ['CALABRIA', 16.4, 39.15, 30], ['SICILIA', 14.0, 37.45, 40], ['SARDEGNA', 9.05, 40.1, 34], ['CORSICA', 9.1, 42.2, 26], ['FRIULI', 13.2, 46.1, 22],
+    ['ISTRIA', 13.95, 45.25, 20], ['DALMAZIA', 16.2, 44.0, 30], ['BOSNIA', 17.6, 44.5, 26], ['UNGHERIA', 17.2, 46.15, 28]]) {
     const p = G(lon, lat); label(t, p.x, p.y, sz, { color: 'rgba(250,240,210,0.5)', stroke: 'rgba(40,30,10,0.25)', spacing: 6 });
   }
   for (const L of LAKES) {

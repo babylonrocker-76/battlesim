@@ -411,3 +411,32 @@ test('difficoltà crescente: eserciti dei regni, guarnigioni più folte, incaric
   const { RANDOM_EVENTS } = await import('../server/events.js');
   assert.ok(RANDOM_EVENTS.some(e => e.id === 'taglia'));
 });
+
+test('Italia fino alla Sicilia: nuovi regni, città e condottieri; partite salvate di prima ancora valide', () => {
+  const m = generateCampaignMap();
+  const at = id => m.cities.find(c => c.id === id);
+  for (const id of ['roma', 'napoli', 'bari', 'palermo', 'messina', 'siracusa', 'ancona', 'perugia']) assert.ok(at(id), id);
+  // il Nord è rimasto dov'era (le partite salvate usano gli stessi esagoni)
+  assert.deepEqual([at('milano').col, at('milano').row], [23, 21]);
+  // da Milano si arriva in Sicilia (lo stretto di Messina si traghetta)
+  const r = campaignReach(m, { ...at('milano'), hero: 'sforza' }, 1000);
+  for (const c of m.cities) assert.ok(r.has(`${c.col},${c.row}`), `${c.name} raggiungibile`);
+  assert.ok(HERO_IDS.length >= 9 && HERO_IDS.includes('braccio') && HERO_IDS.includes('federico'));
+  const c = new Campaign('S1', { rand: () => 0.5 });
+  assert.equal(c.cityRealm.palermo, 'sicilia');
+  assert.equal(c.cityRealm.roma, 'roma');
+  assert.ok(c.army('alberico') && c.army('piccinino'));
+  // una partita salvata con la mappa del solo Nord: senza città del Sud, senza i nuovi condottieri e regni
+  const d = JSON.parse(JSON.stringify(c.toJSON()));
+  d.armies = d.armies.filter(a => !['braccio', 'alberico', 'federico', 'piccinino'].includes(a.hero) && !['gen_sicilia', 'gen_roma'].includes(a.id));
+  for (const id of ['palermo', 'napoli', 'roma', 'bari']) delete d.cityRealm[id];
+  for (const r of ['sicilia', 'roma']) for (const id of Object.keys(d.cityRealm)) if (d.cityRealm[id] === r) delete d.cityRealm[id];
+  for (const k of Object.keys(d.relations)) if (/sicilia|roma/.test(k)) delete d.relations[k];
+  const c2 = Campaign.fromJSON(d);
+  assert.equal(c2.cityRealm.palermo, 'sicilia');
+  assert.equal(c2.relations['impero|sicilia'], 'war');
+  assert.ok(c2.army('braccio'));
+  c2.day = 10; c2.spawnGenerals();
+  assert.ok(c2.generalOf('sicilia') && c2.generalOf('roma'));
+  c2.nextDay();
+});

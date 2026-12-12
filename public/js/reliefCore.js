@@ -4,7 +4,7 @@ import { pixelToHex } from '/shared/hex.js';
 import { sampleGeo, forestValue, WORLD_W, WORLD_H } from '/shared/campaignMap.js';
 import { makeNoise } from '/shared/noise.js';
 
-export const BASE_RES = 8;   // pixel per unità nel calcolo del rilievo (poi ingrandito)
+export const BASE_RES = 6;   // pixel per unità nel calcolo del rilievo (poi ingrandito)
 export function reliefSize() { return { w: Math.ceil(WORLD_W * BASE_RES), h: Math.ceil(WORLD_H * BASE_RES) }; }
 
 const lerp = (a, b, t) => a + (b - a) * t;

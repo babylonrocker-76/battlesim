@@ -66,8 +66,30 @@ function blazon(id, uid) {
       charges = cat(50, 62, 2.1, '#d9a441') +
         `<g fill="#e8b04a" stroke="#7a4a10" stroke-width="0.6"><path d="M18,96 C14,90 18,86 18,86 C18,86 22,90 18,96Z"/><path d="M82,30 C78,24 82,20 82,20 C82,20 86,24 82,30Z"/></g>`;
       break;
-    default: // capitano di guarnigione: torre d'argento merlata in campo rosso
-      field = `<rect width="100" height="120" fill="#8e1b1b"/>`;
+    case 'braccio': // Fortebracci (di fantasia): d'oro al montone di nero, bordura rossa
+      field = `<rect width="100" height="120" fill="url(#gold-${uid})"/>`;
+      charges = `<g fill="#151515" stroke="#2a1a08" stroke-width="0.8"><ellipse cx="50" cy="66" rx="24" ry="15"/>
+        <path d="M28,62 C20,58 18,48 26,44 C32,42 36,48 34,54 Z"/><circle cx="24" cy="50" r="6" fill="none" stroke="#151515" stroke-width="4"/>
+        <rect x="32" y="76" width="5" height="18"/><rect x="44" y="78" width="5" height="16"/><rect x="56" y="78" width="5" height="16"/><rect x="66" y="76" width="5" height="18"/></g>` +
+        `<path d="${SHIELD}" fill="none" stroke="#a51d1d" stroke-width="10"/>`;
+      break;
+    case 'alberico': // Compagnia di San Giorgio: d'argento alla croce di rosso
+      field = `<rect width="100" height="120" fill="#f1efe8"/>`;
+      charges = `<rect x="40" width="20" height="120" fill="#b3202a"/><rect y="42" width="100" height="20" fill="#b3202a"/>`;
+      break;
+    case 'federico': // Montefeltro: bandato d'azzurro e d'oro, capo d'oro all'aquila nera
+      field = `<rect width="100" height="120" fill="#1f4f8a"/>` +
+        `<g transform="rotate(-35 50 60)">${[-3, -2, -1, 0, 1, 2, 3, 4].map(k => `<rect x="${k * 24}" y="-80" width="12" height="280" fill="url(#gold-${uid})"/>`).join('')}</g>`;
+      charges = `<rect width="100" height="38" fill="url(#gold-${uid})"/><path d="M0,38 H100" stroke="#2a1a08" stroke-width="0.8"/>` + eagle(50, 20, 0.95);
+      break;
+    case 'piccinino': // di fantasia: di verde allo scaglione d'oro con tre gigli
+      field = `<rect width="100" height="120" fill="#2c5a2a"/>`;
+      charges = `<path d="M-5,86 L50,34 L105,86 L105,104 L50,52 L-5,104Z" fill="url(#gold-${uid})"/>` +
+        fleur(24, 30, 1.5) + fleur(76, 30, 1.5) + fleur(50, 92, 1.5);
+      break;
+    default: // capitano di guarnigione (o generale di un regno): torre d'argento merlata
+      field = `<rect width="100" height="120" fill="${HEROES[id]?.general ? HEROES[id].palette.bg2 : '#8e1b1b'}"/>`;
+      if (HEROES[id]?.general === 'impero') { charges = `<rect width="100" height="120" fill="url(#gold-${uid})"/>` + eagle(50, 60, 2.2); break; }
       charges = `<g fill="#e8e4da" stroke="#2a1a08" stroke-width="1.2"><path d="M32,98 V44 H38 V36 H46 V44 H54 V36 H62 V44 H68 V98Z"/>
         <path d="M44,98 V82 C44,76 56,76 56,82 V98Z" fill="#2a1a08"/><rect x="47" y="54" width="6" height="10" fill="#2a1a08"/></g>`;
   }

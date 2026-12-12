@@ -19,9 +19,11 @@ import { rollEvents, CHOICES, resolveChoice, aiChoice } from './events.js';
 // città dove ogni condottiero raduna la compagnia
 export const HERO_HOME = {
   sforza: 'milano', colleoni: 'bergamo', gattamelata: 'padova', bande_nere: 'firenze', acuto: 'pisa',
+  braccio: 'perugia', alberico: 'napoli', federico: 'ancona', piccinino: 'siena',
 };
 // prima condotta dei condottieri del computer
-export const AI_FIRST_SERVICE = { sforza: 'lega', colleoni: 'venezia', gattamelata: 'lega', bande_nere: 'firenze', acuto: 'pisa' };
+export const AI_FIRST_SERVICE = { sforza: 'lega', colleoni: 'venezia', gattamelata: 'lega', bande_nere: 'firenze', acuto: 'pisa',
+  braccio: 'roma', alberico: 'sicilia', federico: 'chiesa', piccinino: 'impero' };
 export const ROUT_DAYS = 2;          // giorni di riordino per l'esercito sconfitto
 export const AI_HUNT_RADIUS = 6;     // il computer attacca i nemici del suo signore entro questa distanza
 
@@ -36,7 +38,7 @@ const GARRISON_EXTRA = [
   [2.6, ['arciere', 'spadaccino', 'picchiere']],
 ];
 // eserciti dei regni: dove si radunano e quanti uomini mettono in campo
-export const GENERAL_HOME = { impero: 'pavia', lega: 'milano', venezia: 'venezia', chiesa: 'ravenna', monferrato: 'asti', savoia: 'torino', genova: 'genova', pisa: 'pisa', firenze: 'firenze', lucca: 'lucca' };
+export const GENERAL_HOME = { impero: 'pavia', lega: 'milano', venezia: 'venezia', chiesa: 'ravenna', monferrato: 'asti', savoia: 'torino', genova: 'genova', pisa: 'pisa', firenze: 'firenze', lucca: 'lucca', sicilia: 'napoli', roma: 'roma' };
 const GENERAL_PLAN = ['picchiere', 'arciere', 'spadaccino', 'cavalleria_leggera', 'picchiere', 'arciere', 'cavalleria_pesante', 'fanteria_leggera', 'spadaccino', 'milizia'];
 export const GENERAL_RESPAWN = 15;   // giorni prima che un regno rimetta in campo un esercito distrutto
 const GARRISON = {
@@ -46,6 +48,8 @@ const GARRISON = {
   castle: ['picchiere', 'arciere', 'fanteria_leggera'],
   fortress: ['picchiere', 'picchiere', 'arciere', 'arciere', 'spadaccino'],
 };
+// poteri aggiunti con la mappa estesa al Sud (le partite salvate prima li ricevono al caricamento)
+const REALMS_OF_THE_SOUTH = ['sicilia', 'roma'];
 export const newDeeds = () => ({ sacks: 0, spared: 0, betrayals: 0, harsh: 0, pious: 0, conquests: 0, served: {}, fiefs: {} });
 const LIEUTENANTS = ['Alberto da Giussano', 'Ottone da Mandello', 'Pagano della Torre', 'Rinaldo da Vimercate',
   'Lanfranco da Vercelli', 'Ugolino da Sesso', 'Gherardo da Cremona', 'Azzo d\'Este', 'Ezzelino da Romano', 'Uberto da Carcano', 'Manfredo di Saluzzo', 'Arnaldo da Brescia'];
@@ -76,9 +80,16 @@ export class Campaign {
     this.cityById = Object.fromEntries(this.map.cities.map(c => [c.id, c]));
     this.garrisons = {};
     for (const c of this.map.cities) this.garrisons[c.id] = this.newGarrison(c, 1);
-    this.armies = HERO_IDS.map(hero => {
-      const home = this.cityById[HERO_HOME[hero]] ?? this.map.cities[0];
-      return {
+    this.armies = HERO_IDS.map(hero => this.newHeroArmy(hero));
+    for (const a of this.armies) this.signService(a, AI_FIRST_SERVICE[a.hero] ?? 'lega', { silent: true });
+    this.spawnGenerals();
+    this.addLog(`${campaignDate(1)}: l'imperatore Federico Barbarossa è in Italia contro la Lega Lombarda. I condottieri radunano le loro compagnie.`);
+  }
+
+  // la compagnia di un condottiero, accampata nella sua città
+  newHeroArmy(hero) {
+    const home = this.cityById[HERO_HOME[hero]] ?? this.map.cities[0];
+    return {
         id: hero, hero, sub: false, home: home.id, col: home.col, row: home.row,
         player: null, token: null, connected: false,
         mp: movePointsFor(hero), status: 'ready', battle: null, routedDays: 0, done: false,
@@ -86,11 +97,7 @@ export class Campaign {
         gold: ECONOMY.startGold, units: startingUnits(hero), nextUnit: 100,
         glory: 0, service: null, banned: {}, feud: {}, pending: [], lastConquest: null, engines: [], cards: [], missions: [],
         deeds: newDeeds(),
-      };
-    });
-    for (const a of this.armies) this.signService(a, AI_FIRST_SERVICE[a.hero] ?? 'lega', { silent: true });
-    this.spawnGenerals();
-    this.addLog(`${campaignDate(1)}: l'imperatore Federico Barbarossa è in Italia contro la Lega Lombarda. I condottieri radunano le loro compagnie.`);
+    };
   }
 
   addLog(text, kind = 'info') {
@@ -134,7 +141,7 @@ export class Campaign {
   join(name, token, wanted) {
     const mine = this.armyOf(token);
     if (mine) { mine.connected = true; return mine.hero; }
-    const free = this.armies.filter(a => !a.token && !a.sub);
+    const free = this.armies.filter(a => !a.token && !a.sub && !a.general);
     const a = free.find(x => x.hero === wanted) ?? free[0];
     if (!a) return 'spectator';
     a.token = token; a.player = String(name || 'Condottiero').slice(0, 24); a.connected = true; a.done = false;
@@ -1033,8 +1040,24 @@ export class Campaign {
     if (d.v >= 2) Object.assign(c, { owners: d.owners, cityRealm: d.cityRealm, relations: d.relations, effects: d.effects ?? [], garrisons: d.garrisons, flags: d.flags ?? {} });
     c.seen = d.seen ?? {}; c.generalBack = d.generalBack ?? {};
     for (const city of c.map.cities) if (!c.garrisons[city.id]) c.garrisons[city.id] = c.newGarrison(city, 1);
+    // partite salvate prima della mappa del Sud: nuove città, nuovi regni e nuovi condottieri
+    // (solo i poteri nati con la mappa del Sud: le paci firmate nella partita restano)
+    const newRealms = REALMS_OF_THE_SOUTH.filter(r => !Object.values(c.cityRealm).includes(r));
+    for (const city of c.map.cities) if (!(city.id in c.cityRealm)) c.cityRealm[city.id] = CITY_REALM[city.id] ?? null;
+    for (const [k, v] of Object.entries(INITIAL_RELATIONS)) if (!(k in c.relations) && k.split('|').some(r => newRealms.includes(r))) c.relations[k] = v;
+    for (const hero of HERO_IDS) if (!c.armies.some(a => a.hero === hero)) {
+      const a = c.newHeroArmy(hero);
+      if (c.armyAt(a.col, a.row)) { const p = c.freeSpotNear(a, a); if (p) Object.assign(a, p); }
+      c.armies.push(a);
+      c.signService(a, AI_FIRST_SERVICE[hero] ?? 'lega', { silent: true });
+    }
+    // nessun esercito su un esagono invalicabile (la costa può essere cambiata di poco)
+    for (const a of c.armies) {
+      if (isFinite(campaignTerrainInfo(c.map.terrain[a.row * c.map.cols + a.col]).cost)) continue;
+      const p = c.freeSpotNear(a, a); if (p) { a.col = p.col; a.row = p.row; }
+    }
     // le partite salvate prima degli eserciti dei regni li ricevono adesso
-    if (!c.armies.some(a => a.general)) c.spawnGenerals();
+    c.spawnGenerals();
     for (const a of c.armies) {
       a.connected = false;
       a.id ??= a.hero; a.sub ??= false;

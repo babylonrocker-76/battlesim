@@ -60,13 +60,18 @@ Le scelte restano salvate nel browser. Finita la battaglia, *Rivincita* riparte 
 
 Dalla lobby: **Nuova campagna** (o *Entra* con il codice di un amico, *Riprendi la campagna*).
 
-- **Mappa realistica** dell'Italia settentrionale e della Tuscia nel 1176, generata dalla geografia reale
-  (`shared/campaignMap.js`): Alpi innevate, Appennino, Pianura Padana, laghi prealpini, il Po e i suoi affluenti,
-  Adriatico, Mar Ligure e laguna di Venezia, 31 città e 6 castelli dell'epoca, strade tra le città, campi coltivati,
-  selve, paludi e villaggi. Rilievo ombreggiato calcolato pixel per pixel, esagoni (72 × 62) appena visibili.
+- **Mappa realistica dell'Italia del 1176, dalle Alpi alla Sicilia**, generata dalla geografia reale
+  (`shared/campaignMap.js`): Alpi innevate, Appennino fino all'Aspromonte, Pianura Padana, laghi (prealpini, Trasimeno,
+  Bolsena, Bracciano), Po, Tevere, Volturno, Ofanto e altri fiumi, Paludi Pontine, Vesuvio ed Etna, Adriatico, Tirreno,
+  Ionio, Sicilia (lo stretto di Messina si traghetta come una laguna), Sardegna, Corsica e la sponda dalmata.
+  97 luoghi: città, castelli e fortezze dell'epoca (Roma, Napoli, Bari, Palermo, Siracusa, Ancona, Perugia, Montecassino,
+  Castrogiovanni...), strade sulle vie romane, campi, selve, paludi e villaggi. Esagoni 147 × 211: il Nord ha gli stessi
+  esagoni della prima mappa (72 × 62), così le partite salvate restano valide; al caricamento ricevono città, regni e
+  condottieri nuovi. L'immagine della mappa si disegna al 62% della scala (`MAP_PX`) e si conserva nella cache del browser.
 - **Zoom e trascinamento**: rotellina o pizzico per lo zoom, trascina per spostare, ⚑ centra sul tuo esercito, ▣ mappa intera.
 - **Eserciti dei condottieri**: ogni eroe parte dalla sua città (Sforza a Milano, Colleoni a Bergamo, Gattamelata a Padova,
-  Bande Nere a Firenze, Acuto a Pisa). Ogni giorno un esercito ha 6 punti marcia (Bande Nere 7). Costi: pianura/campi 1,
+  Bande Nere a Firenze, Acuto a Pisa, Braccio da Montone a Perugia, Alberico da Barbiano a Napoli, Federico da Montefeltro
+  ad Ancona, Niccolò Piccinino a Siena). Ogni giorno un esercito ha 6 punti marcia (Bande Nere 7). Costi: pianura/campi 1,
   selva/colline 2, montagna/palude/laguna 3, vette, mari e laghi invalicabili; strada 0,5; guadare un fiume +1.
   Gattamelata paga −1 sui terreni difficili. Entrare in una città la conquista.
 - **Contatto = battaglia**: clic su un esercito nemico cerchiato di rosso → *Attacca*. Si passa alla mappa tattica con gli
@@ -96,6 +101,10 @@ Dalla lobby: **Nuova campagna** (o *Entra* con il codice di un amico, *Riprendi 
   Monferrato, Savoia, Genova, Pisa, Firenze, Lucca. Ogni città, castello e fortezza parte da un potere; i confini sono
   disegnati sulla mappa (tinta e linea del colore del potere, pulsante ⛉ per nasconderli). Guerre e alleanze iniziali:
   Impero contro Lega, Venezia, Chiesa e Savoia; Pisa contro Genova e Lucca; Lucca contro Firenze...
+  Nel Centro-Sud: il **Regno di Sicilia** di Guglielmo II (da Palermo all'Abruzzo, in guerra con l'Impero, alleato di papa,
+  Lega e Venezia; esercito di Tancredi di Lecce), il **Comune di Roma** del Senato (in guerra col papa, che siede ad Anagni;
+  milizie di Giordano Pierleoni), il Patrimonio di San Pietro e Benevento col papa, Siena e il ducato di Spoleto con
+  l'imperatore, e comuni liberi (Ancona, Perugia, Arezzo, Fermo, Ascoli, Grosseto, Sovana).
 - **Condotte** (`shared/campaignRules.js`, `SERVICE`): il giocatore parte come *cavaliere di ventura libero*. Può firmare
   una condotta con un potere in guerra: fiorini ogni giorno (8 + 0,15 per uomo, secondo la ricchezza del potere),
   caparra di 3 giorni, +1 gloria al giorno, +15 a fine condotta (14 giorni), premi per ogni nemico battuto (+40 fiorini,
@@ -213,8 +222,12 @@ Galleria: `http://localhost:5000/eroi.html`.
 | Giovanni Acuto | Arcieri +1 gittata, +1 attacco | Imboscata: unità nel bosco +3 attacco, +2 CA |
 | Francesco Sforza | Aura del comandante +2, raggio 2 | Riserve: pesca 2 carte bonus, +1 al colpire |
 | Gattamelata | Bosco, palude, collina, guado: −1 costo movimento | Galeas per montes: chi non ha attaccato rimuove, +2 mov |
+| Braccio da Montone | Spadaccini e fanteria leggera +1 attacco | Squadre a rotazione: tutti +1 al colpire, +1 mov |
+| Alberico da Barbiano | Cavalleria pesante +1 CA, +1 attacco | Carica di San Giorgio: cavalleria +3 attacco, +2 mov |
+| Federico da Montefeltro | Plotoni a 1 esagono dal comandante: +1 CA | Mai sconfitto: +3 iniziativa, +1 CA a tutti |
+| Niccolò Piccinino | Fanteria leggera e arcieri +1 mov | Colpo di mano: arcieri +2, bosco +3/+2 CA, primo scontro +1 |
 
-Licenza storica: i condottieri sono del XIV–XVI secolo. Lo stemma del Gattamelata è di fantasia.
+Licenza storica: i condottieri sono del XIV–XVI secolo. Gli stemmi di Gattamelata, Braccio e Piccinino sono di fantasia. Nella campagna i regni hanno anche i loro generali (non giocabili).
 
 ## Schieramenti e tattiche (`shared/formations.js`, `shared/tactics.js`)
 
