@@ -116,43 +116,41 @@
           <span class="tc-tags"><i>11 potenze</i><i>99 città e fortezze</i><i>9 principi crociati</i></span>
         </button>
       </div>
-      <h2 class="step-head hero-head"><span class="step-n">2</span> <span id="hero-head-text">Scegli il tuo eroe</span> <a href="/eroi.html" target="_blank" class="muted" style="font-size:13px">(galleria eroi)</a> <a href="/truppe.html" target="_blank" class="muted" style="font-size:13px">(carte truppa)</a> <a href="/pedine.html" target="_blank" class="muted" style="font-size:13px">(pedine)</a></h2>
-      <div id="hero-picker"></div>
-      <div class="campaign-entry campaign-go">
-        <span class="step-n">3</span>
-        <div class="ce-text"><b id="ce-title">⚑ Campagna</b><span id="ce-desc">Marcia sulla grande mappa, conquista le città e, quando incontri un esercito nemico, combatti la battaglia sul campo.</span></div>
-        <div class="ce-btns">
-          <button id="btn-campaign" class="primary">Nuova campagna</button>
-          <button id="btn-campaign-resume" hidden>Riprendi l'ultima campagna</button>
-          <span class="ce-join"><input id="campaign-code" maxlength="6" placeholder="Codice"><button id="btn-campaign-join">Entra</button></span>
-        </div>
-      </div>
+      <p class="theatre-hint muted">Scegli una campagna: si apre il pannello per scegliere l'eroe e partire.</p>
 
       <div id="saves-list" class="campaign-entry saves-entry" hidden></div>
       <div class="campaign-entry training-entry">
         <div class="ce-text"><b>⚒ Allenamento</b><span>Una battaglia di prova contro il computer: scegli tu quali plotoni arruolare, la difficoltà e le truppe dell'avversario.</span></div>
         <div class="ce-btns"><button id="btn-training" class="primary">Prepara l'allenamento</button></div>
       </div>
-      <div class="lobby-cols">
-        <div>
-          <h2>Nuova battaglia</h2>
-          <div id="scenario-list"></div>
+      <div class="campaign-entry battle-entry">
+        <div class="sv-head"><b>⚔ Nuova battaglia</b><span class="muted bt-hero">Guiderai <b class="hero-chosen"></b> · <a href="#" id="btn-battle-hero">cambia</a></span></div>
+        <div class="bt-row">
+          <select id="scenario-select" title="Campo di battaglia"></select>
           <button id="btn-create" class="primary">Crea partita</button>
-          <p class="muted">Guiderai: <b class="hero-chosen"></b></p>
-        </div>
-        <div>
-          <h2>Unisciti</h2>
-          <label>Codice partita <input id="join-code" maxlength="6" placeholder="ABC123"></label>
+          <span class="bt-sep"></span>
+          <input id="join-code" maxlength="6" placeholder="Codice">
           <button id="btn-join">Entra</button>
-          <p class="muted">Guiderai: <b class="hero-chosen"></b> (se l'avversario non l'ha già scelto)</p>
-          <h3>Partite aperte</h3>
-          <ul id="open-games"><li class="muted">Nessuna partita aperta.</li></ul>
         </div>
+        <p id="scenario-desc" class="bt-desc muted"></p>
+        <ul id="open-games" class="sv-list"><li class="muted">Nessuna partita aperta.</li></ul>
       </div>
       <p id="lobby-error" class="error"></p>
     </div>
   </div>
 
+  <div id="campaign-panel" class="cp-modal" hidden><div class="cp-box">
+    <button class="cp-close" title="Chiudi">✕</button>
+    <h2 class="cp-title" id="ce-title">⚑ Campagna</h2>
+    <p class="cp-desc" id="ce-desc"></p>
+    <h3 class="cp-head"><span id="hero-head-text">Scegli il tuo eroe</span> <a href="/eroi.html" target="_blank" class="muted">(galleria eroi)</a> <a href="/truppe.html" target="_blank" class="muted">(carte truppa)</a> <a href="/pedine.html" target="_blank" class="muted">(pedine)</a></h3>
+    <div id="hero-picker"></div>
+    <div class="cp-btns">
+      <button id="btn-campaign" class="primary">Nuova campagna</button>
+      <button id="btn-campaign-resume" hidden>Riprendi l'ultima campagna</button>
+      <span class="ce-join"><input id="campaign-code" maxlength="6" placeholder="Codice"><button id="btn-campaign-join">Entra</button></span>
+    </div>
+  </div></div>
   <div id="training-modal" hidden><div class="tr-panel"></div></div>
   <div id="hero-modal" class="hero-modal" hidden></div>
   <div id="card-preview" hidden></div>

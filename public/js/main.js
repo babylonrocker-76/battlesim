@@ -51,36 +51,55 @@ const THEATRE_INFO = {
 };
 let chosenTheatre = THEATRE_INFO[localStorage.getItem('bs-theatre')] ? localStorage.getItem('bs-theatre') : 'italia';
 let chosenHero = localStorage.getItem('bs-hero') || HERO_IDS[0];
+if (!HERO_IDS.includes(chosenHero)) chosenHero = HERO_IDS[0];
+// pannello degli eroi: mode 'campaign' (eroi della campagna scelta) o 'battle' (tutti gli eroi)
+let panelMode = 'campaign';
+const panelHeroes = () => panelMode === 'battle' ? HERO_IDS : heroesOf(chosenTheatre);
 function renderHeroPicker() {
-  const ids = heroesOf(chosenTheatre);
+  const ids = panelHeroes();
   if (!ids.includes(chosenHero)) chosenHero = localStorage.getItem(`bs-hero-${chosenTheatre}`) || ids[0];
   if (!ids.includes(chosenHero)) chosenHero = ids[0];
   $('#hero-picker').innerHTML = ids.map(id => heroCardHTML(id, { selectable: true, selected: id === chosenHero })).join('');
   document.querySelectorAll('.hero-chosen').forEach(el => (el.textContent = HEROES[chosenHero].name));
   const T = THEATRE_INFO[chosenTheatre];
-  document.querySelectorAll('.theatre-card').forEach(c => c.classList.toggle('sel', c.dataset.theatre === chosenTheatre));
-  $('#ce-title').textContent = T.title; $('#ce-desc').textContent = T.desc; $('#hero-head-text').textContent = T.heroes;
+  const battle = panelMode === 'battle';
+  $('#ce-title').textContent = battle ? '⚔ Nuova battaglia' : T.title;
+  $('#ce-desc').textContent = battle ? 'Scegli l\'eroe che guiderà il tuo esercito nelle battaglie, poi chiudi il pannello e crea o raggiungi una partita.' : T.desc;
+  $('#hero-head-text').textContent = battle ? 'Scegli il tuo eroe' : T.heroes;
+  $('#campaign-panel .cp-btns').hidden = battle;
+  $('#campaign-panel').classList.toggle('crusade', !battle && chosenTheatre === 'crociata');
 }
-renderHeroPicker();
+function openHeroPanel(mode) {
+  panelMode = mode;
+  if (mode === 'campaign') chosenHero = localStorage.getItem(`bs-hero-${chosenTheatre}`) || chosenHero;
+  renderHeroPicker();
+  $('#campaign-panel').hidden = false;
+}
+const closeHeroPanel = () => { $('#campaign-panel').hidden = true; document.querySelectorAll('.hero-chosen').forEach(el => (el.textContent = HEROES[chosenHero].name)); };
+document.querySelectorAll('.hero-chosen').forEach(el => (el.textContent = HEROES[chosenHero].name));
 enableTilt();
 $('#theatre-picker').addEventListener('click', e => {
   const c = e.target.closest('[data-theatre]'); if (!c) return;
-  chosenTheatre = c.dataset.theatre; localStorage.setItem('bs-theatre', chosenTheatre); renderHeroPicker();
+  chosenTheatre = c.dataset.theatre; localStorage.setItem('bs-theatre', chosenTheatre);
+  openHeroPanel('campaign');
 });
+$('#btn-battle-hero').onclick = e => { e.preventDefault(); openHeroPanel('battle'); };
+$('#campaign-panel').addEventListener('click', e => { if (e.target === e.currentTarget || e.target.closest('.cp-close')) closeHeroPanel(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#campaign-panel').hidden) closeHeroPanel(); });
 $('#hero-picker').addEventListener('click', e => {
   const c = e.target.closest('[data-hero]'); if (!c) return;
-  chosenHero = c.dataset.hero; localStorage.setItem('bs-hero', chosenHero); localStorage.setItem(`bs-hero-${chosenTheatre}`, chosenHero); renderHeroPicker();
+  chosenHero = c.dataset.hero; localStorage.setItem('bs-hero', chosenHero);
+  if (panelMode === 'campaign') localStorage.setItem(`bs-hero-${chosenTheatre}`, chosenHero);
+  renderHeroPicker();
 });
 $('#player-name').value = localStorage.getItem('bs-name') || '';
 function renderScenarios() {
-  $('#scenario-list').innerHTML = Object.entries(SCENARIOS).map(([id, s]) =>
-    `<div class="scenario ${id === chosenScenario ? 'sel' : ''}" data-id="${id}"><b>${s.name}</b>${s.description}</div>`).join('');
+  $('#scenario-select').innerHTML = Object.entries(SCENARIOS).map(([id, s]) =>
+    `<option value="${id}" ${id === chosenScenario ? 'selected' : ''}>${s.name}</option>`).join('');
+  $('#scenario-desc').textContent = SCENARIOS[chosenScenario]?.description ?? '';
 }
 renderScenarios();
-$('#scenario-list').addEventListener('click', e => {
-  const el = e.target.closest('.scenario'); if (!el) return;
-  chosenScenario = el.dataset.id; renderScenarios();
-});
+$('#scenario-select').onchange = e => { chosenScenario = e.target.value; renderScenarios(); };
 const playerName = () => { const n = $('#player-name').value.trim(); localStorage.setItem('bs-name', n); return n; };
 function onEntered(res) {
   document.documentElement.classList.remove('entering');

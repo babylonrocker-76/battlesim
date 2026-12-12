@@ -230,3 +230,33 @@ html.entering #entering-screen { display: grid; place-items: center; position: f
 .theatre-card .tc-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 8px; }
 .theatre-card .tc-tags i { font-style: normal; font-size: 12px; padding: 2px 9px; border-radius: 10px; background: #0006; border: 1px solid #c9962e66; color: #f0dcae; }
 .campaign-go { max-width: 1180px; }
+
+/* ---------- lobby: pannello eroi della campagna, battaglia compatta ---------- */
+.theatre-hint { text-align: center; margin: 10px 0 4px; font-style: italic; }
+.theatre-card { cursor: pointer; }
+.battle-entry { flex-direction: column; align-items: stretch !important; gap: 6px !important; }
+.battle-entry .bt-hero { font-size: 13px; } .battle-entry .bt-hero b { color: #f2e3bb; }
+.battle-entry .bt-hero a { color: #f7e08a; }
+.bt-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.bt-row select { flex: 1; min-width: 180px; max-width: 360px; }
+.bt-row input { width: 90px; text-transform: uppercase; }
+.bt-sep { flex: 1; }
+.bt-desc { margin: 0; font-size: 13px; }
+#open-games.sv-list { max-height: 160px; }
+#open-games.sv-list li { justify-content: space-between; font-size: 13px; }
+.cp-modal { position: fixed; inset: 0; z-index: 30; background: #000b; overflow-y: auto; display: flex; align-items: flex-start; justify-content: center; padding: 3vh 2vw; }
+.cp-modal[hidden] { display: none; }
+.cp-box { position: relative; width: min(1320px, 96vw); padding: 20px 26px 24px; border-radius: 14px; border: 2px solid #c9962e;
+  background: radial-gradient(ellipse at 85% 10%, #c9962e33, transparent 55%), linear-gradient(145deg, #3d2c1a, #1e150d); box-shadow: 0 10px 40px #000c; }
+.cp-modal.crusade .cp-box { background: radial-gradient(ellipse at 85% 10%, #e0b25a44, transparent 55%), linear-gradient(145deg, #5a2014, #2a180e 60%, #1a100a); }
+.cp-close { position: absolute; top: 10px; right: 12px; font-size: 18px; padding: 2px 10px; }
+.cp-title { margin: 0; text-align: center; font-family: 'Cinzel', serif; font-size: 32px !important; color: #f7e08a; }
+.cp-desc { text-align: center; margin: 6px auto 4px; max-width: 900px; color: #e2d3ae; }
+.cp-head { text-align: center; margin: 14px 0 8px; } .cp-head a { font-size: 13px; }
+.cp-btns { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 16px; }
+.cp-btns .primary { font-size: 18px; padding: 10px 26px; }
+.cp-btns .ce-join { display: flex; gap: 4px; } .cp-btns .ce-join input { width: 90px; text-transform: uppercase; }
+.bt-row select { background: #1c1510; color: var(--parch); border: 1px solid #6b5338; border-radius: 4px; padding: 6px 8px; font: inherit; }
+.cp-btns { position: sticky; bottom: -24px; margin: 16px -26px -24px; padding: 12px 26px 14px; border-radius: 0 0 12px 12px;
+  background: linear-gradient(#1e150d00, #1e150dee 30%); }
+.cp-btns[hidden] { display: none; }
