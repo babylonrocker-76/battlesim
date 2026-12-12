@@ -2,9 +2,8 @@
 import { generateCampaignMap } from '/shared/campaignMap.js';
 import { computeRelief } from './reliefCore.js';
 
-const map = generateCampaignMap();
 self.onmessage = e => {
-  const { y0, y1 } = e.data;
-  const r = computeRelief(map, y0, y1);
+  const { y0, y1, theatre } = e.data;
+  const r = computeRelief(generateCampaignMap(theatre), y0, y1);
   self.postMessage(r, [r.px.buffer, r.wt.buffer]);
 };

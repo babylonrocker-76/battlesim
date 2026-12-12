@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fratelli d'Armi — Battaglie del XII secolo</title>
+  <title>Fratelli d'Armi — Guerre e crociate del XII secolo</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚔️</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
@@ -92,19 +92,42 @@
   <!-- LOBBY -->
   <div id="lobby" class="overlay">
     <div class="lobby-box">
-      <h1>Fratelli d'Armi</h1>
+      <h1 class="game-title"><span class="gt-sword">⚔</span> Fratelli d'Armi <span class="gt-sword flip">⚔</span></h1>
+      <p class="game-tagline">Guerre e crociate del XII secolo</p>
       <p class="subtitle">«Non mi snudare senza ragione. Non mi impugnare senza valore»</p>
       <label>Il tuo nome <input id="player-name" maxlength="24" placeholder="Es. Guglielmo"></label>
-      <h2 class="hero-head">Scegli il tuo eroe <a href="/eroi.html" target="_blank" class="muted" style="font-size:13px">(galleria eroi)</a> <a href="/truppe.html" target="_blank" class="muted" style="font-size:13px">(carte truppa)</a> <a href="/pedine.html" target="_blank" class="muted" style="font-size:13px">(pedine)</a></h2>
+
+      <h2 class="step-head"><span class="step-n">1</span> Scegli la campagna</h2>
+      <div id="theatre-picker" class="theatre-picker">
+        <button class="theatre-card" data-theatre="italia">
+          <span class="tc-emblem">⚜</span>
+          <span class="tc-year">1176</span>
+          <b class="tc-name">Campagna d'Italia</b>
+          <span class="tc-sub">Dalle Alpi alla Sicilia, alla vigilia di Legnano</span>
+          <span class="tc-text">Il Barbarossa è sceso in Italia contro la Lega Lombarda. Guida un capitano di ventura: firma condotte con Impero, Lega, Venezia, il papa o il Regno di Sicilia, prendi città e fatti signore.</span>
+          <span class="tc-tags"><i>12 poteri</i><i>97 città e castelli</i><i>9 condottieri</i></span>
+        </button>
+        <button class="theatre-card crusade" data-theatre="crociata">
+          <span class="tc-emblem">✠</span>
+          <span class="tc-year">1097</span>
+          <b class="tc-name">La prima crociata</b>
+          <span class="tc-sub">Dal Bosforo a Gerusalemme, fino al Nilo</span>
+          <span class="tc-text">I principi hanno passato il Bosforo. Davanti, Nicea e i Turchi di Kilij Arslan; poi il Tauro, Antiochia, Edessa e la via del mare. Servi la Croce, Bisanzio o gli Armeni, oppure ritagliati un principato.</span>
+          <span class="tc-tags"><i>11 potenze</i><i>99 città e fortezze</i><i>9 principi crociati</i></span>
+        </button>
+      </div>
+      <h2 class="step-head hero-head"><span class="step-n">2</span> <span id="hero-head-text">Scegli il tuo eroe</span> <a href="/eroi.html" target="_blank" class="muted" style="font-size:13px">(galleria eroi)</a> <a href="/truppe.html" target="_blank" class="muted" style="font-size:13px">(carte truppa)</a> <a href="/pedine.html" target="_blank" class="muted" style="font-size:13px">(pedine)</a></h2>
       <div id="hero-picker"></div>
-      <div class="campaign-entry">
-        <div class="ce-text"><b>⚑ Campagna d'Italia</b><span>Guida il tuo condottiero sulla grande mappa dell'Italia del 1176: marcia, conquista le città e, quando incontri un esercito nemico, si combatte la battaglia sul campo.</span></div>
+      <div class="campaign-entry campaign-go">
+        <span class="step-n">3</span>
+        <div class="ce-text"><b id="ce-title">⚑ Campagna</b><span id="ce-desc">Marcia sulla grande mappa, conquista le città e, quando incontri un esercito nemico, combatti la battaglia sul campo.</span></div>
         <div class="ce-btns">
           <button id="btn-campaign" class="primary">Nuova campagna</button>
-          <button id="btn-campaign-resume" hidden>Riprendi la campagna</button>
+          <button id="btn-campaign-resume" hidden>Riprendi l'ultima campagna</button>
           <span class="ce-join"><input id="campaign-code" maxlength="6" placeholder="Codice"><button id="btn-campaign-join">Entra</button></span>
         </div>
       </div>
+
       <div id="saves-list" class="campaign-entry saves-entry" hidden></div>
       <div class="campaign-entry training-entry">
         <div class="ce-text"><b>⚒ Allenamento</b><span>Una battaglia di prova contro il computer: scegli tu quali plotoni arruolare, la difficoltà e le truppe dell'avversario.</span></div>

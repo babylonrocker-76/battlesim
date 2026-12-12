@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fratelli d'Armi — Gli eroi: capitani di ventura</title>
+  <title>Fratelli d'Armi — Gli eroi: condottieri e crociati</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚔️</text></svg>">
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/style.css">
@@ -19,15 +19,19 @@
   </style>
 </head>
 <body>
-  <h1>I Capitani di Ventura</h1>
+  <h1>Gli eroi: condottieri e crociati</h1>
   <p class="sub">Scegli l'eroe che guiderà il tuo esercito: ognuno ha un bonus sempre attivo e un'abilità da usare una volta per battaglia.</p>
+  <h2 class="sub" style="font-size:24px;margin-top:18px">⚜ Campagna d'Italia — i capitani di ventura</h2>
   <div class="hero-gallery" id="gallery"></div>
+  <h2 class="sub" style="font-size:24px;margin-top:18px">✠ La prima crociata — i principi della Croce</h2>
+  <div class="hero-gallery" id="gallery-crociata"></div>
   <a class="back" href="/">← Torna al gioco</a> <a class="back" href="/truppe.html">Le truppe →</a>
   <script type="module">
-    import { HEROES, HERO_IDS } from '/shared/heroes.js';
+    import { HEROES, heroesOf } from '/shared/heroes.js';
     import { heroCardHTML, enableTilt } from '/js/heroCard.js';
-    document.getElementById('gallery').innerHTML = HERO_IDS.map(id =>
-      `<div class="col">${heroCardHTML(id)}<p class="lore">${HEROES[id].lore}</p></div>`).join('');
+    const gallery = ids => ids.map(id => `<div class="col">${heroCardHTML(id)}<p class="lore">${HEROES[id].lore}</p></div>`).join('');
+    document.getElementById('gallery').innerHTML = gallery(heroesOf('italia'));
+    document.getElementById('gallery-crociata').innerHTML = gallery(heroesOf('crociata'));
     enableTilt();
   </script>
 </body>

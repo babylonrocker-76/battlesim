@@ -166,6 +166,42 @@ Dalla lobby: **Nuova campagna** (o *Entra* con il codice di un amico, *Riprendi 
   scarica come file ⬇, elimina, *Carica da file* (anche su un altro server). File in `data/salvataggi/` (`server/saves.js`).
 - Per estendere: città/castelli, strade e fiumi in `shared/campaignMap.js`; regole della campagna in `server/campaign.js`.
 
+## La prima crociata — seconda campagna (`/campagna.html?teatro=crociata`)
+
+Nella pagina iniziale si sceglie prima **la campagna** (Italia 1176 o prima crociata 1097), poi **l'eroe** tra quelli
+di quella campagna. La crociata usa lo stesso motore della campagna d'Italia (marcia, condotte, guarnigioni, assedi,
+battaglie tattiche, luogotenenti, salvataggi): cambiano mappa, potenze, eroi, generali ed eventi.
+
+- **Mappa dal Bosforo al Nilo** (`shared/crusadeMap.js`), generata dalla geografia reale con la stessa logica di quella
+  d'Italia: Tracia, Bitinia, l'altopiano anatolico, il Tauro con le Porte Cilicie, l'Amano, il Libano e l'Antilibano, la
+  fossa del Giordano e il Mar Morto, il Mar Nero, la Propontide, l'Egeo con le isole, Cipro, il delta del Nilo. Fiumi:
+  Sangario, Halys, Meandro, Oronte, Eufrate, Giordano, Nilo... Nuovo terreno **deserto** (2 punti marcia) per il deserto
+  siriaco, il Sinai e l'Egitto; le rive dei fiumi restano verdi. Il Bosforo si traghetta, i Dardanelli no.
+  99 luoghi: Costantinopoli, Nicea, Dorileo, Iconio, Tarso, Antiochia, Edessa, Aleppo, Damasco, Tripoli, Tiro, Acri,
+  Gerusalemme, Ascalona, il Cairo... 150 × 165 esagoni (circa 9 km l'uno, come in Italia). Si parte il **1 maggio 1097**.
+- **Potenze** (`shared/realms.js`): Esercito della Croce (il legato Ademaro), Impero bizantino (Alessio I), Sultanato di
+  Rum (Kilij Arslan), Danishmendidi, Principati armeni, Emirato di Antiochia (Yaghi-Siyan), Selgiuchidi di Aleppo (Ridwan)
+  e di Damasco (Duqaq, i cui vassalli artuqidi tengono Gerusalemme), Atabeg di Mosul (Kerbogha), Emirato di Tripoli
+  (Banu Ammar), Califfato fatimide (al-Afdal). Generali: Pietro l'Eremita, Taticio, Kilij Arslan, Malik Ghazi, Costantino
+  il Rubenide, Shams ad-Dawla, Ridwan, Toghtekin, Kerbogha, Fakhr al-Mulk, al-Afdal.
+- **Principi crociati** (`shared/heroes.js`): Goffredo di Buglione, Boemondo di Taranto, Tancredi d'Altavilla,
+  Raimondo di Tolosa, Baldovino di Boulogne, Roberto di Normandia, Roberto di Fiandra, Ugo di Vermandois, Stefano di Blois,
+  ciascuno con stemma, motto e storia. Ognuno usa le regole (*kit*) di un condottiero italiano con nomi propri
+  (Goffredo = Sforza, Boemondo = Montefeltro, Tancredi = Bande Nere, Raimondo = Colleoni con mangani al posto delle bombarde...).
+  I principi del computer servono la Croce; il giocatore parte senza signore e può servire chiunque o farsi un principato.
+- **Moneta**: bisanti invece di fiorini.
+- **Eventi storici** (`server/events.js`, `theatre: 'crociata'`): le barche sul lago Ascanio, Nicea che apre le porte ai
+  Bizantini (se un esercito cristiano è vicino), l'alleanza dei Turchi, **Dorileo** (1 luglio 1097), Giovanni Ducas che
+  riprende la costa d'Asia, Kerbogha che raduna l'esercito, i Fatimidi che prendono Gerusalemme e la guerra con la Croce.
+  Eventi casuali propri: la Santa Lancia, la sete d'estate, la neve sul Tauro, le piogge d'inverno, navi genovesi,
+  mercanti italiani, turcopoli, la fame nell'accampamento. Gli eventi legati all'Italia (piene del Po, il doge, la Lega...)
+  restano solo nella campagna d'Italia.
+- **Partite salvate**: il salvataggio ricorda la campagna (`theatre`); quelli fatti prima della crociata si riprendono come
+  campagne d'Italia, come prima.
+- Per aggiungere una campagna: un teatro come `CROCIATA` in `shared/crusadeMap.js` (registrato in `THEATRES`,
+  `shared/campaignMap.js`), le sue potenze in `shared/realms.js`, gli eroi con `theatre` in `shared/heroes.js`, le regole
+  in `CAMPAIGN_RULES` (`server/campaign.js`) e gli eventi con `theatre`.
+
 ## Interfaccia
 
 - **Alto**: comandante (a sinistra), carte truppa (una per plotone), 5 slot carte speciali.

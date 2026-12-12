@@ -56,7 +56,7 @@ export function mountSavesList(el, socket, token, { toast = alert } = {}) {
       ${saves.length ? `<ul class="sv-list">${saves.map(s => {
         const m = s.summary ?? {};
         const what = s.kind === 'campaign'
-          ? `${esc(m.heroName ?? 'Campagna')} · ${esc(m.date ?? `giorno ${m.day ?? '?'}`)} · 💰 ${m.gold ?? 0} · 🏆 ${m.glory ?? 0}${m.service ? ` · al servizio di ${esc(m.service)}` : ''}${m.battle ? ' · ⚔ in battaglia' : ''}`
+          ? `${m.theatre === 'crociata' ? '✠ ' : '⚜ '}${esc(m.heroName ?? 'Campagna')} · ${esc(m.date ?? `giorno ${m.day ?? '?'}`)} · 💰 ${m.gold ?? 0} · 🏆 ${m.glory ?? 0}${m.service ? ` · al servizio di ${esc(m.service)}` : ''}${m.battle ? ' · ⚔ in battaglia' : ''}`
           : `Battaglia · ${esc(m.scenarioName ?? '')} · ${esc(m.heroName ?? '')} · turno ${m.turn ?? 1}`;
         return `<li data-id="${esc(s.id)}"><div class="sv-txt"><b>${esc(s.name)}</b><small>${what}</small><small class="muted">salvata ${when(s.savedAt)}${s.imported ? ' · da file' : ''}</small></div>
           <button class="primary" data-sv="load">Riprendi</button><button data-sv="file" title="Scarica come file">⬇</button>

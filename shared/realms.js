@@ -35,7 +35,40 @@ export const REALMS = {
   lucca:      { name: 'Comune di Lucca', short: 'Lucca', ruler: 'i consoli del comune', color: '#27ae60', ink: '#fff', emblem: '◆',
                 note: 'Antica capitale della Tuscia, alleata di Genova.' },
 };
+
+// ---------------------------------------------------------------- prima crociata (1097)
+// Il giocatore è un principe crociato: può servire l'Esercito della Croce, l'imperatore
+// di Bisanzio, i principi armeni, perfino un emiro, oppure prendersi terre per sé.
+// Semplificazioni: la Siria era un mosaico di signorie (Homs, Shaizar, i Banu Munqidh)
+// raccolte qui sotto Aleppo; Gerusalemme è degli Artuqidi, vassalli di Damasco, finché
+// i Fatimidi non la prendono (evento storico).
+const CRUSADE_REALMS = {
+  crociata:   { name: 'Esercito della Croce', short: 'Crociati', ruler: 'il legato pontificio Ademaro di Monteil', color: '#ecebe4', ink: '#a01d1d', emblem: '✠',
+                note: 'I pellegrini armati partiti alla chiamata di papa Urbano II a Clermont: la meta è Gerusalemme.' },
+  bisanzio:   { name: 'Impero bizantino', short: 'Bisanzio', ruler: 'l\'imperatore Alessio I Comneno', color: '#7d3c98', ink: '#f7dc6f', emblem: '☩',
+                note: 'Ha chiamato in aiuto l\'Occidente e pretende dai principi il giuramento di restituirgli le terre perdute.' },
+  rum:        { name: 'Sultanato di Rum', short: 'Rum', ruler: 'il sultano Kilij Arslan I', color: '#1e8449', ink: '#fff', emblem: '☾',
+                note: 'I Turchi selgiuchidi d\'Anatolia, con capitale a Nicea.' },
+  danishmend: { name: 'Emirato danishmendide', short: 'Danishmendidi', ruler: 'l\'emiro Malik Ghazi Gümüshtigin', color: '#9a7d0a', ink: '#fff', emblem: '✶',
+                note: 'Signori turchi della Cappadocia e del Ponto, rivali del sultano di Rum.' },
+  armeni:     { name: 'Principati armeni', short: 'Armeni', ruler: 'Costantino il Rubenide e Thoros di Edessa', color: '#a93226', ink: '#fdebd0', emblem: '✙',
+                note: 'Cristiani tra i Turchi: nelle montagne della Cilicia e oltre l\'Eufrate attendono i crociati come liberatori.' },
+  antiochia:  { name: 'Emirato di Antiochia', short: 'Antiochia', ruler: 'l\'emiro Yaghi-Siyan', color: '#5d6d7e', ink: '#fff', emblem: '☪',
+                note: 'La grande città dalle quattrocento torri, nelle mani di un emiro turco.' },
+  aleppo:     { name: 'Selgiuchidi di Aleppo', short: 'Aleppo', ruler: 'il malik Ridwan', color: '#ca6f1e', ink: '#fff', emblem: '✷',
+                note: 'Ridwan regna su Aleppo e sugli emiri della valle dell\'Oronte; è in guerra col fratello Duqaq.' },
+  damasco:    { name: 'Selgiuchidi di Damasco', short: 'Damasco', ruler: 'il malik Duqaq', color: '#117a65', ink: '#fff', emblem: '✵',
+                note: 'Duqaq e l\'atabeg Toghtekin; i loro vassalli artuqidi tengono Gerusalemme.' },
+  mosul:      { name: 'Atabeg di Mosul', short: 'Mosul', ruler: 'l\'atabeg Kerbogha', color: '#2c3e50', ink: '#f0d27a', emblem: '❂',
+                note: 'Il signore della Jazira: può radunare il più grande esercito dell\'Oriente turco.' },
+  tripoli:    { name: 'Emirato di Tripoli', short: 'Tripoli', ruler: 'il qadi Fakhr al-Mulk ibn Ammar', color: '#2e86c1', ink: '#fff', emblem: '✧',
+                note: 'Ricca città di dotti e mercanti: preferisce pagare che combattere.' },
+  fatimidi:   { name: 'Califfato fatimide', short: 'Fatimidi', ruler: 'il visir al-Afdal Shahanshah', color: '#d4ac0d', ink: '#1a1200', emblem: '✺',
+                note: 'Il califfato sciita del Cairo, nemico dei Turchi sunniti: tiene la costa della Palestina.' },
+};
+for (const [id, r] of Object.entries(CRUSADE_REALMS)) REALMS[id] = { ...r, theatre: 'crociata' };
 export const REALM_IDS = Object.keys(REALMS);
+export const realmsOf = theatre => REALM_IDS.filter(r => (REALMS[r].theatre ?? 'italia') === theatre);
 
 // appartenenza iniziale di città, castelli e fortezze
 export const CITY_REALM = {
@@ -64,6 +97,23 @@ export const CITY_REALM = {
   catanzaro: 'sicilia', reggio_calabria: 'sicilia', messina: 'sicilia', catania: 'sicilia', siracusa: 'sicilia',
   castrogiovanni: 'sicilia', agrigento: 'sicilia', palermo: 'sicilia', cefalu: 'sicilia', trapani: 'sicilia',
   // comuni liberi: Arezzo, Perugia, Grosseto, Sovana, Ancona (alleata di Bisanzio), Fermo, Ascoli
+
+  // ---------------------------------------------------------------- prima crociata
+  civetot: 'crociata', pelecano: 'crociata',
+  costantinopoli: 'bisanzio', adrianopoli: 'bisanzio', rodosto: 'bisanzio', selimbria: 'bisanzio', nicomedia: 'bisanzio',
+  heraclea_pontica: 'bisanzio', cizico: 'bisanzio', abido: 'bisanzio', attalia: 'bisanzio', trebisonda: 'bisanzio', seleucia: 'bisanzio',
+  nicea: 'rum', prusa: 'rum', pergamo: 'rum', smirne: 'rum', efeso: 'rum', sardi: 'rum', filadelfia: 'rum', laodicea: 'rum', dorileo: 'rum',
+  cotieo: 'rum', amorio: 'rum', filomelio: 'rum', iconio: 'rum', eraclea: 'rum', archelaide: 'rum', ancira: 'rum', tarso: 'rum', adana: 'rum', mamistra: 'rum',
+  gangra: 'danishmend', castamone: 'danishmend', sinope: 'danishmend', amiso: 'danishmend', amasea: 'danishmend', neocesarea: 'danishmend',
+  sebastea: 'danishmend', cesarea: 'danishmend',
+  melitene: 'armeni', coxon: 'armeni', marash: 'armeni', lampron: 'armeni', sis: 'armeni', vahka: 'armeni', edessa: 'armeni', turbessel: 'armeni', bira: 'armeni',
+  samosata: 'mosul', harran: 'mosul', raqqa: 'mosul', qalat_jabar: 'mosul', amida: 'mosul', mardin: 'mosul',
+  antiochia: 'antiochia', san_simeone: 'antiochia', alessandretta: 'antiochia', artah: 'antiochia', latakia: 'antiochia',
+  aleppo: 'aleppo', azaz: 'aleppo', atharib: 'aleppo', maarat: 'aleppo', apamea: 'aleppo', shaizar: 'aleppo', hama: 'aleppo', homs: 'aleppo', krak: 'aleppo',
+  jableh: 'tripoli', tortosa: 'tripoli', arqa: 'tripoli', tripoli: 'tripoli',
+  damasco: 'damasco', baalbek: 'damasco', banias: 'damasco', bosra: 'damasco', tiberiade: 'damasco', nablus: 'damasco', gerusalemme: 'damasco', hebron: 'damasco',
+  beirut: 'fatimidi', sidone: 'fatimidi', tiro: 'fatimidi', acri: 'fatimidi', cesarea_marittima: 'fatimidi', arsuf: 'fatimidi', giaffa: 'fatimidi', ramla: 'fatimidi',
+  ascalona: 'fatimidi', gaza: 'fatimidi', el_arish: 'fatimidi', farama: 'fatimidi', damietta: 'fatimidi', alessandria: 'fatimidi', bilbeis: 'fatimidi', il_cairo: 'fatimidi',
 };
 
 // guerre e alleanze del 1176 (simmetriche)
@@ -71,11 +121,17 @@ const WARS = [
   ['impero', 'lega'], ['impero', 'venezia'], ['impero', 'chiesa'], ['impero', 'savoia'],
   ['lega', 'monferrato'], ['monferrato', 'savoia'], ['pisa', 'genova'], ['pisa', 'lucca'], ['lucca', 'firenze'],
   ['impero', 'sicilia'], ['chiesa', 'roma'],
+  // prima crociata
+  ['crociata', 'rum'], ['crociata', 'danishmend'], ['crociata', 'antiochia'], ['crociata', 'aleppo'], ['crociata', 'damasco'], ['crociata', 'mosul'],
+  ['bisanzio', 'rum'], ['bisanzio', 'danishmend'], ['armeni', 'rum'], ['armeni', 'danishmend'], ['armeni', 'mosul'], ['armeni', 'antiochia'],
+  ['rum', 'danishmend'], ['aleppo', 'damasco'], ['fatimidi', 'damasco'], ['fatimidi', 'aleppo'],
 ];
 const ALLIANCES = [
   ['lega', 'venezia'], ['lega', 'chiesa'], ['venezia', 'chiesa'], ['impero', 'pisa'], ['impero', 'monferrato'],
   ['genova', 'lucca'], ['pisa', 'firenze'],
   ['sicilia', 'chiesa'], ['sicilia', 'lega'], ['sicilia', 'venezia'],
+  // prima crociata
+  ['crociata', 'bisanzio'], ['crociata', 'armeni'], ['bisanzio', 'armeni'], ['antiochia', 'aleppo'], ['mosul', 'antiochia'], ['mosul', 'damasco'],
 ];
 const pairKey = (a, b) => [a, b].sort().join('|');
 export const INITIAL_RELATIONS = Object.fromEntries([

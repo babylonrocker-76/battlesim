@@ -14,7 +14,7 @@ export function heroCardHTML(id, { used = false, selectable = false, selected = 
     <div class="hc-inner">
       ${corner.replace('hc-corner', 'hc-corner tl')}${corner.replace('hc-corner', 'hc-corner tr')}
       ${corner.replace('hc-corner', 'hc-corner bl')}${corner.replace('hc-corner', 'hc-corner br')}
-      <div class="hc-ribbon"><span>${h.rarity} · Capitano di ventura</span></div>
+      <div class="hc-ribbon"><span>${h.rarity} · ${h.theatre === 'crociata' ? 'Principe crociato' : 'Capitano di ventura'}</span></div>
       <div class="hc-art">${heroArtSVG(id)}</div>
       <header class="hc-title"><h3>${h.name}</h3><p>${h.epithet}</p><p class="hc-years">${h.years} · ${h.company}</p></header>
       <ul class="hc-stats">
@@ -24,7 +24,7 @@ export function heroCardHTML(id, { used = false, selectable = false, selected = 
         <li title="Movimento"><b>${s.move}</b><small>Mov</small></li>
         <li title="Uomini di scorta"><b>${COMMANDER.men}</b><small>Scorta</small></li>
       </ul>
-      <section class="hc-ability passive"><h4><span>⚜</span> ${h.passive.name}</h4><p>${h.passive.text}</p></section>
+      <section class="hc-ability passive"><h4><span>${h.theatre === 'crociata' ? '✠' : '⚜'}</span> ${h.passive.name}</h4><p>${h.passive.text}</p></section>
       <section class="hc-ability active"><h4><span>✦</span> ${h.active.name} <em>1 volta per battaglia</em></h4><p>${h.active.text}</p></section>
       <footer class="hc-motto">${h.motto}</footer>
       <div class="hc-shine"></div>

@@ -440,3 +440,105 @@ test('Italia fino alla Sicilia: nuovi regni, città e condottieri; partite salva
   assert.ok(c2.generalOf('sicilia') && c2.generalOf('roma'));
   c2.nextDay();
 });
+
+// ---------------------------------------------------------------- prima crociata
+import { heroesOf, kitOf, auraFor } from '../shared/heroes.js';
+import { REALMS, realmsOf } from '../shared/realms.js';
+import { theatreOf, movePointsFor } from '../shared/campaignMap.js';
+import { HISTORIC, RANDOM_EVENTS } from '../server/events.js';
+
+test('prima crociata: mappa dal Bosforo al Nilo, città raggiungibili da Costantinopoli', () => {
+  const m = generateCampaignMap('crociata'), T = theatreOf('crociata');
+  assert.equal(m.theatre, 'crociata');
+  assert.equal(m.terrain.length, T.campaign.cols * T.campaign.rows);
+  const count = t => m.terrain.filter(x => x === t).length;
+  assert.ok(count('sea') > 3000 && count('desert') > 1000 && count('mountain') > 200 && count('lake') > 20, 'mari, deserti, Tauro e laghi');
+  assert.equal(m.roads.length, T.roads.length, 'tutte le strade tracciate');
+  const at = id => m.cities.find(c => c.id === id);
+  for (const id of ['costantinopoli', 'nicea', 'dorileo', 'iconio', 'tarso', 'antiochia', 'edessa', 'aleppo', 'damasco', 'tripoli', 'acri', 'gerusalemme', 'ascalona', 'il_cairo'])
+    assert.ok(at(id), id);
+  assert.ok(at('costantinopoli').col < at('antiochia').col && at('antiochia').row < at('gerusalemme').row, 'città nella posizione geografica');
+  assert.equal(m.terrain[at('costantinopoli').row * m.cols + at('costantinopoli').col], 'city');
+  // il Bosforo si traghetta: da Costantinopoli si arriva a Gerusalemme, in Egitto e oltre l'Eufrate
+  const r = campaignReach(m, { ...at('costantinopoli'), hero: 'goffredo' }, 3000);
+  for (const c of m.cities) assert.ok(r.has(`${c.col},${c.row}`), `${c.name} raggiungibile`);
+  for (const c of m.cities) assert.ok(SCENARIOS[battleScenarioFor(m, c.col, c.row)]);
+  // la mappa d'Italia non è cambiata
+  assert.equal(generateCampaignMap('italia'), generateCampaignMap());
+  assert.equal(generateCampaignMap().theatre, 'italia');
+});
+
+test('prima crociata: principi, potenze, generali ed eventi propri; salvataggio e ripresa', () => {
+  const crusaders = heroesOf('crociata');
+  assert.equal(crusaders.length, 9);
+  assert.ok(crusaders.includes('goffredo') && crusaders.includes('boemondo') && crusaders.includes('tancredi'));
+  assert.ok(!heroesOf('italia').some(h => crusaders.includes(h)));
+  // i principi usano le regole di un condottiero: Goffredo ha l'aura di Sforza, Tancredi la marcia delle Bande Nere
+  assert.equal(kitOf('goffredo'), 'sforza');
+  assert.equal(movePointsFor('tancredi'), movePointsFor('bande_nere'));
+  const units = [{ side: 'red', type: 'comandante', col: 5, row: 5, men: [10] }, { side: 'red', type: 'milizia', col: 7, row: 5, men: [6] }];
+  assert.equal(auraFor(units[1], units, { red: 'goffredo' }), 2);
+  assert.equal(auraFor(units[1], units, { red: 'colleoni' }), null);
+
+  const c = new Campaign('K1', { rand: () => 0.4, theatre: 'crociata' });
+  assert.equal(c.theatre, 'crociata');
+  assert.deepEqual(c.armies.filter(a => !a.general).map(a => a.hero).sort(), [...crusaders].sort());
+  assert.ok(c.armies.every(a => isFinite(c.map.terrain[a.row * c.map.cols + a.col] === 'sea' ? Infinity : 1)));
+  assert.equal(new Set(c.armies.map(a => `${a.col},${a.row}`)).size, c.armies.length, 'ogni esercito nel suo esagono');
+  assert.equal(c.cityRealm.nicea, 'rum');
+  assert.equal(c.cityRealm.costantinopoli, 'bisanzio');
+  assert.ok(Object.keys(c.cityRealm).every(id => c.cityById[id]), 'solo città di questa mappa');
+  assert.ok(Object.keys(c.relations).every(k => k.split('|').every(r => REALMS[r].theatre === 'crociata')), 'solo potenze d\'Oltremare');
+  assert.equal(c.relations['crociata|rum'], 'war');
+  assert.ok(c.generalOf('rum') && c.generalOf('crociata'), 'Kilij Arslan e Pietro l\'Eremita in campo da subito');
+  assert.equal(c.army('boemondo').service.realm, 'crociata');
+  assert.match(c.log[0].text, /Bosforo/);
+  assert.equal(c.join('Fabio', 'tok', 'sforza'), 'goffredo', 'un condottiero italiano non è nella crociata: si riceve un principe');
+  // la moneta è il bisante
+  c.addLog('Paga di 10 fiorini');
+  assert.equal(c.log.at(-1).text, 'Paga di 10 bisanti');
+  assert.ok(c.publicState().theatre === 'crociata' && /1097/.test(c.publicState().date));
+  for (let i = 0; i < 12; i++) c.nextDay();
+  assert.ok(realmsOf('crociata').some(r => c.generalOf(r) && r !== 'rum' && r !== 'crociata'), 'dopo qualche giorno scendono in campo le altre potenze');
+  assert.ok(c.flags.barche_ascanio && !c.flags.legnano && !c.flags.rinforzi_tedeschi, 'solo eventi storici della crociata');
+  assert.ok(HISTORIC.some(e => e.theatre === 'crociata') && RANDOM_EVENTS.some(e => e.theatre === 'crociata'));
+  // salvataggio e ripresa: resta una crociata
+  const c2 = Campaign.fromJSON(JSON.parse(JSON.stringify(c.toJSON())));
+  assert.equal(c2.theatre, 'crociata');
+  assert.equal(c2.map, generateCampaignMap('crociata'));
+  assert.equal(c2.armies.filter(a => !a.general).length, 9);
+  c2.nextDay();
+  // le partite salvate prima della crociata (senza teatro) restano campagne d'Italia
+  const old = JSON.parse(JSON.stringify(new Campaign('I1', { rand: () => 0.4 }).toJSON()));
+  delete old.theatre;
+  const c3 = Campaign.fromJSON(old);
+  assert.equal(c3.theatre, 'italia');
+  assert.ok(c3.army('sforza') && !c3.army('goffredo'));
+});
+
+test('prima crociata: battaglia della campagna con un principe crociato', () => {
+  const c = new Campaign('K2', { rand: () => 0.9, theatre: 'crociata' });
+  c.join('Fabio', 'tok', 'tancredi');
+  const me = c.army('tancredi');
+  const foe = c.generalOf('rum');
+  // il sultano si accampa accanto a Tancredi
+  const spot = neighbors(me.col, me.row, c.map.cols, c.map.rows).find(n => isFinite({ sea: Infinity, lake: Infinity, peak: Infinity }[c.map.terrain[n.row * c.map.cols + n.col]] ?? 1) && !c.armyAt(n.col, n.row));
+  Object.assign(foe, spot);
+  let made = null;
+  c.onBattle = (info, att, def) => {
+    const g = new Game('GK', info.scenario);
+    const side = a => ({ name: a.npcName ?? a.player ?? 'x', bot: true, hero: a.hero, units: a.units, cards: [] });
+    g.setupCampaign({ red: side(att), blue: side(def) }, { code: c.code, theatre: c.theatre, place: info.place, attacker: att.hero, defender: def.hero });
+    made = g; return g.code;
+  };
+  c.move('tok', foe.col, foe.row);
+  assert.ok(made, 'battaglia aperta');
+  assert.equal(made.heroes.red, 'tancredi');
+  made.bots = ['red', 'blue'];
+  for (let i = 0; i < 200 && made.phase === 'playing'; i++) made.playBot();
+  assert.equal(made.phase, 'ended');
+  made.addLog('costa 5 fiorini');
+  assert.match(made.log.at(-1).text, /bisanti/);
+  c.finishBattle('GK', made.winner === 'red' ? 'attacker' : 'defender', made.units);
+  assert.ok(c.log.some(l => /vince la battaglia/.test(l.text)));
+});

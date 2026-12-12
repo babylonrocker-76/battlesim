@@ -47,6 +47,8 @@ export class Game {
   }
 
   addLog(text, kind = 'info') {
+    // nella campagna della crociata la moneta è il bisante
+    if (this.campaign?.theatre === 'crociata') text = text.replace(/fiorini/g, 'bisanti').replace(/fiorino/g, 'bisante');
     this.log.push({ t: Date.now(), turn: this.turn, text, kind });
     if (this.log.length > 300) this.log.shift();
   }
@@ -812,7 +814,7 @@ export class Game {
     const cmd = this.units.find(u => u.side === side && u.type === 'comandante');
     const fx = this.sideEffects[side];
     let extra = '';
-    switch (hero.id) {
+    switch (hero.kit ?? hero.id) {
       case 'bande_nere': fx.cavalryCharge = true; break;
       case 'acuto': fx.ambush = true; fx.ambushDefense = true; break;
       case 'braccio': fx.reserves = true; break;
@@ -914,7 +916,7 @@ export class Game {
     const cmd = this.units.find(u => u.side === side && u.type === 'comandante');
     const fx = this.sideEffects[side];
     let extra = '';
-    switch (hero.id) {
+    switch (hero.kit ?? hero.id) {
       case 'bande_nere': fx.cavalryCharge = true; break;
       case 'acuto': fx.ambush = true; fx.ambushDefense = true; break;
       case 'braccio': fx.reserves = true; break;
@@ -1005,7 +1007,7 @@ export class Game {
       pending: this.pending ? { challenger: this.pending.challenger, assault: !!this.pending.assault, raid: !!this.pending.raid,
         deploy: Object.fromEntries(SIDES.map(x => [x, !!this.pending.deploy[x]])), prepare: Object.fromEntries(SIDES.map(x => [x, !!this.pending.prepare[x]])) } : null,
       lastBattle: this.lastBattle, bot: this.bot ?? null, battles: this.battles, endReason: this.endReason, log: this.log.slice(-80),
-      campaign: this.campaign ? { code: this.campaign.code, place: this.campaign.place, citySize: this.campaign.citySize ?? null } : null,
+      campaign: this.campaign ? { code: this.campaign.code, place: this.campaign.place, citySize: this.campaign.citySize ?? null, theatre: this.campaign.theatre ?? 'italia' } : null,
       training: this.training ?? null,
     };
   }

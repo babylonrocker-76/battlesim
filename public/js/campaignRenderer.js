@@ -2,7 +2,7 @@
 // dal campo geografico condiviso (Alpi, Appennino, mari, laghi), poi fiumi, strade,
 // campi, selve, villaggi, città e castelli, griglia esagonale appena visibile.
 import { center, corners, neighbors } from '/shared/hex.js';
-import { generateCampaignMap, sampleGeo, forestValue, WORLD_W, WORLD_H, fromGeo, LAKES } from '/shared/campaignMap.js';
+import { generateCampaignMap, theatreOf } from '/shared/campaignMap.js';
 import { computeRelief, reliefSize, BASE_RES } from './reliefCore.js';
 import { pixelToHex } from '/shared/hex.js';
 
@@ -35,7 +35,7 @@ function hexPath(ctx, cx, cy, s) {
 // ---------------------------------------------------------------- rilievo (pixel)
 // rilievo calcolato in parallelo da più worker (una fascia di righe ciascuno)
 async function renderRelief(map) {
-  const { w, h } = reliefSize();
+  const { w, h } = reliefSize(theatreOf(map.theatre));
   const px = new Uint8ClampedArray(w * h * 4), Wt = new Uint8Array(w * h);
   const put = (y0, r) => { px.set(r.px, y0 * w * 4); Wt.set(r.wt, y0 * w); };
   const N = Math.max(2, Math.min(8, navigator.hardwareConcurrency || 4));
@@ -45,7 +45,7 @@ async function renderRelief(map) {
       const wk = new Worker('/js/reliefWorker.js', { type: 'module' });
       wk.onmessage = e => { put(y0, e.data); wk.terminate(); resolve(); };
       wk.onerror = e => { wk.terminate(); reject(e); };
-      wk.postMessage({ y0, y1 });
+      wk.postMessage({ y0, y1, theatre: map.theatre });
     })));
   } catch {
     for (const [y0, y1] of bands) put(y0, computeRelief(map, y0, y1)); // senza worker: nella pagina
@@ -84,7 +84,8 @@ function treeSprites() {
 
 // ---------------------------------------------------------------- render completo
 export async function renderCampaign(map = generateCampaignMap()) {
-  const S = CHEX, W = Math.ceil(WORLD_W * S), H = Math.ceil(WORLD_H * S), K = MAP_PX;
+  const T = theatreOf(map.theatre), { forestValue, fromGeo } = T;
+  const S = CHEX, W = Math.ceil(T.worldW * S), H = Math.ceil(T.worldH * S), K = T.mapPx;
   const relief = await renderRelief(map);
   const cv = document.createElement('canvas'); cv.width = Math.ceil(W * K); cv.height = Math.ceil(H * K);
   const ctx = cv.getContext('2d');
@@ -241,21 +242,15 @@ export async function renderCampaign(map = generateCampaignMap()) {
     ctx.restore();
   };
   const G = (lon, lat) => { const p = fromGeo(lon, lat); return { x: p.x * S, y: p.y * S }; };
-  for (const [t, lon, lat, sz] of [['MARE ADRIATICO', 12.75, 44.6, 30], ['MAR LIGURE', 8.6, 43.95, 34], ['MARE ADRIATICO', 15.6, 42.9, 44],
-    ['MAR TIRRENO', 12.3, 39.9, 56], ['MAR IONIO', 17.6, 38.2, 48], ['CANALE DI SICILIA', 12.6, 36.95, 26], ['STRETTO DI MESSINA', 16.15, 38.35, 14]]) {
+  for (const [t, lon, lat, sz] of T.seas) {
     const p = G(lon, lat); label(t, p.x, p.y, sz, { italic: true, color: 'rgba(210,230,240,0.8)', stroke: 'rgba(20,40,60,0.4)', spacing: 8, font: 'EB Garamond' });
   }
-  for (const [t, lon, lat, sz] of [['A L P I', 9.7, 46.15, 40], ['A P P E N N I N O', 10.6, 44.3, 30], ['LOMBARDIA', 9.4, 45.3, 26], ['MARCA VERONESE', 11.5, 45.32, 22],
-    ['ROMAGNA', 11.95, 44.2, 22], ['EMILIA', 10.6, 44.88, 24], ['TUSCIA', 10.9, 43.62, 28], ['PIEMONTE', 7.95, 44.95, 22], ['LIGURIA', 8.3, 44.32, 20],
-    ['MARCA ANCONITANA', 13.25, 43.35, 22], ['DUCATO DI SPOLETO', 12.85, 42.85, 20], ['PATRIMONIO DI SAN PIETRO', 12.15, 42.2, 20], ['ABRUZZO', 13.95, 42.25, 24],
-    ['TERRA DI LAVORO', 14.15, 41.3, 22], ['PRINCIPATO', 15.15, 40.55, 22], ['APULIA', 16.25, 41.05, 30], ['TERRA D\'OTRANTO', 17.8, 40.4, 20], ['BASILICATA', 16.1, 40.35, 22],
-    ['CALABRIA', 16.4, 39.15, 30], ['SICILIA', 14.0, 37.45, 40], ['SARDEGNA', 9.05, 40.1, 34], ['CORSICA', 9.1, 42.2, 26], ['FRIULI', 13.2, 46.1, 22],
-    ['ISTRIA', 13.95, 45.25, 20], ['DALMAZIA', 16.2, 44.0, 30], ['BOSNIA', 17.6, 44.5, 26], ['UNGHERIA', 17.2, 46.15, 28]]) {
+  for (const [t, lon, lat, sz] of T.regions) {
     const p = G(lon, lat); label(t, p.x, p.y, sz, { color: 'rgba(250,240,210,0.5)', stroke: 'rgba(40,30,10,0.25)', spacing: 6 });
   }
-  for (const L of LAKES) {
+  for (const L of T.lakes) {
     const m = L.pts[Math.floor(L.pts.length / 2)], p = G(m[0] + 0.07, m[1]);
-    if (L.name.includes('Lugano')) continue;
+    if (T.hideLakeLabels.some(n => L.name.includes(n))) continue;
     label(L.name, p.x, p.y, 11, { italic: true, color: 'rgba(220,235,245,0.9)', stroke: 'rgba(20,40,60,0.6)', font: 'EB Garamond' });
   }
   for (const C of map.cities) {

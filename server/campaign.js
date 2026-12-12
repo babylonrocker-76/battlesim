@@ -3,15 +3,15 @@
 // città; i condottieri possono servirli a condotta (fiorini e gloria) oppure
 // restare indipendenti e conquistare per sé. Ogni città e castello ha una
 // guarnigione: chi la assalta combatte una battaglia tattica.
-import { HEROES, HERO_IDS, GENERALS, generalId } from '../shared/heroes.js';
+import { HEROES, HERO_IDS, GENERALS, generalId, heroesOf } from '../shared/heroes.js';
 import {
   generateCampaignMap, pathTo, movePointsFor, battleScenarioFor,
-  campaignDate, campaignTerrainInfo,
+  campaignDate, campaignTerrainInfo, theatreOf,
 } from '../shared/campaignMap.js';
 import { distance, neighbors } from '../shared/hex.js';
 import { ECONOMY, RECRUITABLE, wageOf, daysToPay, maxHp, fullMen, refillCost, newPlatoonCost, cityIncome, cityPlunder, startingUnits } from '../shared/economy.js';
 import { typeName } from '../shared/troops.js';
-import { REALMS, REALM_IDS, CITY_REALM, INITIAL_RELATIONS, relation } from '../shared/realms.js';
+import { REALMS, REALM_IDS, CITY_REALM, INITIAL_RELATIONS, relation, realmsOf } from '../shared/realms.js';
 import { SPECIAL_CARDS, HAND_SIZE, randomCard } from '../shared/specialCards.js';
 import { armyRealm, isBanned, heroesHostile, cityMaster, masterName, cityStance, moveMods, reachOf, garrisonMen, SERVICE, GLORY, gloryTitle, conquestPrize } from '../shared/campaignRules.js';
 import { rollEvents, CHOICES, resolveChoice, aiChoice } from './events.js';
@@ -53,6 +53,29 @@ const REALMS_OF_THE_SOUTH = ['sicilia', 'roma'];
 export const newDeeds = () => ({ sacks: 0, spared: 0, betrayals: 0, harsh: 0, pious: 0, conquests: 0, served: {}, fiefs: {} });
 const LIEUTENANTS = ['Alberto da Giussano', 'Ottone da Mandello', 'Pagano della Torre', 'Rinaldo da Vimercate',
   'Lanfranco da Vercelli', 'Ugolino da Sesso', 'Gherardo da Cremona', 'Azzo d\'Este', 'Ezzelino da Romano', 'Uberto da Carcano', 'Manfredo di Saluzzo', 'Arnaldo da Brescia'];
+// ---------------------------------------------------------------- regole di ogni campagna
+// La campagna d'Italia (1176) e la prima crociata (1097) usano lo stesso motore:
+// cambiano mappa, poteri, eroi, generali ed eventi.
+const LIEUTENANTS_CRUSADE = ['Baldovino di Le Bourg', 'Gastone di Béarn', 'Rinaldo di Toul', 'Eustachio di Boulogne', 'Raimondo Pilet',
+  'Riccardo del Principato', 'Ugo di Saint-Pol', 'Guglielmo Embriaco', 'Folcherio di Chartres', 'Raimbaldo Creton', 'Guglielmo di Montpellier', 'Lethold di Tournai'];
+export const CAMPAIGN_RULES = {
+  italia: {
+    heroHome: HERO_HOME, aiFirstService: AI_FIRST_SERVICE, generalHome: GENERAL_HOME, lieutenants: LIEUTENANTS,
+    earlyRealms: ['impero', 'lega'], generalBoost: { impero: 1.7 }, defaultService: 'lega', currency: ['fiorino', 'fiorini'],
+    opening: date => `${date}: l'imperatore Federico Barbarossa è in Italia contro la Lega Lombarda. I condottieri radunano le loro compagnie.`,
+  },
+  crociata: {
+    heroHome: { goffredo: 'pelecano', baldovino: 'nicomedia', boemondo: 'cizico', tancredi: 'abido', raimondo: 'rodosto',
+      roberto_normandia: 'adrianopoli', roberto_fiandra: 'costantinopoli', ugo: 'selimbria', stefano: 'heraclea_pontica' },
+    aiFirstService: {}, generalHome: { crociata: 'civetot', bisanzio: 'costantinopoli', rum: 'nicea', danishmend: 'neocesarea', armeni: 'vahka',
+      antiochia: 'antiochia', aleppo: 'aleppo', damasco: 'damasco', mosul: 'harran', tripoli: 'tripoli', fatimidi: 'ascalona' },
+    lieutenants: LIEUTENANTS_CRUSADE,
+    // Kilij Arslan e la crociata dei poveri in campo da subito; il visir d'Egitto e Kerbogha hanno gli eserciti più grandi
+    loyalTo: 'crociata', earlyRealms: ['rum', 'crociata'], generalBoost: { fatimidi: 1.5, mosul: 1.6, bisanzio: 1.2, crociata: 0.8 }, defaultService: 'crociata',
+    currency: ['bisante', 'bisanti'],
+    opening: date => `${date}: i principi della crociata hanno passato il Bosforo e si radunano a Pelecano, sotto lo sguardo dell'imperatore Alessio. Davanti a loro, Nicea del sultano Kilij Arslan; in fondo alla strada, Gerusalemme.`,
+  },
+};
 const garrisonBase = c => GARRISON[c.kind === 'city' ? c.size : c.kind] ?? GARRISON[1];
 // i plotoni della guarnigione: quelli di base più i rinforzi che arrivano col crescere della minaccia
 const garrisonPlan = (c, threat = 1) => {
@@ -62,16 +85,19 @@ const garrisonPlan = (c, threat = 1) => {
 };
 
 export class Campaign {
-  constructor(code, { rand = Math.random } = {}) {
+  constructor(code, { rand = Math.random, theatre = 'italia' } = {}) {
     this.code = code;
-    this.map = generateCampaignMap();
+    this.theatre = CAMPAIGN_RULES[theatre] ? theatre : 'italia';
+    this.rules = CAMPAIGN_RULES[this.theatre];
+    this.map = generateCampaignMap(this.theatre);
     this.rand = rand;
     this.day = 1;
     this.log = [];
     this.battles = {};          // codice partita -> { attacker, defender, col, row, scenario, place, garrison? }
     this.owners = {};           // id città -> id eroe (signorie dei condottieri)
-    this.cityRealm = { ...CITY_REALM };       // id città -> potere (null = comune libero)
-    this.relations = { ...INITIAL_RELATIONS }; // "a|b" -> war | ally
+    const realms = new Set(realmsOf(this.theatre));
+    this.cityRealm = Object.fromEntries(this.map.cities.map(c => [c.id, CITY_REALM[c.id] ?? null])); // id città -> potere (null = comune libero)
+    this.relations = Object.fromEntries(Object.entries(INITIAL_RELATIONS).filter(([k]) => k.split('|').every(r => realms.has(r)))); // "a|b" -> war | ally
     this.effects = [];          // eventi in corso
     this.flags = {};            // eventi storici già avvenuti
     this.createdAt = Date.now();
@@ -80,17 +106,21 @@ export class Campaign {
     this.cityById = Object.fromEntries(this.map.cities.map(c => [c.id, c]));
     this.garrisons = {};
     for (const c of this.map.cities) this.garrisons[c.id] = this.newGarrison(c, 1);
-    this.armies = HERO_IDS.map(hero => this.newHeroArmy(hero));
-    for (const a of this.armies) this.signService(a, AI_FIRST_SERVICE[a.hero] ?? 'lega', { silent: true });
+    this.armies = [];
+    for (const hero of heroesOf(this.theatre)) this.armies.push(this.newHeroArmy(hero));
+    for (const a of this.armies) this.signService(a, this.firstService(a.hero), { silent: true });
     this.spawnGenerals();
-    this.addLog(`${campaignDate(1)}: l'imperatore Federico Barbarossa è in Italia contro la Lega Lombarda. I condottieri radunano le loro compagnie.`);
+    this.addLog(this.rules.opening(campaignDate(1, this.theatre)));
   }
 
   // la compagnia di un condottiero, accampata nella sua città
+  firstService(hero) { return this.rules.aiFirstService[hero] ?? this.rules.defaultService; }
   newHeroArmy(hero) {
-    const home = this.cityById[HERO_HOME[hero]] ?? this.map.cities[0];
+    const home = this.cityById[this.rules.heroHome[hero]] ?? this.map.cities[0];
+    // due principi con la stessa città: il secondo si accampa lì vicino
+    const spot = this.armies?.some(o => o.col === home.col && o.row === home.row) ? (this.freeSpotNear(home, home) ?? home) : home;
     return {
-        id: hero, hero, sub: false, home: home.id, col: home.col, row: home.row,
+        id: hero, hero, sub: false, home: home.id, col: spot.col, row: spot.row,
         player: null, token: null, connected: false,
         mp: movePointsFor(hero), status: 'ready', battle: null, routedDays: 0, done: false,
         wins: 0, losses: 0, lastPath: null,
@@ -100,7 +130,14 @@ export class Campaign {
     };
   }
 
+  // la moneta della campagna: fiorini in Italia, bisanti in Oltremare
+  money(text) {
+    if (this.theatre === 'italia' || typeof text !== 'string') return text;
+    const [one, many] = this.rules.currency;
+    return text.replace(/fiorini/g, many).replace(/fiorino/g, one);
+  }
   addLog(text, kind = 'info') {
+    text = this.money(text);
     this.log.push({ t: Date.now(), day: this.day, text, kind });
     if (this.log.length > 250) this.log.shift();
   }
@@ -215,18 +252,18 @@ export class Campaign {
     const w = this.realmCities(realm).reduce((n, c) => n + (c.kind === 'city' ? c.size : 1), 0);
     if (!w) return 0;
     // l'imperatore ha con sé la cavalleria tedesca: il suo esercito vale più delle sue sole terre italiane
-    const boost = realm === 'impero' ? 1.7 : 1;
+    const boost = this.rules.generalBoost[realm] ?? 1;
     return Math.min(ECONOMY.maxMen, Math.round((30 + w * 6) * boost * this.threat()));
   }
   generalOf(realm) { return this.armies.find(a => a.general === realm) ?? null; }
   // ogni regno in guerra mette in campo il suo esercito (l'Impero e la Lega da subito, gli altri dopo qualche giorno)
   spawnGenerals() {
-    for (const realm of Object.keys(GENERALS)) {
-      if (this.generalOf(realm) || (this.generalBack[realm] ?? 0) > this.day) continue;
-      if (this.day < (['impero', 'lega'].includes(realm) ? 1 : 6)) continue;
+    for (const realm of realmsOf(this.theatre)) {
+      if (!GENERALS[realm] || this.generalOf(realm) || (this.generalBack[realm] ?? 0) > this.day) continue;
+      if (this.day < (this.rules.earlyRealms.includes(realm) ? 1 : 6)) continue;
       const cities = this.realmCities(realm);
       if (!cities.length || !REALM_IDS.some(x => relation(realm, x, this.relations) === 'war')) continue;
-      const home = cities.find(c => c.id === GENERAL_HOME[realm]) ?? [...cities].sort((x, y) => (y.size ?? 1) - (x.size ?? 1))[0];
+      const home = cities.find(c => c.id === this.rules.generalHome[realm]) ?? [...cities].sort((x, y) => (y.size ?? 1) - (x.size ?? 1))[0];
       const spot = !this.armyAt(home.col, home.row) ? home : this.freeSpotNear(home, home);
       if (!spot) continue;
       const hero = generalId(realm);
@@ -477,6 +514,10 @@ export class Campaign {
     const def = CHOICES[kind];
     if (!def) return null;
     const d = { id: `d${this.day}-${kind}-${Math.floor(this.rand() * 1e6)}`, kind, params, day: this.day, ...def.describe(this, a, params) };
+    if (this.theatre !== 'italia') {
+      d.title = this.money(d.title); d.text = this.money(d.text);
+      d.options = d.options.map(o => ({ ...o, label: this.money(o.label), hint: this.money(o.hint) }));
+    }
     if (!a.token) { resolveChoice(this, a, d, aiChoice(this, a, d)); return null; }
     a.pending.push(d);
     return d;
@@ -488,7 +529,7 @@ export class Campaign {
     if (!d) throw new Error('Decisione già presa');
     if (!d.options.some(o => o.id === option)) throw new Error('Scelta sconosciuta');
     a.pending = a.pending.filter(x => x !== d);
-    return { text: resolveChoice(this, a, d, option) };
+    return { text: this.money(resolveChoice(this, a, d, option)) };
   }
   expireDecisions(a) {
     for (const d of a.pending) resolveChoice(this, a, d, d.options.at(-1).id, { late: true });
@@ -772,7 +813,7 @@ export class Campaign {
     L.gold -= ECONOMY.lieutenantFee;
     const n = (L.nextArmy = (L.nextArmy ?? 1) + 1);
     const used = new Set(this.armies.map(x => x.leader));
-    const leader = LIEUTENANTS.find(x => !used.has(x)) ?? `Luogotenente ${n}`;
+    const leader = this.rules.lieutenants.find(x => !used.has(x)) ?? `Luogotenente ${n}`;
     const id = `${a.hero}-L${n}`;
     a.units = a.units.filter(u => !moving.includes(u));
     const sub = {
@@ -935,7 +976,9 @@ export class Campaign {
       if (!a.service && a.status !== 'battle') {
         // fedeltà: rinnova col signore di prima, altrimenti l'offerta più vicina e ricca
         const offers = this.offersFor(a);
-        const o = offers.find(x => x.realm === a.lastRealm && this.rand() < 0.8)
+        // i principi crociati tornano quasi sempre sotto la Croce
+        const o = offers.find(x => x.realm === this.rules.loyalTo && this.rand() < 0.9)
+          ?? offers.find(x => x.realm === a.lastRealm && this.rand() < 0.8)
           ?? offers.sort((x, y) => (x.near - y.near) * 3 - (x.pay - y.pay) + (this.rand() - 0.5) * 10)[0];
         if (o) this.signService(a, o.realm);
       }
@@ -959,7 +1002,7 @@ export class Campaign {
       if (a.status === 'ready') a.mp = Math.max(1, movePointsFor(a.hero) + moveMods(this, a).mp);
     }
     this.syncSubs();
-    this.addLog(`${campaignDate(this.day)}.`, 'day');
+    this.addLog(`${campaignDate(this.day, this.theatre)}.`, 'day');
     return { day: this.day, battles, events };
   }
 
@@ -1032,24 +1075,25 @@ export class Campaign {
   toJSON() {
     this.syncSubs();
     const { code, day, log, battles, owners, createdAt, armies, cityRealm, relations, effects, garrisons, flags, seen, generalBack } = this;
-    return { v: 2, code, day, log, battles, owners, createdAt, armies, cityRealm, relations, effects, garrisons, flags, seen, generalBack };
+    return { v: 2, theatre: this.theatre, code, day, log, battles, owners, createdAt, armies, cityRealm, relations, effects, garrisons, flags, seen, generalBack };
   }
   static fromJSON(d) {
-    const c = new Campaign(d.code);
+    // le partite salvate prima della crociata non hanno il teatro: sono tutte d'Italia
+    const c = new Campaign(d.code, { theatre: d.theatre ?? 'italia' });
     Object.assign(c, { day: d.day, log: d.log, battles: d.battles, createdAt: d.createdAt, armies: d.armies });
     if (d.v >= 2) Object.assign(c, { owners: d.owners, cityRealm: d.cityRealm, relations: d.relations, effects: d.effects ?? [], garrisons: d.garrisons, flags: d.flags ?? {} });
     c.seen = d.seen ?? {}; c.generalBack = d.generalBack ?? {};
     for (const city of c.map.cities) if (!c.garrisons[city.id]) c.garrisons[city.id] = c.newGarrison(city, 1);
     // partite salvate prima della mappa del Sud: nuove città, nuovi regni e nuovi condottieri
     // (solo i poteri nati con la mappa del Sud: le paci firmate nella partita restano)
-    const newRealms = REALMS_OF_THE_SOUTH.filter(r => !Object.values(c.cityRealm).includes(r));
+    const newRealms = c.theatre === 'italia' ? REALMS_OF_THE_SOUTH.filter(r => !Object.values(c.cityRealm).includes(r)) : [];
     for (const city of c.map.cities) if (!(city.id in c.cityRealm)) c.cityRealm[city.id] = CITY_REALM[city.id] ?? null;
     for (const [k, v] of Object.entries(INITIAL_RELATIONS)) if (!(k in c.relations) && k.split('|').some(r => newRealms.includes(r))) c.relations[k] = v;
-    for (const hero of HERO_IDS) if (!c.armies.some(a => a.hero === hero)) {
+    for (const hero of heroesOf(c.theatre)) if (!c.armies.some(a => a.hero === hero)) {
       const a = c.newHeroArmy(hero);
       if (c.armyAt(a.col, a.row)) { const p = c.freeSpotNear(a, a); if (p) Object.assign(a, p); }
       c.armies.push(a);
-      c.signService(a, AI_FIRST_SERVICE[hero] ?? 'lega', { silent: true });
+      c.signService(a, c.firstService(hero), { silent: true });
     }
     // nessun esercito su un esagono invalicabile (la costa può essere cambiata di poco)
     for (const a of c.armies) {
@@ -1063,7 +1107,7 @@ export class Campaign {
       a.id ??= a.hero; a.sub ??= false;
       a.cards ??= []; a.engines ??= []; a.glory ??= 0; a.banned ??= {}; a.feud ??= {}; a.pending ??= []; a.lastConquest ??= null; a.deeds = { ...newDeeds(), ...(a.deeds ?? {}) };
       a.service ??= null; a.missions ??= [];
-      if (d.v < 2 && !a.token && !a.sub) c.signService(a, AI_FIRST_SERVICE[a.hero] ?? 'lega', { silent: true });
+      if (d.v < 2 && !a.token && !a.sub) c.signService(a, c.firstService(a.hero), { silent: true });
     }
     return c;
   }
@@ -1072,7 +1116,7 @@ export class Campaign {
     this.syncSubs();
     const garrisons = Object.fromEntries(Object.entries(this.garrisons).map(([id, g]) => [id, { men: garrisonMen(g), platoons: g.units.length, battle: g.battle }]));
     return {
-      code: this.code, day: this.day, date: campaignDate(this.day),
+      code: this.code, theatre: this.theatre, day: this.day, date: campaignDate(this.day, this.theatre),
       armies: this.armies.map(({ token, ...a }) => a.sub ? {
         ...a, human: !!token, men: this.menOf(a), wage: this.wageOf(a), gold: undefined, glory: undefined,
       } : {

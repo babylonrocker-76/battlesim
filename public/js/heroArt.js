@@ -1,6 +1,7 @@
 // Illustrazioni vettoriali delle carte eroe: medaglione con stemma araldico,
 // corona d'alloro, spade incrociate e raggiera. Tutto SVG, nessuna immagine esterna.
 import { HEROES } from '/shared/heroes.js';
+import { REALMS } from '/shared/realms.js';
 
 const SHIELD = 'M0,0 H100 V58 C100,94 72,110 50,120 C28,110 0,94 0,58 Z';
 
@@ -87,9 +88,65 @@ function blazon(id, uid) {
       charges = `<path d="M-5,86 L50,34 L105,86 L105,104 L50,52 L-5,104Z" fill="url(#gold-${uid})"/>` +
         fleur(24, 30, 1.5) + fleur(76, 30, 1.5) + fleur(50, 92, 1.5);
       break;
+    // ---------------------------------------------------------------- principi della prima crociata
+    case 'goffredo': // croce di Gerusalemme: d'argento alla croce potenziata d'oro accantonata da quattro crocette
+      field = `<rect width="100" height="120" fill="#f1efe8"/>`;
+      charges = `<g fill="url(#gold-${uid})" stroke="#7a5410" stroke-width="0.8"><rect x="43" y="14" width="14" height="80"/><rect x="18" y="45" width="64" height="14"/>
+        <rect x="36" y="12" width="28" height="7"/><rect x="36" y="89" width="28" height="7"/><rect x="14" y="38" width="7" height="28"/><rect x="79" y="38" width="7" height="28"/>
+        ${[[25, 25], [75, 25], [25, 78], [75, 78]].map(([x, y]) => `<rect x="${x - 2.5}" y="${y - 8}" width="5" height="16"/><rect x="${x - 8}" y="${y - 2.5}" width="16" height="5"/>`).join('')}</g>`;
+      break;
+    case 'boemondo': // Altavilla (attribuito): bandato d'azzurro e d'argento
+      field = `<rect width="100" height="120" fill="#f1efe8"/>` +
+        `<g transform="rotate(35 50 60)">${[-3, -2, -1, 0, 1, 2, 3, 4].map(k => `<rect x="${k * 24}" y="-80" width="12" height="280" fill="#1f4f8a"/>`).join('')}</g>`;
+      break;
+    case 'tancredi': // di fantasia, dagli Altavilla: scaccato di rosso e d'argento
+      field = `<rect width="100" height="120" fill="#f1efe8"/>` +
+        [...Array(30).keys()].filter(k => (k % 5 + Math.floor(k / 5)) % 2).map(k => `<rect x="${(k % 5) * 20}" y="${Math.floor(k / 5) * 20}" width="20" height="20" fill="#b3202a"/>`).join('');
+      break;
+    case 'raimondo': // Tolosa: di rosso alla croce occitana d'oro
+      field = `<rect width="100" height="120" fill="#b3202a"/>`;
+      charges = `<g fill="url(#gold-${uid})" stroke="#7a5410" stroke-width="0.8">
+        <path d="M50,52 L36,18 L64,18Z"/><path d="M50,52 L36,86 L64,86Z"/><path d="M50,52 L16,38 L16,66Z"/><path d="M50,52 L84,38 L84,66Z"/>
+        ${[[36, 16], [50, 14], [64, 16], [36, 88], [50, 90], [64, 88], [14, 38], [12, 52], [14, 66], [86, 38], [88, 52], [86, 66]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.6"/>`).join('')}</g>`;
+      break;
+    case 'baldovino': // Boulogne: d'oro a tre tortelli di rosso
+      field = `<rect width="100" height="120" fill="url(#gold-${uid})"/>`;
+      charges = ball(30, 36, 'red', uid) + ball(70, 36, 'red', uid) + ball(50, 74, 'red', uid);
+      break;
+    case 'roberto_normandia': // Normandia: di rosso a due leopardi d'oro
+      field = `<rect width="100" height="120" fill="#b3202a"/>`;
+      charges = [34, 76].map(y => `<g transform="translate(50,${y})" fill="url(#gold-${uid})" stroke="#7a5410" stroke-width="0.8">
+        <path d="M-28,4 C-24,-6 -10,-8 4,-6 L14,-12 C20,-14 26,-10 26,-4 C26,2 20,4 16,2 L12,8 L8,8 L6,3 L-12,3 L-14,9 L-18,9 L-18,3 C-24,4 -30,10 -34,6 C-30,6 -28,4 -28,4Z"/>
+        <circle cx="21" cy="-6" r="1.2" fill="#2a1a08"/></g>`).join('');
+      break;
+    case 'roberto_fiandra': // Fiandra antica: gironato d'oro e d'azzurro
+      field = `<rect width="100" height="120" fill="url(#gold-${uid})"/>` +
+        [0, 2, 4, 6].map(k => { const a1 = k * Math.PI / 4, a2 = (k + 1) * Math.PI / 4, R = 120;
+          return `<path d="M50,58 L${50 + Math.cos(a1) * R},${58 + Math.sin(a1) * R} L${50 + Math.cos(a2) * R},${58 + Math.sin(a2) * R}Z" fill="#1f4f8a"/>`; }).join('');
+      break;
+    case 'ugo': // Vermandois: scaccato d'oro e d'azzurro
+      field = `<rect width="100" height="120" fill="url(#gold-${uid})"/>` +
+        [...Array(30).keys()].filter(k => (k % 5 + Math.floor(k / 5)) % 2).map(k => `<rect x="${(k % 5) * 20}" y="${Math.floor(k / 5) * 20}" width="20" height="20" fill="#1f4f8a"/>`).join('');
+      break;
+    case 'stefano': // Blois: d'azzurro alla banda d'argento cotissata d'oro
+      field = `<rect width="100" height="120" fill="#1f4f8a"/>`;
+      charges = `<g transform="rotate(40 50 60)"><rect x="-30" y="45" width="160" height="5" fill="url(#gold-${uid})"/><rect x="-30" y="52" width="160" height="16" fill="#f1efe8"/><rect x="-30" y="70" width="160" height="5" fill="url(#gold-${uid})"/></g>`;
+      break;
     default: // capitano di guarnigione (o generale di un regno): torre d'argento merlata
       field = `<rect width="100" height="120" fill="${HEROES[id]?.general ? HEROES[id].palette.bg2 : '#8e1b1b'}"/>`;
       if (HEROES[id]?.general === 'impero') { charges = `<rect width="100" height="120" fill="url(#gold-${uid})"/>` + eagle(50, 60, 2.2); break; }
+      { // potenze d'Oltremare: mezzaluna per i signori musulmani, croce per i cristiani
+        const R = REALMS[HEROES[id]?.general];
+        if (R?.theatre === 'crociata') {
+          if (['crociata', 'bisanzio', 'armeni'].includes(HEROES[id].general)) {
+            charges = `<g fill="${R.ink}" stroke="#2a1a08" stroke-width="0.8"><rect x="42" y="16" width="16" height="84"/><rect x="16" y="42" width="68" height="16"/></g>`;
+          } else {
+            charges = `<path d="M60,32 A30,30 0 1,0 60,92 A24,24 0 1,1 60,32Z" fill="${R.ink}" stroke="#2a1a08" stroke-width="0.8"/>
+              <path d="M74,52 L77,60 L85,60 L79,65 L81,73 L74,68 L67,73 L69,65 L63,60 L71,60Z" fill="${R.ink}"/>`;
+          }
+          break;
+        }
+      }
       charges = `<g fill="#e8e4da" stroke="#2a1a08" stroke-width="1.2"><path d="M32,98 V44 H38 V36 H46 V44 H54 V36 H62 V44 H68 V98Z"/>
         <path d="M44,98 V82 C44,76 56,76 56,82 V98Z" fill="#2a1a08"/><rect x="47" y="54" width="6" height="10" fill="#2a1a08"/></g>`;
   }

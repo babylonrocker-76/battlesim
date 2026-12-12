@@ -1,7 +1,7 @@
 import { pixelToHex, mapPixelSize, distance } from '/shared/hex.js';
 import { SCENARIOS } from '/shared/scenarios.js';
 import { typeInfo, typeName, unitInfo } from '/shared/troops.js';
-import { HEROES, HERO_IDS } from '/shared/heroes.js';
+import { HEROES, HERO_IDS, heroesOf } from '/shared/heroes.js';
 import { heroCardHTML, enableTilt } from './heroCard.js';
 import { troopCardHTML } from './troopCard.js';
 import { TERRAIN, terrainInfo } from '/shared/terrain.js';
@@ -44,17 +44,32 @@ const app = {
 
 // ------------------------------------------------------------------ lobby
 let chosenScenario = 'citta_murata';
+// prima si sceglie la campagna, poi uno degli eroi di quella campagna
+const THEATRE_INFO = {
+  italia: { title: '⚑ Campagna d\'Italia', desc: 'Guida il tuo condottiero sulla grande mappa dell\'Italia del 1176: marcia, conquista le città e, quando incontri un esercito nemico, si combatte la battaglia sul campo.', heroes: 'Scegli il tuo condottiero' },
+  crociata: { title: '✠ La prima crociata', desc: 'Guida un principe crociato dal Bosforo a Gerusalemme: Nicea, il Tauro, Antiochia, Edessa, la via del mare. Ogni esercito incontrato è una battaglia sul campo.', heroes: 'Scegli il tuo principe crociato' },
+};
+let chosenTheatre = THEATRE_INFO[localStorage.getItem('bs-theatre')] ? localStorage.getItem('bs-theatre') : 'italia';
 let chosenHero = localStorage.getItem('bs-hero') || HERO_IDS[0];
 function renderHeroPicker() {
-  if (!HEROES[chosenHero]) chosenHero = HERO_IDS[0];
-  $('#hero-picker').innerHTML = HERO_IDS.map(id => heroCardHTML(id, { selectable: true, selected: id === chosenHero })).join('');
+  const ids = heroesOf(chosenTheatre);
+  if (!ids.includes(chosenHero)) chosenHero = localStorage.getItem(`bs-hero-${chosenTheatre}`) || ids[0];
+  if (!ids.includes(chosenHero)) chosenHero = ids[0];
+  $('#hero-picker').innerHTML = ids.map(id => heroCardHTML(id, { selectable: true, selected: id === chosenHero })).join('');
   document.querySelectorAll('.hero-chosen').forEach(el => (el.textContent = HEROES[chosenHero].name));
+  const T = THEATRE_INFO[chosenTheatre];
+  document.querySelectorAll('.theatre-card').forEach(c => c.classList.toggle('sel', c.dataset.theatre === chosenTheatre));
+  $('#ce-title').textContent = T.title; $('#ce-desc').textContent = T.desc; $('#hero-head-text').textContent = T.heroes;
 }
 renderHeroPicker();
 enableTilt();
+$('#theatre-picker').addEventListener('click', e => {
+  const c = e.target.closest('[data-theatre]'); if (!c) return;
+  chosenTheatre = c.dataset.theatre; localStorage.setItem('bs-theatre', chosenTheatre); renderHeroPicker();
+});
 $('#hero-picker').addEventListener('click', e => {
   const c = e.target.closest('[data-hero]'); if (!c) return;
-  chosenHero = c.dataset.hero; localStorage.setItem('bs-hero', chosenHero); renderHeroPicker();
+  chosenHero = c.dataset.hero; localStorage.setItem('bs-hero', chosenHero); localStorage.setItem(`bs-hero-${chosenTheatre}`, chosenHero); renderHeroPicker();
 });
 $('#player-name').value = localStorage.getItem('bs-name') || '';
 function renderScenarios() {
@@ -95,9 +110,9 @@ function prewarmCampaignMap() {
 }
 setTimeout(prewarmCampaignMap, 1500);
 
-// campagna d'Italia (mappa principale)
+// campagne (mappa principale): Italia 1176 o prima crociata 1097
 const goCampaign = q => { playerName(); localStorage.setItem('bs-hero', chosenHero); location.href = `/campagna.html${q}`; };
-$('#btn-campaign').onclick = () => goCampaign('?nuova=1');
+$('#btn-campaign').onclick = () => goCampaign(`?nuova=1&teatro=${chosenTheatre}`);
 $('#btn-campaign-join').onclick = () => { const c = $('#campaign-code').value.trim().toUpperCase(); if (c) goCampaign(`?campagna=${c}`); };
 if (localStorage.getItem('bs-campaign')) { $('#btn-campaign-resume').hidden = false; $('#btn-campaign-resume').onclick = () => goCampaign(`?campagna=${localStorage.getItem('bs-campaign')}`); }
 $('#btn-create').onclick = () => socket.emit('game:create', { name: playerName(), scenario: chosenScenario, token, hero: chosenHero }, onEntered);
@@ -721,7 +736,7 @@ function renderAttackButton() {
   const label = S && isPlayer() ? (app.side === S.attacker ? '🪜 Assalto alle mura' : '⚔ Sortita generale') : '⚔ Dai battaglia';
   b.classList.toggle('to-map', s.phase === 'ended' && !!s.campaign);
   const lb = $('#btn-lobby'); lb.textContent = s.campaign ? '⚑ Mappa' : 'Lobby'; lb.title = s.campaign ? 'Torna alla mappa della campagna' : 'Torna alla schermata iniziale';
-  if (s.phase === 'ended' && s.campaign) { b.disabled = false; b.innerHTML = `⚑ Torna alla mappa <small>la campagna d'Italia</small>`; return; }
+  if (s.phase === 'ended' && s.campaign) { b.disabled = false; b.innerHTML = `⚑ Torna alla mappa <small>${s.campaign.theatre === 'crociata' ? 'la prima crociata' : 'la campagna d\'Italia'}</small>`; return; }
   b.innerHTML = `${label} <small>${sub}</small>`;
 }
 $('#btn-attack').onclick = () => { if (app.state?.phase === 'ended' && app.state.campaign) return goCampaignMap(); send({ type: 'challenge' }); };

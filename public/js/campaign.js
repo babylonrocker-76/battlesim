@@ -2,9 +2,10 @@
 // contatto col nemico -> battaglia tattica con gli eserciti schierati.
 import { center, pixelToHex, distance } from '/shared/hex.js';
 import { HEROES, HERO_IDS } from '/shared/heroes.js';
-import { generateCampaignMap, campaignReach, pathTo, movePointsFor, campaignTerrainInfo, battleScenarioFor, WORLD_W, WORLD_H } from '/shared/campaignMap.js';
+import { generateCampaignMap, campaignReach, pathTo, movePointsFor, campaignTerrainInfo, battleScenarioFor, theatreOf } from '/shared/campaignMap.js';
 import { SCENARIOS } from '/shared/scenarios.js';
-import { renderCampaign, CHEX, hexPath, MAP_VERSION } from './campaignRenderer.js';
+import { renderCampaign, CHEX, hexPath } from './campaignRenderer.js';
+import { GAME_TITLE } from './title.js';
 import { loadMap, saveMap } from './mapCache.js';
 import { heroArtSVG } from './heroArt.js';
 import { sound } from './audio.js';
@@ -29,7 +30,8 @@ function newToken() {
 let token = localStorage.getItem('bs-token');
 if (!token) { token = newToken(); localStorage.setItem('bs-token', token); }
 
-const map = generateCampaignMap();
+// la mappa si genera quando si sa quale campagna è (Italia o crociata)
+let map = null, TH = null;
 const app = { state: null, hero: null, hover: null, target: null, anim: new Map(), terrain: null, showBorders: localStorage.getItem('bs-borders') !== '0', realmLayer: null, realmSig: null };
 window.bsCampaign = app;
 
@@ -42,7 +44,7 @@ addEventListener('pointerdown', unlockAudio, { once: true });
 
 // ------------------------------------------------------------------ camera
 const canvas = $('#cmap'), ctx = canvas.getContext('2d');
-const mapW = WORLD_W * S, mapH = WORLD_H * S;
+let mapW = 1, mapH = 1;
 const cam = { zoom: 1, ox: 0, oy: 0, dpr: 1, min: 0.3, max: 3 };
 window.bsCam = cam;
 const viewW = () => canvas.width / cam.dpr, viewH = () => canvas.height / cam.dpr;
@@ -158,12 +160,15 @@ const STANCE_TEXT = {
 };
 
 function eventHex(e) {
+  if (!map) return null;
   const p = local(e);
   const h = pixelToHex((p.x - cam.ox) / cam.zoom / S, (p.y - cam.oy) / cam.zoom / S, 1);
   return h.col < 0 || h.row < 0 || h.col >= map.cols || h.row >= map.rows ? null : h;
 }
 const cityAt = (col, row) => map.cities.find(c => c.col === col && c.row === row);
 const heroName = id => HEROES[id]?.name ?? '—';
+// la moneta della campagna
+const cur = () => (app.theatre === 'crociata' ? 'bisanti' : 'fiorini');
 
 canvas.addEventListener('mousemove', e => {
   const h = eventHex(e);
@@ -254,7 +259,7 @@ function showCity(c, e, canAssault) {
     : g?.battle ? 'È già sotto assedio.'
     : !canAssault && (stance === 'assault' || stance === 'capture') ? (me.status !== 'ready' ? 'Il tuo esercito non può muovere ora.' : 'Troppo lontana per oggi: avvicinati.') : '';
   const prize = me && armyRealm(me) && m.realm && relation(armyRealm(me), m.realm, st.relations) === 'war'
-    ? `<div class="sub">Se la prendi: premio di ${SERVICE.cityGold} fiorini e +${SERVICE.cityGlory} gloria dal tuo signore.</div>`
+    ? `<div class="sub">Se la prendi: premio di ${SERVICE.cityGold} ${cur()} e +${SERVICE.cityGlory} gloria dal tuo signore.</div>`
     : me && !armyRealm(me) && stance === 'assault' ? '<div class="sub">Se la prendi da libero diventa tua signoria (+40 gloria), ma quel potere ti sarà nemico.</div>' : '';
   box.innerHTML = `<div class="c-city-head" style="--rc:${masterColor(m)}"><div class="emb">${R ? R.emblem : m.hero ? '⚑' : '⛫'}</div>
     <div><h4>${c.name}</h4><div class="sub">${KIND[c.kind] ?? 'città'} · ${masterName(m)}${R ? ` (${R.ruler})` : ''}</div></div></div>
@@ -406,7 +411,7 @@ function drawCityMarks(c) {
 
 function realmLayer() {
   const sig = realmSignature(app.state);
-  if (sig !== app.realmSig) { app.realmSig = sig; app.realmLayer = buildRealmLayer(map, app.state, S, WORLD_W, WORLD_H); }
+  if (sig !== app.realmSig) { app.realmSig = sig; app.realmLayer = buildRealmLayer(map, app.state, S, TH.worldW, TH.worldH); }
   return app.realmLayer;
 }
 
@@ -464,7 +469,7 @@ function renderSide() {
   const s = app.state, me = myArmy();
   const owned = id => Object.values(s.owners).filter(x => x === id).length;
   const T = s.threat ?? 1, tl = T >= 2.6 ? ['Guerra totale', 4] : T >= 2.1 ? ['Guerra aspra', 3] : T >= 1.5 ? ['La guerra si inasprisce', 2] : ['Prime schermaglie', 1];
-  $('#c-plaque').innerHTML = `<div class="cp-title">Campagna d'Italia</div><div class="cp-date">${s.date} · giorno ${s.day}</div>
+  $('#c-plaque').innerHTML = `<div class="cp-title">${TH.name}</div><div class="cp-date">${s.date} · giorno ${s.day}</div>
     <div class="cp-threat" title="Col passare dei giorni gli eserciti dei regni e dei condottieri crescono e le guarnigioni si fanno più folte">${'⚔'.repeat(tl[1])}<span>${'⚔'.repeat(4 - tl[1])}</span> ${tl[0]}</div>
     <div class="cp-code">Codice per far entrare un amico: <b>${s.code}</b></div>`;
   if (me) {
@@ -480,7 +485,7 @@ function renderSide() {
     $('#c-me').innerHTML = `<h3>Il tuo esercito</h3><div class="c-hero">${portrait(me.hero)}<div><div class="name">${h.name}</div>
       <div class="sub">${h.company} · ${owned(me.hero)} ${owned(me.hero) === 1 ? 'signoria' : 'signorie'}</div><div class="sub">${me.wins} vittorie · ${me.losses} sconfitte</div></div></div>
       ${gloryHTML(me)}
-      <div class="c-gold">💰 <b>${me.gold}</b> fiorini <span>+${me.income} al giorno${me.service ? ' (condotta' + (owned(me.hero) ? ' e signorie)' : ')') : owned(me.hero) ? ' dalle tue signorie' : ': senza condotta né città non entra nulla'}</span></div>
+      <div class="c-gold">💰 <b>${me.gold}</b> ${cur()} <span>+${me.income} al giorno${me.service ? ' (condotta' + (owned(me.hero) ? ' e signorie)' : ')') : owned(me.hero) ? ' dalle tue signorie' : ': senza condotta né città non entra nulla'}</span></div>
       ${payHTML(me, s)}
       ${tabs}
       ${sel.engines?.length ? `<div class="c-engines" title="Macchine d'assedio di questo esercito: nel prossimo assedio sono subito in campo">🛠 Macchine d'assedio${mine.length > 1 ? ` di ${armyLabel(sel)}` : ''}: ${sel.engines.map(e => ENGINES[e]?.name ?? e).join(', ')}</div>` : ''}
@@ -520,8 +525,8 @@ function renderDecision(me) {
   el.dataset.id = d.id;
   const q = me.lastConquest, conq = d.kind === 'sacco' && q?.city === d.params.city ? q : null;
   el.innerHTML = `${conq ? `<div class="cd-conquest"><div class="cd-big">🏰 Hai conquistato ${KIND_ART[conq.kind] ?? ''} ${conq.name}!</div>
-      <div class="cd-prize"><span>💰 +${conq.gold} fiorini di bottino</span><span>🏆 +${conq.glory} onore</span>
-      ${conq.lord ? `<span>${REALMS[conq.lord].emblem} premio di ${REALMS[conq.lord].short}: +${conq.lordGold} fiorini, +${conq.lordGlory} gloria</span>` : '<span>⚑ ora è una tua signoria: rende ogni giorno</span>'}</div></div>` : ''}
+      <div class="cd-prize"><span>💰 +${conq.gold} ${cur()} di bottino</span><span>🏆 +${conq.glory} onore</span>
+      ${conq.lord ? `<span>${REALMS[conq.lord].emblem} premio di ${REALMS[conq.lord].short}: +${conq.lordGold} ${cur()}, +${conq.lordGlory} gloria</span>` : '<span>⚑ ora è una tua signoria: rende ogni giorno</span>'}</div></div>` : ''}
     <div class="cd-head"><span class="cd-ic">${d.icon ?? '❓'}</span><div><b>${d.title}</b>${me.pending.length > 1 ? `<small>1 di ${me.pending.length} decisioni</small>` : ''}</div></div>
     <p>${d.text}</p>
     <div class="cd-opts">${d.options.map(o => `<button data-opt="${o.id}"><b>${o.label}</b><small>${o.hint ?? ''}</small></button>`).join('')}</div>
@@ -569,7 +574,7 @@ function missionsHTML(me, s) {
   const nameOf = m => m.name;
   return `<div class="c-missions"><b>📜 Incarichi</b>${list.map(m => { const left = m.until - s.day;
     return `<div class="c-mission ${m.kind}"><span>${m.kind === 'defend' ? '🛡' : m.kind === 'army' ? '⚔' : '🏰'} ${nameOf(m)[0].toUpperCase() + nameOf(m).slice(1)}</span>
-    <small>${m.kind === 'defend' ? (left > 0 ? `resisti ancora ${left} ${left === 1 ? 'giorno' : 'giorni'}` : 'ultimo giorno') : left > 0 ? `entro ${left} ${left === 1 ? 'giorno' : 'giorni'}` : '<b>ultimo giorno!</b>'} · premio ${m.gold} fiorini e +${m.glory} gloria · se fallisci −${m.penalty} gloria</small></div>`; }).join('')}</div>`;
+    <small>${m.kind === 'defend' ? (left > 0 ? `resisti ancora ${left} ${left === 1 ? 'giorno' : 'giorni'}` : 'ultimo giorno') : left > 0 ? `entro ${left} ${left === 1 ? 'giorno' : 'giorni'}` : '<b>ultimo giorno!</b>'} · premio ${m.gold} ${cur()} e +${m.glory} gloria · se fallisci −${m.penalty} gloria</small></div>`; }).join('')}</div>`;
 }
 function renderService(me, s) {
   const el = $('#c-service');
@@ -578,19 +583,19 @@ function renderService(me, s) {
     const foes = REALM_IDS.filter(r => relation(me.service.realm, r, s.relations) === 'war').map(r => realmTag(r)).join(' ');
     el.innerHTML = `<h3>Condotta</h3><div class="c-realm-card" style="--rc:${R.color};--ri:${R.ink}"><div class="emb">${R.emblem}</div>
       <div><b>Al servizio di ${R.name}</b><small>${R.ruler}</small></div></div>
-      <div class="c-svc-row">💰 <b>${me.service.pay}</b> fiorini al giorno · 🏆 +${SERVICE.gloryPerDay} gloria al giorno</div>
+      <div class="c-svc-row">💰 <b>${me.service.pay}</b> ${cur()} al giorno · 🏆 +${SERVICE.gloryPerDay} gloria al giorno</div>
       <div class="c-svc-row">⏳ ${left > 1 ? `ancora <b>${left}</b> giorni` : '<b>ultimo giorno</b>'} · a fine condotta +${SERVICE.endGlory} gloria</div>
       <div class="c-svc-row">⚔ Nemici: ${foes || 'nessuno'}</div>
       ${missionsHTML(me, s)}
-      <div class="c-svc-row small">Ogni nemico sconfitto: +${SERVICE.victoryGold} fiorini e +${SERVICE.victoryGlory} gloria. Ogni città presa per ${R.short}: +${SERVICE.cityGold} fiorini e +${SERVICE.cityGlory} gloria. Puoi entrare e arruolare nelle città di ${R.short} e dei suoi alleati.</div>
+      <div class="c-svc-row small">Ogni nemico sconfitto: +${SERVICE.victoryGold} ${cur()} e +${SERVICE.victoryGlory} gloria. Ogni città presa per ${R.short}: +${SERVICE.cityGold} ${cur()} e +${SERVICE.cityGlory} gloria. Puoi entrare e arruolare nelle città di ${R.short} e dei suoi alleati.</div>
       <button class="c-quit" data-quit="${app.quitArmed ? 'go' : 'arm'}">${app.quitArmed ? 'Conferma: rompi la condotta' : 'Rompi la condotta'}</button>
       ${app.quitArmed ? `<small class="warn">Perderai ${-SERVICE.betrayalGlory} gloria e ${R.short} non ti assolderà per ${SERVICE.banDays} giorni.</small>` : ''}`;
     return;
   }
   const offers = me.offers ?? [];
-  el.innerHTML = `<h3>Condotta</h3><p class="c-free">Sei un <b>cavaliere di ventura libero</b>: puoi assaltare chiunque, ma solo le città che prendi diventano tue e nessuno ti paga. Al servizio di un potere ricevi oro ogni giorno e gloria, e puoi arruolare nelle sue città.</p>
+  el.innerHTML = `<h3>Condotta</h3><p class="c-free">Sei un <b>${TH.id === 'crociata' ? 'principe senza signore' : 'cavaliere di ventura libero'}</b>: puoi assaltare chiunque, ma solo le città che prendi diventano tue e nessuno ti paga. Al servizio di un potere ricevi oro ogni giorno e gloria, e puoi arruolare nelle sue città.</p>
     ${offers.length ? `<div class="c-offers">${offers.map(o => { const R = REALMS[o.realm]; return `<div class="c-offer" style="--rc:${R.color};--ri:${R.ink}">
-      <div class="emb">${R.emblem}</div><div class="txt"><b>${R.name}</b><small>${o.pay} fiorini/giorno × ${o.days} giorni · caparra ${o.advance} · +${o.glory} gloria/giorno</small>
+      <div class="emb">${R.emblem}</div><div class="txt"><b>${R.name}</b><small>${o.pay} ${cur()}/giorno × ${o.days} giorni · caparra ${o.advance} · +${o.glory} gloria/giorno</small>
       <small>Nemici: ${REALM_IDS.filter(r => relation(o.realm, r, s.relations) === 'war').map(r => REALMS[r].short).join(', ')}</small></div>
       <button data-sign="${o.realm}" ${me.status === 'battle' ? 'disabled' : ''}>Firma</button></div>`; }).join('')}</div>`
       : '<p class="muted">Nessun potere ti offre una condotta in questo momento.</p>'}`;
@@ -599,7 +604,7 @@ $('#c-service').addEventListener('click', e => {
   const sg = e.target.closest('[data-sign]'), q = e.target.closest('[data-quit]');
   if (sg) socket.emit('campaign:sign', { realm: sg.dataset.sign }, res => {
     if (!res.ok) { toast(res.error); sound.play('error'); return; }
-    sound.play('horn'); toast(`Condotta firmata con ${REALMS[sg.dataset.sign].name}: caparra di ${res.advance} fiorini`);
+    sound.play('horn'); toast(`Condotta firmata con ${REALMS[sg.dataset.sign].name}: caparra di ${res.advance} ${cur()}`);
   });
   if (q) {
     if (q.dataset.quit === 'arm') { app.quitArmed = true; renderSide(); clearTimeout(app.quitT); app.quitT = setTimeout(() => { app.quitArmed = false; renderSide(); }, 6000); return; }
@@ -614,7 +619,7 @@ function renderRealms(s, me) {
   const counts = {};
   for (const c of map.cities) { const m = cityMaster(s, c.id); const k = m.realm ?? (m.hero ? 'h' : 'free'); counts[k] = (counts[k] ?? 0) + 1; }
   const rel = r => !mine ? '' : r === mine ? '<em class="self">il tuo signore</em>' : relation(mine, r, s.relations) === 'war' ? '<em class="war">nemico</em>' : relation(mine, r, s.relations) === 'ally' ? '<em class="ally">alleato</em>' : '<em>in pace</em>';
-  $('#c-realms').innerHTML = `<h3>Regni d'Italia, 1176 <button class="c-mini" data-borders>${app.showBorders ? 'Nascondi confini' : 'Mostra confini'}</button></h3>
+  $('#c-realms').innerHTML = `<h3>${TH.realmsTitle} <button class="c-mini" data-borders>${app.showBorders ? 'Nascondi confini' : 'Mostra confini'}</button></h3>
     ${REALM_IDS.filter(r => counts[r]).map(r => { const R = REALMS[r];
       const wars = REALM_IDS.filter(x => relation(r, x, s.relations) === 'war').map(x => REALMS[x].short);
       const allies = REALM_IDS.filter(x => relation(r, x, s.relations) === 'ally').map(x => REALMS[x].short);
@@ -647,8 +652,8 @@ function payHTML(me, s) {
   const expected = me.gold + me.income * n, short = wage - expected;
   const perMan = Math.max(1, Math.round(wage / Math.max(1, myArmies().reduce((m, a) => m + a.units.reduce((k, u) => k + (u.type === 'comandante' ? 0 : u.men.length), 0), 0))));
   return `<div class="c-pay ${short > 0 ? 'warn' : ''}" title="Ogni ${ECONOMY.payEvery} giorni i soldati pretendono il soldo: chi non viene pagato se ne va.">
-    <span>⚖ Paga delle truppe <b>${when}</b>: ${wage} fiorini${myArmies().length > 1 ? ` (tutti i tuoi ${myArmies().length} eserciti)` : ''}</span>
-    ${short > 0 ? `<small>Mancano ${short} fiorini: circa ${Math.ceil(short / perMan)} soldati se ne andranno! Conquista città o fermati con meno truppe.</small>` : ''}</div>`;
+    <span>⚖ Paga delle truppe <b>${when}</b>: ${wage} ${cur()}${myArmies().length > 1 ? ` (tutti i tuoi ${myArmies().length} eserciti)` : ''}</span>
+    ${short > 0 ? `<small>Mancano ${short} ${cur()}: circa ${Math.ceil(short / perMan)} soldati se ne andranno! Conquista città o fermati con meno truppe.</small>` : ''}</div>`;
 }
 
 // truppe dell'esercito: forza, feriti, reintegro e nuovi plotoni (solo in una propria città)
@@ -676,7 +681,7 @@ function renderTroops(a) {
   const mineAll = myArmies();
   const canSplit = city && stance !== null && (stance === 'own' || stance === 'friendly') && a.status === 'ready' && mineAll.length < ECONOMY.maxArmies && a.units.filter(u => u.type !== 'comandante').length > 1;
   const pickedMen = a.units.filter(u => app.picked?.has(u.id)).reduce((n, u) => n + u.men.length, 0);
-  const split = splitting ? `<div class="c-split"><b>Nuovo esercito</b><small>Spunta i plotoni da affidare al luogotenente (${app.picked?.size ?? 0} plotoni, ${pickedMen} uomini). Costo: ${ECONOMY.lieutenantFee} fiorini; paga, onore e infamia restano tuoi.</small>
+  const split = splitting ? `<div class="c-split"><b>Nuovo esercito</b><small>Spunta i plotoni da affidare al luogotenente (${app.picked?.size ?? 0} plotoni, ${pickedMen} uomini). Costo: ${ECONOMY.lieutenantFee} ${cur()}; paga, onore e infamia restano tuoi.</small>
       <div class="sm-btns"><button class="primary" data-split="go" ${app.picked?.size ? '' : 'disabled'}>⚐ Affida al luogotenente</button><button data-split="cancel">Annulla</button></div></div>`
     : canSplit ? `<button class="c-newarmy" data-split="start" title="Il nuovo esercito marcia e combatte da solo; si possono riunire più tardi">⚐ Forma un secondo esercito (luogotenente, ${ECONOMY.lieutenantFee}💰)</button>` : '';
   // riunire: un altro tuo esercito accanto
@@ -721,7 +726,7 @@ $('#c-troops').addEventListener('click', e => {
   if (!r && !n) return;
   socket.emit(r ? 'campaign:recruit' : 'campaign:raise', r ? { unitId: r.dataset.refill, army: selArmy().id } : { type: n.dataset.raise, army: selArmy().id }, res => {
     if (!res.ok) { toast(res.error); sound.play('error'); return; }
-    sound.play('select'); toast(`Pagati ${res.cost} fiorini`);
+    sound.play('select'); toast(`Pagati ${res.cost} ${cur()}`);
   });
 });
 $('#c-me').addEventListener('click', e => {
@@ -760,6 +765,7 @@ function checkBattle() {
 
 // ------------------------------------------------------------------ rete
 socket.on('campaign', s => {
+  initMap(s.theatre);
   const prev = app.state;
   app.state = s;
   for (const a of s.armies) {
@@ -790,12 +796,14 @@ function enter() {
   const hero = localStorage.getItem('bs-hero') || HERO_IDS[0];
   const params = new URLSearchParams(location.search);
   const code = params.get('campagna') || localStorage.getItem('bs-campaign');
+  const theatre = params.get('teatro') || 'italia';
   const done = res => {
     if (!res.ok) {
       if (params.get('campagna')) toast(res.error);
       localStorage.removeItem('bs-campaign');
-      return socket.emit('campaign:create', { name, token, hero }, done);
+      return socket.emit('campaign:create', { name, token, hero, theatre }, done);
     }
+    initMap(res.theatre);
     app.hero = res.hero;
     localStorage.setItem('bs-campaign', res.code);
     history.replaceState(null, '', `?campagna=${res.code}`);
@@ -807,22 +815,32 @@ function enter() {
     }
   };
   if (code && params.get('nuova') !== '1') socket.emit('campaign:join', { code, name, token, hero }, done);
-  else socket.emit('campaign:create', { name, token, hero }, done);
+  else { initMap(theatre); socket.emit('campaign:create', { name, token, hero, theatre }, done); }
 }
 socket.on('connect', enter);
 
 // mappa: dalla cache del browser se c'è, altrimenti si disegna (calcolo in parallelo) e si salva
-const MAP_KEY = `campagna-v${MAP_VERSION}-${CHEX}`;
-(async () => {
-  const t0 = performance.now();
-  let img = await loadMap(MAP_KEY), from = 'cache';
-  if (!img) {
-    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))); // lascia comparire la schermata d'attesa
-    img = await renderCampaign(map); from = 'disegno';
-    setTimeout(() => saveMap(MAP_KEY, img), 500);
-  }
-  app.terrain = img; app.mapLoad = { from, ms: Math.round(performance.now() - t0) };
-  console.log(`[mappa] pronta da ${from} in ${app.mapLoad.ms} ms`);
-  $('#c-loading').hidden = true;
-  requestAnimationFrame(loop);
-})();
+function initMap(theatre) {
+  if (map) return;
+  TH = theatreOf(theatre); app.theatre = TH.id;
+  map = generateCampaignMap(TH.id);
+  mapW = TH.worldW * S; mapH = TH.worldH * S;
+  document.title = `${GAME_TITLE} — ${TH.name}`;
+  document.body.dataset.theatre = TH.id;
+  $('#c-loading b').textContent = TH.loading[0]; $('#c-loading span').textContent = TH.loading[1];
+  resizeCanvas(); fit();
+  const key = `${TH.cacheKey}-v${TH.mapVersion}-${CHEX}`;
+  (async () => {
+    const t0 = performance.now();
+    let img = await loadMap(key), from = 'cache';
+    if (!img) {
+      await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))); // lascia comparire la schermata d'attesa
+      img = await renderCampaign(map); from = 'disegno';
+      setTimeout(() => saveMap(key, img), 500);
+    }
+    app.terrain = img; app.mapLoad = { from, ms: Math.round(performance.now() - t0) };
+    console.log(`[mappa] ${TH.id} pronta da ${from} in ${app.mapLoad.ms} ms`);
+    $('#c-loading').hidden = true;
+  })();
+}
+requestAnimationFrame(loop);

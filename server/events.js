@@ -11,14 +11,16 @@ import { HEROES } from '../shared/heroes.js';
 import { REALMS, REALM_IDS, CITY_REALM, relation, pairKey } from '../shared/realms.js';
 import { armyRealm, cityMaster, cityStance, conquestPrize, garrisonMen, heroesHostile } from '../shared/campaignRules.js';
 import { distance, neighbors } from '../shared/hex.js';
-import { CAMPAIGN } from '../shared/campaignMap.js';
+import { theatreOf } from '../shared/campaignMap.js';
 import { fullMen, maxHp, daysToPay } from '../shared/economy.js';
 
 export const DAILY_EVENT_CHANCE = 0.45;
 
 const pick = (c, list) => list[Math.floor(c.rand() * list.length)];
 const heroName = h => HEROES[h]?.name ?? h;
-const month = day => new Date(Date.UTC(CAMPAIGN.startDate[0], CAMPAIGN.startDate[1], CAMPAIGN.startDate[2] + day - 1)).getUTCMonth();
+// mese della campagna in corso (il teatro si legge dalla campagna che sta tirando gli eventi)
+let current = null;
+const month = day => { const [y, m, d] = theatreOf(current?.theatre).campaign.startDate; return new Date(Date.UTC(y, m, d + day - 1)).getUTCMonth(); };
 // gli eserciti dei regni non sono toccati dagli eventi dei condottieri (oro, tornei, briganti...)
 const liveArmies = c => c.armies.filter(a => a.status !== 'battle' && !a.general);
 const who = (c, a) => a.sub ? `il luogotenente ${a.leader}` : heroName(a.hero);
@@ -67,7 +69,7 @@ function relationEffect(c, a, b, rel, days, name, text, endText) {
 // day: giorno della campagna (1 = 1 aprile 1176)
 export const HISTORIC = [
   {
-    id: 'rinforzi_tedeschi', day: 20, name: 'Rinforzi dalla Germania',
+    theatre: 'italia', id: 'rinforzi_tedeschi', day: 20, name: 'Rinforzi dalla Germania',
     run(c) {
       for (const city of c.realmCities('impero')) bolsterGarrison(c, city.id, 3);
       c.addEffect({ type: 'pay', realm: 'impero', mult: 1.3, until: c.day + 30, name: 'Oro imperiale', icon: '🦅', text: 'L\'imperatore paga meglio i suoi condottieri (+30%).' });
@@ -75,7 +77,7 @@ export const HISTORIC = [
     },
   },
   {
-    id: 'legnano', day: 59, name: 'Battaglia di Legnano',
+    theatre: 'italia', id: 'legnano', day: 59, name: 'Battaglia di Legnano',
     run(c) {
       if (relation('impero', 'lega', c.relations) !== 'war') return null;
       for (const city of c.realmCities('impero')) thinGarrison(c, city.id, 0.4);
@@ -91,11 +93,11 @@ export const HISTORIC = [
     },
   },
   {
-    id: 'barbarossa_pavia', day: 62, name: 'Il Barbarossa ripara a Pavia',
+    theatre: 'italia', id: 'barbarossa_pavia', day: 62, name: 'Il Barbarossa ripara a Pavia',
     run() { return 'Creduto morto per giorni, Federico Barbarossa ricompare a Pavia con pochi fedeli. L\'imperatore cerca ora la via del negoziato.'; },
   },
   {
-    id: 'anagni', day: 220, name: 'Accordi di Anagni',
+    theatre: 'italia', id: 'anagni', day: 220, name: 'Accordi di Anagni',
     run(c) {
       if (relation('impero', 'chiesa', c.relations) !== 'war') return null;
       delete c.relations[pairKey('impero', 'chiesa')];
@@ -103,10 +105,89 @@ export const HISTORIC = [
     },
   },
   {
-    id: 'pace_venezia', day: 480, name: 'Pace di Venezia',
+    theatre: 'italia', id: 'pace_venezia', day: 480, name: 'Pace di Venezia',
     run(c) {
       for (const r of ['lega', 'venezia', 'savoia']) delete c.relations[pairKey('impero', r)];
       return 'Luglio 1177: a Venezia, davanti a San Marco, il Barbarossa si inginocchia davanti al papa. Tregua di sei anni con la Lega Lombarda: l\'Impero non è più in guerra con la Lega, Venezia e Savoia.';
+    },
+  },
+
+  // ---------------------------------------------------------------- prima crociata (giorno 1 = 1 maggio 1097)
+  {
+    theatre: 'crociata', id: 'barche_ascanio', day: 12, name: 'Le barche sul lago Ascanio',
+    run(c) {
+      if (c.cityRealm.nicea !== 'rum' || c.owners.nicea) return null;
+      thinGarrison(c, 'nicea', 0.3);
+      return 'Alessio fa trascinare su carri le barche fino al lago Ascanio: Nicea è chiusa anche dalla parte dell\'acqua. La guarnigione perde il 30% degli uomini.';
+    },
+  },
+  {
+    theatre: 'crociata', id: 'nicea_bizantina', day: 50, name: 'Nicea apre le porte ai Bizantini',
+    run(c) {
+      const city = c.cityById.nicea;
+      if (!city || c.cityRealm.nicea !== 'rum' || c.owners.nicea || c.garrisons.nicea?.battle) return null;
+      const near = c.armies.some(a => a.status !== 'routed' && distance(a, city) <= 4 && ['crociata', 'bisanzio'].includes(armyRealm(a) ?? ''));
+      if (!near) return null;
+      c.cityRealm.nicea = 'bisanzio';
+      c.garrisons.nicea = c.newGarrison(city, 0.6);
+      for (const a of c.armies) if (armyRealm(a) === 'crociata' && !a.sub) a.gold += 30;
+      return '19 giugno 1097: mentre i crociati preparano l\'assalto, il generale Butumite tratta in segreto con la guarnigione e all\'alba sulle torri di Nicea sventolano le insegne di Alessio. I principi, defraudati del saccheggio, ricevono doni dall\'imperatore (30 bisanti a chi serve la Croce).';
+    },
+  },
+  {
+    theatre: 'crociata', id: 'patto_turco', day: 55, name: 'I Turchi si uniscono',
+    run(c) {
+      if (relation('rum', 'danishmend', c.relations) !== 'war') return null;
+      c.relations[pairKey('rum', 'danishmend')] = 'ally';
+      return 'Kilij Arslan lascia l\'assedio di Melitene e fa pace con l\'emiro Danishmend: i Turchi d\'Anatolia ora combattono insieme contro i Franchi.';
+    },
+  },
+  {
+    theatre: 'crociata', id: 'dorileo', day: 62, name: 'Battaglia di Dorileo',
+    run(c) {
+      if (relation('rum', 'crociata', c.relations) !== 'war' || !c.realmCities('rum').length) return null;
+      const ka = c.generalOf?.('rum');
+      if (ka && ka.status !== 'battle') thin(ka.units, 0.5, c.rand);
+      for (const city of c.realmCities('rum')) thinGarrison(c, city.id, 0.2);
+      for (const a of c.armies) if (armyRealm(a) === 'crociata' && !a.sub && !a.general) { a.glory += 20; a.gold += 40; }
+      c.addEffect({ type: 'pay', realm: 'rum', mult: 0.7, until: c.day + 14, name: 'Il sultano in fuga', icon: '☾', text: 'Dopo Dorileo Rum paga il 30% in meno.' });
+      return '1 luglio 1097: a Dorileo gli arcieri a cavallo di Kilij Arslan circondano l\'avanguardia di Boemondo, ma l\'arrivo di Goffredo e Raimondo travolge i Turchi. L\'esercito del sultano perde metà degli uomini e le sue guarnigioni si assottigliano; chi serve la Croce guadagna 40 bisanti e 20 di gloria.';
+    },
+  },
+  {
+    theatre: 'crociata', id: 'ducas', day: 75, name: 'Giovanni Ducas riprende la costa',
+    run(c) {
+      const taken = ['smirne', 'efeso', 'sardi', 'filadelfia'].map(id => c.cityById[id])
+        .filter(x => x && c.cityRealm[x.id] === 'rum' && !c.owners[x.id] && !c.garrisons[x.id]?.battle);
+      if (!taken.length) return null;
+      for (const x of taken) { c.cityRealm[x.id] = 'bisanzio'; c.garrisons[x.id] = c.newGarrison(x, 0.6); }
+      return `Approfittando della sconfitta del sultano, il megaduca Giovanni Ducas sbarca in Asia con la flotta di Bisanzio: ${taken.map(x => x.name).join(', ')} tornano all'impero.`;
+    },
+  },
+  {
+    theatre: 'crociata', id: 'kerbogha', day: 110, name: 'Kerbogha raduna l\'esercito',
+    run(c) {
+      if (!c.realmCities('mosul').length) return null;
+      const k = c.generalOf?.('mosul');
+      if (k && k.status === 'ready') c.reinforceGeneral(k, 80);
+      c.addEffect({ type: 'pay', realm: 'mosul', mult: 1.4, until: c.day + 20, name: 'L\'oro di Kerbogha', icon: '❂', text: 'Mosul paga il 40% in più.' });
+      return `Il califfo di Baghdad e il sultano chiamano alla guerra contro i Franchi: l'atabeg Kerbogha raduna a Mosul gli emiri della Jazira${k ? `, e il suo esercito sale a ${c.menOf(k)} uomini` : ''}. Per tre settimane Mosul paga le condotte il 40% in più.`;
+    },
+  },
+  {
+    theatre: 'crociata', id: 'gerusalemme_fatimide', day: 140, name: 'I Fatimidi prendono Gerusalemme',
+    run(c) {
+      let text = '';
+      if (c.cityRealm.gerusalemme === 'damasco' && !c.owners.gerusalemme && !c.garrisons.gerusalemme?.battle) {
+        c.cityRealm.gerusalemme = 'fatimidi';
+        c.garrisons.gerusalemme = c.newGarrison(c.cityById.gerusalemme, 1.2);
+        text = 'Dopo quaranta giorni di bombardamento il visir al-Afdal toglie Gerusalemme agli Artuqidi: Iftikhar ad-Dawla ne è il nuovo governatore. ';
+      }
+      if (relation('crociata', 'fatimidi', c.relations) !== 'war' && c.realmCities('fatimidi').length) {
+        c.relations[pairKey('crociata', 'fatimidi')] = 'war';
+        text += 'Il visir offre ai Franchi il libero pellegrinaggio, ma non la Città Santa: l\'Esercito della Croce è ora in guerra con i Fatimidi.';
+      }
+      return text || null;
     },
   },
 ];
@@ -134,7 +215,7 @@ export const RANDOM_EVENTS = [
     },
   },
   {
-    id: 'piena', name: 'Piena del Po', weight: 4,
+    theatre: 'italia', id: 'piena', name: 'Piena del Po', weight: 4,
     when: c => [2, 3, 4, 9, 10].includes(month(c.day)) && !c.effectOn('move', e => e.river) ? {} : null,
     run(c) {
       c.addEffect({ type: 'move', river: 2, until: c.day + 3, name: 'Fiumi in piena', icon: '🌊', text: 'Guadare un fiume costa 2 punti movimento in più.' });
@@ -142,7 +223,7 @@ export const RANDOM_EVENTS = [
     },
   },
   {
-    id: 'neve', name: 'Neve sui passi', weight: 5,
+    theatre: 'italia', id: 'neve', name: 'Neve sui passi', weight: 5,
     when: c => [10, 11, 0, 1, 2].includes(month(c.day)) && !c.effectOn('move', e => e.mountain) ? {} : null,
     run(c) {
       c.addEffect({ type: 'move', mountain: 2, hill: 1, until: c.day + 5, name: 'Neve sui monti', icon: '❄️', text: 'Montagne +2, colline +1 al costo di marcia.' });
@@ -150,7 +231,7 @@ export const RANDOM_EVENTS = [
     },
   },
   {
-    id: 'crociata', name: 'Predicazione della crociata', weight: 2,
+    theatre: 'italia', id: 'crociata', name: 'Predicazione della crociata', weight: 2,
     when: () => ({}),
     run(c) {
       const lost = liveArmies(c).map(a => `${heroName(a.hero)} ${thin(a.units, 0.06, c.rand)}`);
@@ -168,7 +249,7 @@ export const RANDOM_EVENTS = [
     },
   },
   {
-    id: 'banchieri', name: 'Prestito dei banchieri', weight: 3,
+    theatre: 'italia', id: 'banchieri', name: 'Prestito dei banchieri', weight: 3,
     when: c => ({ a: pick(c, c.armies.filter(x => !x.sub)) }),
     run(c, { a }) { a.gold += 60; return `I banchieri lombardi aprono il credito a ${heroName(a.hero)}: 60 fiorini in cassa.`; },
   },
@@ -267,7 +348,7 @@ export const RANDOM_EVENTS = [
     },
   },
   {
-    id: 'scomunica', name: 'Scomunica', weight: 2,
+    theatre: 'italia', id: 'scomunica', name: 'Scomunica', weight: 2,
     when: c => {
       if (relation('impero', 'chiesa', c.relations) !== 'war') return null;
       const list = c.armies.filter(a => !a.sub && armyRealm(a) === 'impero');
@@ -314,7 +395,7 @@ export const RANDOM_EVENTS = [
     },
   },
   {
-    id: 'doge', name: 'Dono del doge', weight: 2,
+    theatre: 'italia', id: 'doge', name: 'Dono del doge', weight: 2,
     when: c => {
       const list = c.armies.filter(a => !a.sub && armyRealm(a) && ['self', 'ally'].includes(relation('venezia', armyRealm(a), c.relations)));
       return list.length ? { list } : null;
@@ -325,7 +406,7 @@ export const RANDOM_EVENTS = [
     },
   },
   {
-    id: 'febbri', name: 'Febbri di palude', weight: 3,
+    theatre: 'italia', id: 'febbri', name: 'Febbri di palude', weight: 3,
     when: c => {
       if (![5, 6, 7].includes(month(c.day))) return null;
       const wet = h => ['marsh', 'lagoon'].includes(c.map.terrain[h.row * c.map.cols + h.col]);
@@ -356,7 +437,7 @@ export const RANDOM_EVENTS = [
     },
   },
   {
-    id: 'pontida', name: 'Giuramento rinnovato', weight: 1,
+    theatre: 'italia', id: 'pontida', name: 'Giuramento rinnovato', weight: 1,
     when: c => relation('impero', 'lega', c.relations) === 'war' && !c.effectOn('pay', e => e.realm === 'lega') ? {} : null,
     run(c) {
       c.addEffect({ type: 'pay', realm: 'lega', mult: 1.25, until: c.day + 9, name: 'Giuramento della Lega', icon: '✚', text: 'La Lega paga il 25% in più.' });
@@ -364,7 +445,7 @@ export const RANDOM_EVENTS = [
     },
   },
   {
-    id: 'sardegna', name: 'Guerra per la Sardegna', weight: 2,
+    theatre: 'italia', id: 'sardegna', name: 'Guerra per la Sardegna', weight: 2,
     when: c => relation('pisa', 'genova', c.relations) === 'war' ? {} : null,
     run(c) {
       const [w, l] = c.rand() < 0.5 ? ['pisa', 'genova'] : ['genova', 'pisa'];
@@ -374,7 +455,7 @@ export const RANDOM_EVENTS = [
     },
   },
   {
-    id: 'siccita', name: 'Grande siccità', weight: 2,
+    theatre: 'italia', id: 'siccita', name: 'Grande siccità', weight: 2,
     when: c => [5, 6, 7].includes(month(c.day)) && !c.effectOn('move', e => e.river) ? {} : null,
     run(c) {
       c.addEffect({ type: 'move', river: -1, until: c.day + 6, name: 'Fiumi in secca', icon: '☀️', text: 'I fiumi si guadano senza fatica.' });
@@ -396,7 +477,7 @@ export const RANDOM_EVENTS = [
     run(c, { a }) { a.glory += 10; return `Un trovatore provenzale canta nelle corti le imprese di ${heroName(a.hero)}: +10 gloria.`; },
   },
   {
-    id: 'mercenari', name: 'Mercenari brabantini', weight: 2,
+    theatre: 'italia', id: 'mercenari', name: 'Mercenari brabantini', weight: 2,
     when: c => { const list = c.armies.filter(a => !a.token && !a.sub && c.menOf(a) <= 240 && a.status !== 'battle'); return list.length ? { a: pick(c, list) } : null; },
     run(c, { a }) {
       const type = 'spadaccino';
@@ -405,7 +486,7 @@ export const RANDOM_EVENTS = [
     },
   },
   {
-    id: 'inverno', name: 'Inverno rigido', weight: 3,
+    theatre: 'italia', id: 'inverno', name: 'Inverno rigido', weight: 3,
     when: c => [11, 0, 1].includes(month(c.day)) && !c.effectOn('mp') ? {} : null,
     run(c) {
       c.addEffect({ type: 'mp', delta: -1, until: c.day + 4, name: 'Gelo', icon: '🥶', text: 'Tutti gli eserciti marciano 1 punto in meno.' });
@@ -456,7 +537,7 @@ export const RANDOM_EVENTS = [
     },
   },
   {
-    id: 'veterani', name: 'Veterani d\'Oltralpe', weight: 3,
+    theatre: 'italia', id: 'veterani', name: 'Veterani d\'Oltralpe', weight: 3,
     when(c) {
       const list = c.armies.filter(a => !a.token && !a.general && !a.sub && a.status !== 'battle' && c.menOf(a) <= 235);
       return list.length ? { a: pick(c, list) } : null;
@@ -481,6 +562,79 @@ export const RANDOM_EVENTS = [
       delete c.owners[city.id]; c.cityRealm[city.id] = back;
       c.garrisons[city.id] = c.newGarrison(city, 0.6);
       return `Agenti ${back ? `di ${REALMS[back].name}` : 'dei vecchi consoli'} sobillano ${city.name}, lasciata con una guarnigione troppo esigua: la città caccia gli uomini di ${heroName(hero)} e torna ${back ? `a ${REALMS[back].short}` : 'libera'}. Le signorie vanno presidiate!`;
+    },
+  },
+  // ---------------------------------------------------------------- eventi d'Oltremare
+  {
+    theatre: 'crociata', id: 'santa_lancia', name: 'La Santa Lancia', weight: 2,
+    when: c => c.armies.some(a => armyRealm(a) === 'crociata' && !a.general) && !c.effectOn('pay', e => e.realm === 'crociata') ? {} : null,
+    run(c) {
+      const list = c.armies.filter(a => armyRealm(a) === 'crociata' && !a.sub && !a.general);
+      for (const a of list) a.glory += 10;
+      c.addEffect({ type: 'pay', realm: 'crociata', mult: 1.25, until: c.day + 9, name: 'La Santa Lancia', icon: '✠', text: 'La Croce paga il 25% in più.' });
+      return `Il provenzale Pietro Bartolomeo scava sotto il pavimento di una chiesa e trova la lancia che trafisse Cristo: l'esercito ritrova il coraggio. +10 gloria a ${list.map(a => heroName(a.hero)).join(', ') || 'chi serve la Croce'} e per 10 giorni la Croce paga il 25% in più.`;
+    },
+  },
+  {
+    theatre: 'crociata', id: 'sete', name: 'La sete', weight: 4,
+    when(c) {
+      if (![5, 6, 7].includes(month(c.day))) return null;
+      const list = liveArmies(c).filter(a => ['desert', 'plain', 'hill'].includes(c.map.terrain[a.row * c.map.cols + a.col]) && !c.friendlyCityAt(a) && !c.map.river[a.row * c.map.cols + a.col]);
+      return list.length ? { list: list.slice(0, 4) } : null;
+    },
+    run(c, { list }) {
+      return `Il sole d'estate secca i pozzi lungo la strada: muoiono di sete uomini e cavalli. ${list.map(a => `${heroName(a.hero)} perde ${thin(a.units, 0.08, c.rand)} uomini`).join(', ')}.`;
+    },
+  },
+  {
+    theatre: 'crociata', id: 'neve_tauro', name: 'Neve sul Tauro', weight: 5,
+    when: c => [10, 11, 0, 1, 2].includes(month(c.day)) && !c.effectOn('move', e => e.mountain) ? {} : null,
+    run(c) {
+      c.addEffect({ type: 'move', mountain: 2, hill: 1, until: c.day + 5, name: 'Neve sui monti', icon: '❄️', text: 'Montagne +2, colline +1 al costo di marcia.' });
+      return 'La neve chiude i passi del Tauro e dell\'Antitauro: sulla «montagna del diavolo» i cavalli precipitano nei burroni. Per 6 giorni marciare in montagna costa 2 punti in più, in collina 1.';
+    },
+  },
+  {
+    theatre: 'crociata', id: 'piogge_inverno', name: 'Piogge d\'inverno', weight: 4,
+    when: c => [10, 11, 0, 1, 2].includes(month(c.day)) && !c.effectOn('move', e => e.river) ? {} : null,
+    run(c) {
+      c.addEffect({ type: 'move', river: 2, until: c.day + 3, name: 'Fiumi in piena', icon: '🌊', text: 'Guadare un fiume costa 2 punti movimento in più.' });
+      return 'Le piogge d\'inverno gonfiano l\'Oronte e l\'Eufrate: per 4 giorni i guadi sono difficili (+2 al costo di ogni fiume, la metà sui ponti).';
+    },
+  },
+  {
+    theatre: 'crociata', id: 'flotta_genovese', name: 'Navi genovesi', weight: 3,
+    when: c => { const list = c.armies.filter(a => !a.sub && !a.general && a.status !== 'battle' && c.menOf(a) <= 240); return list.length ? { a: pick(c, list) } : null; },
+    run(c, { a }) {
+      const type = 'arciere';
+      a.units.push({ id: `${a.id ?? a.hero}-${a.nextUnit++}`, type, men: Array(fullMen(type)).fill(maxHp(type, a.hero)) });
+      a.gold += 30;
+      return `Una squadra di galee genovesi getta l'ancora a San Simeone con legname, viveri e balestrieri: ${heroName(a.hero)} assolda un plotone di arcieri e incassa 30 bisanti dalla vendita del bottino.`;
+    },
+  },
+  {
+    theatre: 'crociata', id: 'mercanti_italiani', name: 'Mercanti italiani', weight: 3,
+    when: c => ({ a: pick(c, c.armies.filter(x => !x.sub && !x.general)) }),
+    run(c, { a }) { a.gold += 60; return `Mercanti di Amalfi e di Pisa anticipano denaro a ${heroName(a.hero)} in cambio di un fondaco nella prossima città conquistata: 60 bisanti in cassa.`; },
+  },
+  {
+    theatre: 'crociata', id: 'turcopoli', name: 'Turcopoli', weight: 2,
+    when: c => { const list = liveArmies(c).filter(a => c.menOf(a) <= 240); return list.length ? { a: pick(c, list) } : null; },
+    run(c, { a }) {
+      const type = 'cavalleria_leggera';
+      a.units.push({ id: `${a.id ?? a.hero}-${a.nextUnit++}`, type, men: Array(fullMen(type)).fill(maxHp(type, a.hero)) });
+      return `Arcieri a cavallo nati da padre turco e madre cristiana, i turcopoli, offrono le loro lance a ${heroName(a.hero)}: un plotone di cavalleria leggera in più.`;
+    },
+  },
+  {
+    theatre: 'crociata', id: 'carestia_campo', name: 'Fame nell\'accampamento', weight: 3,
+    when(c) {
+      const list = liveArmies(c).filter(a => !a.general && c.menOf(a) >= 120 && !c.friendlyCityAt(a));
+      return list.length ? { a: pick(c, list) } : null;
+    },
+    run(c, { a }) {
+      const n = thin(a.units, 0.06, c.rand);
+      return `I foraggiatori tornano a mani vuote: nel campo di ${heroName(a.hero)} si mangiano i cavalli e le suole delle scarpe. ${n} uomini muoiono o disertano.`;
     },
   },
 ];
@@ -931,10 +1085,12 @@ export const CHOICE_CHANCE = 0.3; // probabilità al giorno che a un giocatore c
 
 // eventi del giorno: prima quelli storici, poi forse uno casuale
 export function rollEvents(c) {
+  current = c;
+  const here = ev => (ev.theatre ?? c.theatre ?? 'italia') === (c.theatre ?? 'italia');
   const out = [];
   const note = (ev, text) => { if (!text) return; c.addLog(`${ev.name}. ${text}`, 'event'); out.push({ id: ev.id, name: ev.name, text, day: c.day }); };
   for (const ev of HISTORIC) {
-    if (c.flags[ev.id] || c.day < ev.day) continue;
+    if (!here(ev) || c.flags[ev.id] || c.day < ev.day) continue;
     c.flags[ev.id] = true;
     note(ev, ev.run(c));
   }
@@ -962,7 +1118,7 @@ export function rollEvents(c) {
   }
   if (out.some(e => !e.hero) || c.rand() >= DAILY_EVENT_CHANCE) return out;
   // un evento già accaduto non torna per un paio di settimane
-  const options = RANDOM_EVENTS.filter(ev => fresh(ev.id, 15)).map(ev => ({ ev, ctx: ev.when(c) })).filter(x => x.ctx);
+  const options = RANDOM_EVENTS.filter(ev => here(ev) && fresh(ev.id, 15)).map(ev => ({ ev, ctx: ev.when(c) })).filter(x => x.ctx);
   let roll = c.rand() * options.reduce((n, x) => n + x.ev.weight, 0);
   for (const { ev, ctx } of options) {
     roll -= ev.weight;

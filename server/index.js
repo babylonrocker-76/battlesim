@@ -64,7 +64,7 @@ function campaignBattle(c) {
     const g = new Game(newCode(), info.scenario);
     const side = a => ({ ...(a.token ? { name: a.player, token: a.token } : { name: a.npcName ?? 'Computer', bot: true }), hero: a.hero, units: a.units, cards: a.cards ?? [] });
     const city = c.cityAt?.(def.col, def.row);
-    g.setupCampaign({ red: side(att), blue: side(def) }, { code: c.code, place: info.place, attacker: att.hero, defender: def.hero, citySize: city?.size ?? null, gold: { red: att.gold ?? 0, blue: def.gold ?? 0 }, engines: { red: att.engines ?? [], blue: def.engines ?? [] } });
+    g.setupCampaign({ red: side(att), blue: side(def) }, { code: c.code, theatre: c.theatre, place: info.place, attacker: att.hero, defender: def.hero, citySize: city?.size ?? null, gold: { red: att.gold ?? 0, blue: def.gold ?? 0 }, engines: { red: att.engines ?? [], blue: def.engines ?? [] } });
     games.set(g.code, g);
     if (!att.token && !def.token) { // due eserciti del computer: battaglia simulata subito
       let guard = 0;
@@ -82,10 +82,10 @@ function campaignSnapshot(c, token) {
   const data = { campaign: clone(c), games: Object.keys(c.battles).filter(k => !c.battles[k].over && games.has(k)).map(k => clone(games.get(k))) };
   const a = c.armyOf(token);
   const summary = a ? {
-    hero: a.hero, heroName: HEROES[a.hero].name, player: a.player, day: c.day, date: c.publicState().date,
+    hero: a.hero, heroName: HEROES[a.hero].name, player: a.player, day: c.day, date: c.publicState().date, theatre: c.theatre,
     gold: a.gold, glory: a.glory, title: gloryTitle(a.glory), men: c.menOf(a), cities: Object.values(c.owners).filter(h => h === a.hero).length,
     service: a.service ? REALMS[a.service.realm].name : null, battle: a.status === 'battle',
-  } : { day: c.day };
+  } : { day: c.day, theatre: c.theatre };
   return { kind: 'campaign', summary, data };
 }
 function gameSnapshot(g, token) {
@@ -252,11 +252,11 @@ io.on('connection', socket => {
     const h = c.join(name, token, hero);
     camp = { c, token };
     socket.join(`camp:${c.code}`);
-    ack?.({ ok: true, code: c.code, hero: h });
+    ack?.({ ok: true, code: c.code, hero: h, theatre: c.theatre });
     broadcastCampaign(c);
   };
-  socket.on('campaign:create', ({ name, token, hero } = {}, ack) => {
-    const c = new Campaign(newCode());
+  socket.on('campaign:create', ({ name, token, hero, theatre } = {}, ack) => {
+    const c = new Campaign(newCode(), { theatre: String(theatre || 'italia') });
     c.onBattle = campaignBattle(c);
     campaigns.set(c.code, c);
     enterCampaign(c, name, token || crypto.randomUUID(), hero, ack);
@@ -269,7 +269,7 @@ io.on('connection', socket => {
   const campAction = fn => (data = {}, ack) => {
     if (!camp) return ack?.({ ok: false, error: 'Non sei in una campagna' });
     try { const r = fn(camp.c, data); broadcastCampaign(camp.c); ack?.({ ok: true, ...r }); }
-    catch (e) { ack?.({ ok: false, error: e.message }); }
+    catch (e) { ack?.({ ok: false, error: camp.c.money(e.message) }); }
   };
   socket.on('campaign:move', campAction((c, { col, row, army }) => c.move(camp.token, Number(col), Number(row), army ? String(army) : null)));
   socket.on('campaign:recruit', campAction((c, { unitId, army }) => c.recruit(camp.token, String(unitId), army ? String(army) : null)));

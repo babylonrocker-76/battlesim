@@ -15,6 +15,9 @@
 // ============================================================================
 import { SQRT3, center, neighbors, pixelToHex, distance } from './hex.js';
 import { makeNoise } from './noise.js';
+import { lerpTable, segDist, polyDistK, smooth, insidePoly } from './geo.js';
+import { kitOf } from './heroes.js';
+import { CROCIATA } from './crusadeMap.js';
 
 // La scala è quella della prima mappa (Italia settentrionale, 72×62 esagoni da 7,4° a 12,9° E
 // e da 46,45° a 43,55° N): la mappa si è allungata verso est e verso sud mantenendo gli stessi
@@ -63,31 +66,13 @@ export const CAMPAIGN_TERRAIN = {
   city:     { name: 'Città',            cost: 1 },
   castle:   { name: 'Castello',         cost: 1 },
   fortress: { name: 'Fortezza',         cost: 1 },
+  desert:   { name: 'Deserto',          cost: 2, rough: true },
 };
 export const ROAD_COST = 0.5;
 export const RIVER_CROSS_COST = 1; // in più per entrare in un esagono di fiume senza strada
 
 // ---------------------------------------------------------------- geografia
-const lerpTable = (t, x) => {
-  if (x <= t[0][0]) return t[0][1];
-  for (let i = 1; i < t.length; i++) if (x <= t[i][0]) {
-    const [x0, y0] = t[i - 1], [x1, y1] = t[i];
-    return y0 + (y1 - y0) * (x - x0) / (x1 - x0);
-  }
-  return t.at(-1)[1];
-};
-function segDist(px, py, ax, ay, bx, by) {
-  const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
-  const t = l ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l)) : 0;
-  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
-}
-// distanza in "gradi di latitudine" da una spezzata [lon,lat]
-function polyDist(lon, lat, pts) {
-  let d = Infinity;
-  for (let i = 1; i < pts.length; i++) d = Math.min(d, segDist(lon * KX, lat, pts[i - 1][0] * KX, pts[i - 1][1], pts[i][0] * KX, pts[i][1]));
-  return d;
-}
-const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const polyDist = (lon, lat, pts) => polyDistK(lon, lat, pts, KX);
 
 // piede delle Alpi: latitudine per longitudine, e longitudine per latitudine (Alpi occidentali)
 const ALPS_FOOT = [[7.0, 45.5], [7.9, 45.55], [8.5, 45.74], [9.3, 45.8], [9.7, 45.72], [10.2, 45.6], [10.6, 45.55], [10.9, 45.52], [11.3, 45.66], [11.8, 45.79], [12.4, 45.95], [13, 46.05]];
@@ -134,14 +119,6 @@ const RIDGES = [
   [[13.9, 46.2], [14.6, 45.5], [15.3, 44.8], [16.0, 44.1], [16.8, 43.6], [17.6, 43.1], [18.4, 42.7]], // Alpi Giulie e Dinariche
 ];
 // punto dentro un poligono e distanza dal suo contorno (in gradi di latitudine)
-function insidePoly(lon, lat, P) {
-  let inside = false;
-  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
-    const [xi, yi] = P[i], [xj, yj] = P[j];
-    if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
 // distanza con segno dalla costa più vicina: positiva sulla terra, negativa in mare
 function landDist(lon, lat) {
   let best = -Infinity;
@@ -427,11 +404,36 @@ export function sampleGeo(x, y) {
 export const forestValue = (x, y) => detailNoise.fbm(x * 0.13 + 40, y * 0.13 - 20, 5);
 export const wetValue = (x, y) => detailNoise.fbm(x * 0.2 - 70, y * 0.2 + 33, 3);
 
+// ---------------------------------------------------------------- teatri
+// Ogni campagna ha la sua mappa: la stessa logica (esagoni, terreni, strade, città),
+// geografie diverse. Un teatro raccoglie tutto ciò che serve per generarla e disegnarla.
+export const ITALIA = {
+  id: 'italia', name: 'Campagna d\'Italia', campaign: CAMPAIGN, worldW: WORLD_W, worldH: WORLD_H, kx: KX,
+  toGeo, fromGeo, sampleGeo, forestValue, wetValue, detailNoise,
+  rivers: RIVERS, lakes: LAKES, cities: CITIES, roads: ROADS,
+  // paludi: delta del Po, valli di Comacchio, Mincio, Paludi Pontine, Maremma [lon, lat, raggio]
+  marshes: [[12.3, 44.95, 0.13], [12.1, 44.66, 0.1], [10.83, 45.15, 0.035], [13.0, 41.42, 0.12], [11.0, 42.72, 0.06]],
+  realmsTitle: 'Regni d\'Italia, 1176',
+  mapPx: 0.62, mapVersion: 4, cacheKey: 'campagna',
+  loading: ['Si disegna la mappa d\'Italia…', 'Alpi, Appennino, il Po e le sue città'],
+  seas: [['MARE ADRIATICO', 12.75, 44.6, 30], ['MAR LIGURE', 8.6, 43.95, 34], ['MARE ADRIATICO', 15.6, 42.9, 44],
+    ['MAR TIRRENO', 12.3, 39.9, 56], ['MAR IONIO', 17.6, 38.2, 48], ['CANALE DI SICILIA', 12.6, 36.95, 26], ['STRETTO DI MESSINA', 16.15, 38.35, 14]],
+  regions: [['A L P I', 9.7, 46.15, 40], ['A P P E N N I N O', 10.6, 44.3, 30], ['LOMBARDIA', 9.4, 45.3, 26], ['MARCA VERONESE', 11.5, 45.32, 22],
+    ['ROMAGNA', 11.95, 44.2, 22], ['EMILIA', 10.6, 44.88, 24], ['TUSCIA', 10.9, 43.62, 28], ['PIEMONTE', 7.95, 44.95, 22], ['LIGURIA', 8.3, 44.32, 20],
+    ['MARCA ANCONITANA', 13.25, 43.35, 22], ['DUCATO DI SPOLETO', 12.85, 42.85, 20], ['PATRIMONIO DI SAN PIETRO', 12.15, 42.2, 20], ['ABRUZZO', 13.95, 42.25, 24],
+    ['TERRA DI LAVORO', 14.15, 41.3, 22], ['PRINCIPATO', 15.15, 40.55, 22], ['APULIA', 16.25, 41.05, 30], ['TERRA D\'OTRANTO', 17.8, 40.4, 20], ['BASILICATA', 16.1, 40.35, 22],
+    ['CALABRIA', 16.4, 39.15, 30], ['SICILIA', 14.0, 37.45, 40], ['SARDEGNA', 9.05, 40.1, 34], ['CORSICA', 9.1, 42.2, 26], ['FRIULI', 13.2, 46.1, 22],
+    ['ISTRIA', 13.95, 45.25, 20], ['DALMAZIA', 16.2, 44.0, 30], ['BOSNIA', 17.6, 44.5, 26], ['UNGHERIA', 17.2, 46.15, 28]],
+  hideLakeLabels: ['Lugano'],
+};
+export const THEATRES = { italia: ITALIA, crociata: CROCIATA };
+export const theatreOf = id => THEATRES[id] ?? ITALIA;
+
 // fiume come spezzata in coordinate mondo, con meandri
-export function riverPath(R) {
+export function riverPath(R, T = ITALIA) {
   const out = [];
-  const n = makeNoise(CAMPAIGN.seed + R.name.length * 13 + R.name.charCodeAt(0));
-  const pts = R.pts.map(([lon, lat]) => fromGeo(lon, lat));
+  const n = makeNoise(T.campaign.seed + R.name.length * 13 + R.name.charCodeAt(0));
+  const pts = R.pts.map(([lon, lat]) => T.fromGeo(lon, lat));
   let s = 0;
   for (let i = 1; i < pts.length; i++) {
     const A = pts[i - 1], B = pts[i];
@@ -448,19 +450,21 @@ export function riverPath(R) {
 }
 
 // ---------------------------------------------------------------- generazione
-let cached = null;
+const cache = {};
 function export_check_dupes(cities) {
   const seen = new Map();
   for (const c of cities) { const k = `${c.col},${c.row}`; if (seen.has(k)) throw new Error(`${c.name} e ${seen.get(k)} nello stesso esagono`); seen.set(k, c.name); }
 }
-export function generateCampaignMap() {
-  if (cached) return cached;
-  const cols = COLS, rows = ROWS, N = cols * rows;
+export function generateCampaignMap(theatre = 'italia') {
+  const T = typeof theatre === 'string' ? (THEATRES[theatre] ?? ITALIA) : theatre;
+  if (cache[T.id]) return cache[T.id];
+  const { cols, rows } = T.campaign, N = cols * rows;
+  const detail = T.detailNoise;
   const idx = (c, r) => r * cols + c;
   const terrain = new Array(N), elev = new Array(N), river = new Array(N).fill(0), road = new Array(N).fill(0);
   const wooded = new Array(N).fill(false);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const p = center(c, r, 1), g = sampleGeo(p.x, p.y), i = idx(c, r);
+    const p = center(c, r, 1), g = T.sampleGeo(p.x, p.y), i = idx(c, r);
     elev[i] = g.e;
     let t;
     if (g.water) t = g.water;
@@ -468,34 +472,33 @@ export function generateCampaignMap() {
     else if (g.e > 0.44) t = 'mountain';
     else if (g.e > 0.25) t = 'hill';
     else t = 'plain';
-    const f = forestValue(p.x, p.y);
-    if ((t === 'hill' && f > 0.5) || (t === 'mountain' && g.e < 0.56 && f > 0.45)) wooded[i] = true;
-    if ((t === 'plain' && f > 0.55) || (t === 'hill' && f > 0.62)) t = 'forest';
+    const f = T.forestValue(p.x, p.y), dry = g.arid > 0.3;
+    if (!dry && ((t === 'hill' && f > 0.5) || (t === 'mountain' && g.e < 0.56 && f > 0.45))) wooded[i] = true;
+    if (!dry && ((t === 'plain' && f > 0.55) || (t === 'hill' && f > 0.62))) t = 'forest';
+    if (t === 'plain' && g.arid > 0.6) t = 'desert';
     terrain[i] = t;
   }
   // fiumi
-  const rivers = RIVERS.map(R => ({ name: R.name, w: R.w, path: riverPath(R) }));
+  const rivers = T.rivers.map(R => ({ name: R.name, w: R.w, path: riverPath(R, T) }));
   for (const R of rivers) for (const p of R.path) {
     const h = pixelToHex(p.x, p.y, 1);
     if (h.col < 0 || h.row < 0 || h.col >= cols || h.row >= rows) continue;
     const i = idx(h.col, h.row);
     if (['sea', 'lake', 'lagoon'].includes(terrain[i])) continue;
     river[i] = Math.max(river[i], R.w);
+    if (terrain[i] === 'desert') terrain[i] = 'plain'; // le rive dei fiumi sono verdi anche nel deserto
   }
   // paludi: delta del Po, valli di Comacchio, rive basse e umide
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const i = idx(c, r);
     if (terrain[i] !== 'plain' && terrain[i] !== 'forest') continue;
-    const p = center(c, r, 1), { lon, lat } = toGeo(p.x, p.y);
-    const delta = Math.hypot((lon - 12.3) * KX, lat - 44.95) < 0.13 || Math.hypot((lon - 12.1) * KX, lat - 44.66) < 0.1
-      || Math.hypot((lon - 10.83) * KX, lat - 45.15) < 0.035
-      || Math.hypot((lon - 13.0) * KX, lat - 41.42) < 0.12   // Paludi Pontine
-      || Math.hypot((lon - 11.0) * KX, lat - 42.72) < 0.06;  // Maremma
+    const p = center(c, r, 1), { lon, lat } = T.toGeo(p.x, p.y);
+    const delta = T.marshes.some(([mlon, mlat, rad]) => Math.hypot((lon - mlon) * T.kx, lat - mlat) < rad);
     const nearRiver = neighbors(c, r, cols, rows).some(n => river[idx(n.col, n.row)]) || river[i];
-    if (delta || (elev[i] < 0.085 && nearRiver && wetValue(p.x, p.y) > 0.64)) terrain[i] = 'marsh';
+    if (delta || (elev[i] < 0.085 && nearRiver && T.wetValue(p.x, p.y) > 0.64)) terrain[i] = 'marsh';
   }
   // città
-  const cities = CITIES.map(C => ({ ...C, kind: C.kind ?? 'city', ...geoHex(C.lon, C.lat) }));
+  const cities = T.cities.map(C => { const q = T.fromGeo(C.lon, C.lat); return { ...C, kind: C.kind ?? 'city', ...pixelToHex(q.x, q.y, 1) }; });
   export_check_dupes(cities);
   for (const C of cities) { const i = idx(C.col, C.row); terrain[i] = C.kind; wooded[i] = false; }
   // campi coltivati attorno alle città
@@ -504,20 +507,20 @@ export function generateCampaignMap() {
     if (terrain[i] !== 'plain' && terrain[i] !== 'forest' && !(terrain[i] === 'hill' && !wooded[i])) continue;
     const d = Math.min(...cities.map(C => distance(C, { col: c, row: r }) - (C.kind !== 'city' ? 2 : C.size)));
     const p = center(c, r, 1);
-    if (d <= 0.6 + detailNoise.noise(p.x * 0.4, p.y * 0.4) * 1.8 + (road[i] ? 0.5 : 0) && terrain[i] !== 'hill') terrain[i] = 'farmland';
+    if (d <= 0.6 + detail.noise(p.x * 0.4, p.y * 0.4) * 1.8 + (road[i] ? 0.5 : 0) && terrain[i] !== 'hill') terrain[i] = 'farmland';
     else if (terrain[i] === 'forest' && d <= 0) terrain[i] = 'plain';
   }
   // strade: percorso minimo tra coppie di città (riusa le strade già tracciate)
   const roadCost = i => {
     const t = terrain[i];
     if (t === 'sea' || t === 'lake') return Infinity;
-    let k = { plain: 1, farmland: 1, city: 1, castle: 1.2, fortress: 1.2, forest: 2, marsh: 4, hill: 2.4, mountain: 5, peak: 40, lagoon: 6 }[t] ?? 1;
+    let k = { plain: 1, farmland: 1, city: 1, castle: 1.2, fortress: 1.2, forest: 2, marsh: 4, hill: 2.4, mountain: 5, peak: 40, lagoon: 6, desert: 1.6 }[t] ?? 1;
     if (river[i]) k += 2.5;
     return road[i] ? Math.min(k, 0.6) : k;
   };
   const byId = Object.fromEntries(cities.map(C => [C.id, C]));
   const roads = [];
-  for (const [a, b] of ROADS) {
+  for (const [a, b] of T.roads) {
     const path = astar(byId[a], byId[b], cols, rows, i => roadCost(i));
     if (!path) continue;
     for (const h of path) road[idx(h.col, h.row)] = 1;
@@ -528,7 +531,7 @@ export function generateCampaignMap() {
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const i = idx(c, r), p = center(c, r, 1);
     if (!['plain', 'farmland', 'hill'].includes(terrain[i])) continue;
-    if (detailNoise.noise(c * 7.7, r * 3.3) > (road[i] ? 0.8 : 0.9)) villages.push({ col: c, row: r, name: null });
+    if (detail.noise(c * 7.7, r * 3.3) > (road[i] ? 0.8 : 0.9)) villages.push({ col: c, row: r, name: null });
   }
   // torri di guardia: sulle alture lungo le strade e sulle coste (decorative)
   const towers = [];
@@ -540,11 +543,11 @@ export function generateCampaignMap() {
     const watch = (t === 'hill' || t === 'mountain') && neighbors(c, r, cols, rows).some(n => road[idx(n.col, n.row)]);
     if (!coast && !watch) continue;
     if (cities.some(C => distance(C, { col: c, row: r }) < 3) || towers.some(T => distance(T, { col: c, row: r }) < 5)) continue;
-    if (detailNoise.noise(c * 5.1 + 3, r * 4.3) > 0.62) towers.push({ col: c, row: r, coast });
+    if (detail.noise(c * 5.1 + 3, r * 4.3) > 0.62) towers.push({ col: c, row: r, coast });
   }
   for (const T of towers) villages.splice(0, villages.length, ...villages.filter(v => v.col !== T.col || v.row !== T.row));
-  cached = { cols, rows, terrain, elev, river, road, wooded, rivers, roads, cities, villages, towers };
-  return cached;
+  cache[T.id] = { theatre: T.id, cols, rows, terrain, elev, river, road, wooded, rivers, roads, cities, villages, towers };
+  return cache[T.id];
 }
 
 function astar(A, B, cols, rows, cost) {
@@ -585,13 +588,13 @@ export function stepCost(map, a, b, heroId, mods = null) {
   if (!isFinite(info.cost)) return Infinity;
   const roadBoth = map.road[ia] && map.road[ib];
   let k = roadBoth ? ROAD_COST : info.cost;
-  if (!roadBoth && heroId === 'gattamelata' && info.rough) k = Math.max(1, k - 1);
+  if (!roadBoth && kitOf(heroId) === 'gattamelata' && info.rough) k = Math.max(1, k - 1);
   // guado (il ponte della strada evita il costo, ma non le piene)
   if (map.river[ib] && !map.river[ia]) k += roadBoth ? (mods?.river ?? 0) / 2 : RIVER_CROSS_COST + (mods?.river ?? 0);
   if (mods) { const extra = t === 'mountain' ? mods.mountain : t === 'hill' ? mods.hill : 0; k += roadBoth ? extra / 2 : extra; }
   return k;
 }
-export function movePointsFor(heroId) { return CAMPAIGN.mpPerDay + (heroId === 'bande_nere' ? 1 : 0); }
+export function movePointsFor(heroId) { return CAMPAIGN.mpPerDay + (kitOf(heroId) === 'bande_nere' ? 1 : 0); }
 
 // Esagoni raggiungibili con mp punti. Gli eserciti nemici bloccano il passaggio e
 // fermano chi entra nella loro zona di controllo (esagoni adiacenti).
@@ -638,8 +641,8 @@ export function battleScenarioFor(map, col, row) {
   return 'radura';
 }
 
-export function campaignDate(day) {
-  const [y, m, d] = CAMPAIGN.startDate;
+export function campaignDate(day, theatre = 'italia') {
+  const [y, m, d] = (THEATRES[theatre] ?? ITALIA).campaign.startDate;
   const dt = new Date(Date.UTC(y, m, d + day - 1));
   const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
   return `${dt.getUTCDate()} ${MESI[dt.getUTCMonth()]} ${dt.getUTCFullYear()}`;

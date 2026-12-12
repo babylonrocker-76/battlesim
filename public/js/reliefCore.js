@@ -1,11 +1,11 @@
 // Calcolo del rilievo pixel per pixel (senza DOM): usato dai worker in parallelo
 // e, se i worker non sono disponibili, direttamente nella pagina.
 import { pixelToHex } from '/shared/hex.js';
-import { sampleGeo, forestValue, WORLD_W, WORLD_H } from '/shared/campaignMap.js';
+import { theatreOf } from '/shared/campaignMap.js';
 import { makeNoise } from '/shared/noise.js';
 
 export const BASE_RES = 6;   // pixel per unità nel calcolo del rilievo (poi ingrandito)
-export function reliefSize() { return { w: Math.ceil(WORLD_W * BASE_RES), h: Math.ceil(WORLD_H * BASE_RES) }; }
+export function reliefSize(T = theatreOf('italia')) { return { w: Math.ceil(T.worldW * BASE_RES), h: Math.ceil(T.worldH * BASE_RES) }; }
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const mix = (c1, c2, t) => [lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t)];
@@ -15,16 +15,18 @@ const COL = {
   beach: [196, 184, 140],
   plain: [124, 146, 78], plainDry: [150, 152, 88], farm: [150, 150, 84], forest: [58, 86, 44], marsh: [104, 118, 84],
   hill: [138, 140, 86], rock: [134, 124, 108], rockDark: [98, 92, 84], snow: [238, 240, 242],
+  sand: [214, 190, 132], sandDark: [190, 160, 104], steppe: [168, 160, 98],
 };
 
 // righe [y0, y1): restituisce i pixel RGBA e la maschera delle acque di quelle righe
 export function computeRelief(map, y0, y1) {
-  const R = BASE_RES, { w, h } = reliefSize();
+  const TH = theatreOf(map.theatre), { sampleGeo, forestValue } = TH;
+  const R = BASE_RES, { w, h } = reliefSize(TH);
   const e0 = Math.max(0, y0 - 1), e1 = Math.min(h, y1 + 1), rows = e1 - e0;
-  const E = new Float32Array(w * rows), Wt = new Uint8Array(w * rows), D = new Float32Array(w * rows);
+  const E = new Float32Array(w * rows), Wt = new Uint8Array(w * rows), D = new Float32Array(w * rows), A = new Float32Array(w * rows);
   for (let y = e0; y < e1; y++) for (let x = 0; x < w; x++) {
     const g = sampleGeo(x / R, y / R), i = (y - e0) * w + x;
-    E[i] = g.e; D[i] = g.depth;
+    E[i] = g.e; D[i] = g.depth; A[i] = g.arid ?? 0;
     Wt[i] = g.water === 'sea' ? 1 : g.water === 'lake' ? 2 : g.water === 'lagoon' ? 3 : 0;
   }
   const n = makeNoise(99);
@@ -48,6 +50,11 @@ export function computeRelief(map, y0, y1) {
       const e = E[i];
       const tex = n.fbm(wx * 2.2, wy * 2.2, 4);
       let base = mix(COL.plain, COL.plainDry, clamp01(n.fbm(wx * 0.25, wy * 0.25, 3) * 1.6 - 0.5));
+      // steppa e deserto (solo dove la geografia è arida: in Italia non cambia nulla)
+      if (A[i] > 0.05) {
+        const sand = mix(COL.sand, COL.sandDark, clamp01(tex * 1.4 - 0.2));
+        base = mix(base, A[i] < 0.6 ? COL.steppe : sand, clamp01(A[i] * 1.5) * (A[i] < 0.6 ? 0.75 : 0.92));
+      }
       if (t === 'farmland' || t === 'city' || t === 'castle') base = mix(base, COL.farm, 0.55);
       if (t === 'marsh') base = mix(COL.marsh, COL.shallow, n.noise(wx * 4, wy * 4) > 0.62 ? 0.6 : 0);
       if (t === 'forest' || ((t === 'hill' || t === 'mountain') && map.wooded[hx.row * map.cols + hx.col] && e < 0.58)) {

@@ -9,7 +9,7 @@ const { p: A } = await mk(), { c: cB, p: B } = await mk();
 const ok = (cond, msg) => { console.log(cond ? 'OK  ' : 'FAIL', msg); if (!cond) process.exitCode = 1; };
 
 await A.goto(URL); await A.waitForTimeout(800);
-ok(await A.locator('#hero-picker .hero-card').count() === 5, 'lobby: 5 carte eroe visibili');
+ok(await A.locator('#hero-picker .hero-card').count() === 9, 'lobby: 9 carte eroe visibili (campagna d\'Italia)');
 await A.fill('#player-name', 'Guglielmo'); await A.click('#hero-picker [data-hero=acuto]');
 await A.click('.scenario[data-id=guado]'); await A.click('#btn-create');
 await A.waitForFunction(() => document.querySelector('.code'));
