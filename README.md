@@ -111,8 +111,9 @@ Dalla lobby: **Nuova campagna** (o *Entra* con il codice di un amico, *Riprendi 
   +20 gloria) e per ogni città presa per il signore (+60, +30). Al servizio si entra e si arruola nelle città del signore e
   dei suoi alleati; non si possono attaccare i poteri in pace col signore. Rompere la condotta costa 30 di gloria e un mese
   senza offerte da quel potere. Da liberi si può assaltare chiunque: la città presa diventa una *signoria* del condottiero.
-- **Guarnigioni**: ogni luogo ha una guarnigione (capitano + plotoni secondo città, castello o fortezza) che si rinforza
-  ogni giorno. Assaltare una città nemica apre una battaglia tattica contro la guarnigione.
+- **Guarnigioni**: ogni luogo ha una guarnigione (capitano + plotoni secondo città, castello o fortezza; il castello ha
+  picchieri, fanteria leggera e due plotoni di arcieri) che si rinforza ogni giorno. Assaltare una città nemica apre una
+  battaglia tattica contro la guarnigione. I condottieri del computer assaltano solo guarnigioni con meno della metà dei loro uomini.
 - **Gloria e titoli**: Venturiero, Capo di compagnia (40), Capitano di ventura (120), Condottiero (250), Gran condottiero (450),
   Signore della guerra (700).
 - **Eventi del XII secolo** (`server/events.js`): storici a data fissa (rinforzi tedeschi, **Legnano 29 maggio 1176**,
@@ -279,39 +280,59 @@ Se si ritira, il Rosso sceglie: **assalto alle mura** subito o **assedio**.
 
 **Assalto.** Combattono solo **fanti e arcieri**, da entrambe le parti (cavalieri e comandanti restano
 indietro), con un solo schieramento: **Assalta** / **Difendi** (si passa subito a potere o carta).
-Se sugli spalti non resta nessun fante o arciere, le mura sono espugnate e i difensori si arrendono.
+Le scale e le porte sono poche: **a ogni assalto salgono solo alcuni plotoni di fanti** (castello 3, città 3/4/5
+per grandezza; prima la fanteria pesante), sostenuti da al massimo 2 plotoni di arcieri. Gli altri aspettano
+l'assalto successivo. Se sugli spalti non resta nessun fante o arciere, le mura sono espugnate e i difensori si arrendono.
 
 | Regola | Effetto |
 |---|---|
-| Dietro le mura | +2 CA ai difensori (al posto del terreno); −1 con l'ariete, −2 con la breccia |
+| Plotoni all'assalto | castello 3, città 3/4/5 (+1 con l'ariete, +2 con la torre, +2 con la breccia), più 2 di arcieri |
+| Dietro le mura | +2 CA in città, **+3 nel castello** (al posto del terreno); −1 con l'ariete, −2 con la breccia |
 | Arcieri sulle mura | +2 al colpire (tiro dall'alto); niente con la torre d'assedio |
-| Scalata con le scale | −2 al colpire nel primo scontro (niente con ariete o torre) |
+| Scalata con le scale | −2 al colpire nel primo scontro, −1 nei successivi (niente con la torre) |
 | Arcieri dell'assediante | −1 (tiro verso i merli; niente con la torre) |
+| Feriti dei difensori | guariscono a ogni turno d'assedio finché ci sono viveri |
 | Cavalleria dei difensori | può fare la **sortita della cavalleria** |
 
 **Assedio.** Si conta in giorni: un turno = 15 giorni. I viveri dipendono dalla forza della piazzaforte e
-della guarnigione: castello 75 giorni, città 45/75/120 giorni per grandezza (fuori campagna 60), più mezzo
+della guarnigione: castello 90 giorni, città 45/75/120 giorni per grandezza (fuori campagna 60), più mezzo
 giorno per ogni uomo della guarnigione; può durare mesi. Finiti i viveri la fame uccide 1 uomo per plotone
 a turno e dà −1 al colpire; dopo 45 giorni di fame i difensori si arrendono. Ogni turno, 1 probabilità su 3
 che la dissenteria uccida un uomo nel campo degli assedianti.
+**Vettovaglie del campo**: a ogni turno l'assediante paga 1 fiorino ogni 6 uomini (anche fra un assalto e l'altro);
+se la cassa non basta, diserta un uomo per plotone. Chi non ce la fa può **togliere l'assedio**: leva il campo,
+la piazzaforte resta ai difensori e le macchine restano sotto le mura (nella campagna l'esercito ripiega).
 
 **Macchine d'assedio**: costano molto oro (nella campagna lo paga l'esercito che assedia, altrimenti c'è
 una cassa di guerra di 250 fiorini); una alla volta, e costruirne una passa il turno.
 
 | Macchina | Costo | Tempo | Effetto |
 |---|---|---|---|
-| Ariete | 40 | 15 giorni | Sfonda la porta: niente scalata, mura −1 CA |
+| Ariete | 40 | 15 giorni | Sfonda la porta: mura −1 CA, +1 plotone all'assalto (sulle mura si sale ancora con le scale) |
 | Catapulta | 80 | 30 giorni | Uccide 1 difensore a turno; +1 al colpire nell'assalto |
-| Torre d'assedio | 100 | 30 giorni | Niente scalata; annulla il tiro dall'alto degli arcieri sulle mura |
-| Trabucco | 150 | 45 giorni | Uccide 2 difensori a turno; dopo 2 turni apre una breccia (−2 CA alle mura) |
+| Torre d'assedio | 100 | 30 giorni | Niente scalata; annulla il tiro dall'alto degli arcieri sulle mura; +2 plotoni all'assalto |
+| Trabucco | 150 | 45 giorni | Uccide 2 difensori a turno; dopo 2 turni apre una breccia (−2 CA alle mura, +2 plotoni all'assalto) |
 
-Durante l'assedio l'assediante può costruire, assaltare o passare il turno. L'assediato può restare
+Durante l'assedio l'assediante può costruire, assaltare, passare il turno o togliere l'assedio. L'assediato può restare
 dietro le mura, fare la **sortita della cavalleria** (escono solo i cavalieri; se vincono lo scontro
 incendiano la macchina in costruzione, poi rientrano) o la **sortita generale** (esce tutto
-l'esercito e l'assedio finisce). Nella campagna, a fine battaglia, l'oro speso viene tolto all'esercito
-e il diario riporta quanti giorni è durato l'assedio.
+l'esercito e l'assedio finisce). Nella campagna, a fine battaglia, l'oro speso (macchine e vettovaglie) viene tolto
+all'esercito e il diario riporta quanti giorni è durato l'assedio.
 Le macchine pronte e non distrutte (la sortita della cavalleria che vince ne incendia una) passano al
 vincitore e restano a sua disposizione: chi le porta con sé all'assedio successivo le ha pronte da subito.
+
+Quanto è difficile prendere una piazzaforte: `node tools/simulate-siege.mjs [battaglie] [assalti] [filtro]`.
+Con un esercito di ~150 uomini, entro 3 assalti:
+
+| Piazzaforte | Senza macchine | Con l'ariete | Ariete, torre, catapulta | Anche il trabucco |
+|---|---|---|---|---|
+| Castello, primo giorno (4 plotoni) | ~25% | ~100% | ~100% | ~100% |
+| Castello, giorno 40 (6 plotoni) | 0% | 0% | ~100% | ~100% |
+| Castello, giorno 80 (8 plotoni) | 0% | 0% | ~5% | ~50% |
+| Fortezza, primo giorno | 0% | 0% | ~95% | ~100% |
+
+Dove l'assalto non basta restano la fame (mesi di assedio, pagando le vettovaglie) e il bombardamento.
+Prima di queste regole un castello del primo giorno cadeva al primo assalto con 4 caduti.
 
 ## Combattimento (`shared/combat.js`, `shared/battle.js`)
 

@@ -45,7 +45,7 @@ const GARRISON = {
   3: ['milizia', 'milizia', 'picchiere', 'arciere', 'fanteria_leggera'],
   2: ['milizia', 'milizia', 'arciere', 'picchiere'],
   1: ['milizia', 'arciere', 'fanteria_leggera'],
-  castle: ['picchiere', 'arciere', 'fanteria_leggera'],
+  castle: ['picchiere', 'arciere', 'fanteria_leggera', 'arciere'],
   fortress: ['picchiere', 'picchiere', 'arciere', 'arciere', 'spadaccino'],
 };
 // poteri aggiunti con la mappa estesa al Sud (le partite salvate prima li ricevono al caricamento)
@@ -575,7 +575,7 @@ export class Campaign {
       const L = lead && this.lord(lead);
       if (L) {
         L.gold = Math.max(0, L.gold - (siege.spent ?? 0));
-        if (siege.days) this.addLog(`L'assedio ${b.place} è durato ${siege.days} giorni${siege.spent ? `: ${this.heroName(L.hero)} ha speso ${siege.spent} fiorini in macchine d'assedio` : ''}.`);
+        if (siege.days) this.addLog(`L'assedio ${b.place} è durato ${siege.days} giorni${siege.spent ? `: ${this.heroName(L.hero)} ha speso ${siege.spent} fiorini in macchine d'assedio e vettovaglie` : ''}.`);
       }
     }
     // macchine d'assedio: quelle non distrutte passano al vincitore, con quelle del perdente
@@ -1009,7 +1009,7 @@ export class Campaign {
     // (anche le signorie dei condottieri nemici: nessuna città è al sicuro)
     if (lord && !(a.general && this.day < 8) && this.rand() < (a.general ? 0.45 : 0.3) + 0.1 * (this.threat() - 1)) {
       const target = this.map.cities.filter(c => cityStance(this, a, c) === 'assault' && !cityMaster(this, c.id).free
-        && !this.garrisons[c.id]?.battle && canReach(c) && !occupied(c) && garrisonMen(this.garrisons[c.id]) < men * 0.8)
+        && !this.garrisons[c.id]?.battle && canReach(c) && !occupied(c) && garrisonMen(this.garrisons[c.id]) < men * 0.5)
         .sort((x, y) => garrisonMen(this.garrisons[x.id]) - garrisonMen(this.garrisons[y.id]))[0];
       if (target) return this.moveArmy(a, target.col, target.row);
     }

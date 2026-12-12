@@ -12,7 +12,7 @@ import { reachable, attackTargets, unitAt } from '../shared/rules.js';
 import { distance } from '../shared/hex.js';
 import { DIFFICULTIES, DEFAULT_DIFFICULTY, sanitizeArmy } from '../shared/training.js';
 import { FORMATIONS, placeFormation, botFormation } from '../shared/formations.js';
-import { ENGINES, SIEGE_RULES, provisionDays } from '../shared/siege.js';
+import { ENGINES, SIEGE_RULES, provisionDays, wallsAC, assaultFrontage, pickAssaultParty, campCostOf } from '../shared/siege.js';
 
 const RAIDERS = ['cavalleria_leggera', 'cavalleria_pesante'];
 
@@ -120,6 +120,8 @@ export class Game {
         // assalta quando ha le macchine giuste, quando la fame li ha indeboliti o se è molto più forte
         const ready = S.built.includes('torre') || S.built.includes('ariete') && (S.built.includes('catapulta') || S.breach);
         const go = men(side) >= men(foe) * 2 || (ready && men(side) >= men(foe) * 1.3) || (S.turns > S.provisions && men(side) >= men(foe));
+        // troppo pochi per sperare: si leva il campo prima che fame e diserzioni finiscano l'esercito
+        if (!go && men(side) < men(foe) * 1.2) { this.liftSiege(side); return null; }
         if (!go) {
           const next = ['ariete', 'catapulta', 'torre', 'trabucco'].find(e => !S.built.includes(e) && S.building?.engine !== e && ENGINES[e].cost <= S.gold);
           if (next && !S.building) this.build(side, next); else this.endTurn(side);
@@ -232,6 +234,7 @@ export class Game {
       case 'siege': return this.chooseSiege(side, a.choice);
       case 'build': return this.build(side, a.engine);
       case 'raid': return this.raid(side);
+      case 'lift': return this.liftSiege(side);
       default: throw new Error('Azione sconosciuta');
     }
   }
@@ -448,6 +451,7 @@ export class Game {
       this.retreatInside(side);
       const days = provisionDays(this.scenario, this.campaign?.citySize, this.units.filter(u => u.side === side).reduce((a, u) => a + aliveMen(u), 0));
       this.siege = { attacker: att, defender: side, turns: 0, days, provisions: Math.ceil(days / SIEGE_RULES.daysPerTurn), built: [...new Set((this.campaign?.engines?.[att] ?? []).filter(e => ENGINES[e]))], burned: [], building: null, shots: 0, breach: false, sick: 0, starved: 0, bombarded: 0,
+        ac: wallsAC(this.scenario), camp: 0, deserted: 0,
         gold: this.campaign ? (this.campaign.gold?.[att] ?? 0) : SIEGE_RULES.warChest, spent: 0 };
       this.addLog(`${SIDE_NAME[side]} si ritira dietro le mura! ${SIDE_NAME[att]} sceglie: assalto alle mura o assedio.`, 'turn');
       if (this.siege.built.length) this.addLog(`${SIDE_NAME[att]} ha già con sé: ${this.siege.built.map(e => ENGINES[e].name.toLowerCase()).join(', ')}.`, 'order');
@@ -544,6 +548,26 @@ export class Game {
     return null;
   }
 
+  // plotoni che salgono alle mura in questo assalto: pochi varchi, gli altri aspettano
+  assaultFrontage() { return assaultFrontage(this.scenario, this.campaign?.citySize, this.siege); }
+  assaultParty(side) {
+    const foot = this.units.filter(u => u.side === side && aliveMen(u) > 0 && !typeInfo(u.type).mounted && !u.attacked);
+    return pickAssaultParty(foot, this.assaultFrontage(), aliveMen);
+  }
+
+  // l'assediante rinuncia: toglie il campo e se ne va, la piazzaforte resta ai difensori
+  liftSiege(side) {
+    this.check(side);
+    const S = this.siege;
+    if (!S || side !== S.attacker) throw new Error('Toglie l\'assedio solo chi assedia');
+    if ((this.stage ?? 'facing') !== 'facing') throw new Error('Completa prima la fase in corso');
+    this.addLog(`${SIDE_NAME[side]} toglie l'assedio e leva il campo: le mura restano a ${SIDE_NAME[S.defender]}.`, 'victory');
+    this.winner = S.defender;
+    this.phase = 'ended';
+    this.endReason = 'lifted';
+    return null;
+  }
+
   // sortita della cavalleria: i cavalieri escono, colpiscono gli assedianti e rientrano
   raid(side) {
     this.check(side);
@@ -583,12 +607,27 @@ export class Game {
     if (S.built.includes('trabucco') && ++S.shots >= 2 && !S.breach) { S.breach = true; notes.push('il trabucco apre una breccia nelle mura'); }
     // viveri e fame
     const daysLeft = Math.max(0, S.days - S.turns * SIEGE_RULES.daysPerTurn);
-    if (S.turns <= S.provisions) notes.push(daysLeft <= 0 ? 'i difensori consumano gli ultimi viveri' : `viveri per altri ${daysLeft} giorni`);
+    if (S.turns <= S.provisions) {
+      notes.push(daysLeft <= 0 ? 'i difensori consumano gli ultimi viveri' : `viveri per altri ${daysLeft} giorni`);
+      // finché c'è da mangiare, dietro le mura i feriti guariscono
+      let healed = 0;
+      for (const u of alive(S.defender)) { const max = unitInfo(u).hp; u.men = u.men.map(h => { if (h > 0 && h < max) { healed++; return max; } return h; }); }
+      if (healed) notes.push(`guariscono ${healed} ${healed === 1 ? 'difensore ferito' : 'difensori feriti'}`);
+    }
     else {
       let lost = 0;
       for (const u of troopsOf(S.defender)) lost += kill(u);
       S.starved += lost;
       notes.push(`i viveri sono finiti: la fame uccide ${lost} ${lost === 1 ? 'difensore' : 'difensori'}`);
+    }
+    // vettovaglie del campo: si pagano a ogni turno, altrimenti i soldati disertano
+    const camp = campCostOf(alive(S.attacker).reduce((n, u) => n + aliveMen(u), 0));
+    if ((S.gold ?? 0) >= camp) { S.gold -= camp; S.spent = (S.spent ?? 0) + camp; S.camp = (S.camp ?? 0) + camp; notes.push(`vettovaglie del campo: ${camp} fiorini`); }
+    else {
+      let gone = 0;
+      for (const u of troopsOf(S.attacker)) gone += kill(u);
+      S.deserted = (S.deserted ?? 0) + gone;
+      notes.push(`la cassa è vuota e mancano le vettovaglie: disertano ${gone} ${gone === 1 ? 'assediante' : 'assedianti'}`);
     }
     // malattie nel campo degli assedianti
     if (rand() < SIEGE_RULES.disease) {
@@ -691,7 +730,7 @@ export class Game {
       if (P.assault && !defenderIds.length) {
         // nessun fante o arciere sugli spalti: le mura cadono senza combattere
         result = null;
-      } else result = this.battle(side, P.assault ? foot(side) : P.raid ?? null, Math.random, { defenderIds });
+      } else result = this.battle(side, P.assault ? this.assaultParty(side).map(u => u.id) : P.raid ?? null, Math.random, { defenderIds });
     }
     if (this.phase === 'playing' && P.assault && (!result || !this.units.some(u => u.side === foe && aliveMen(u) > 0 && !typeInfo(u.type).mounted))) {
       // spalti sguarniti: le mura sono espugnate, chi resta dentro si arrende
@@ -702,7 +741,7 @@ export class Game {
     }
     if (result) {
       if (P.assault) result.formations = {
-        [side]: { id: 'assalta', name: 'Assalta', icon: '🪜', notes: ['solo fanti e arcieri salgono alle mura', ...(this.siege?.built.length ? this.siege.built.map(e => `${ENGINES[e].name}: ${ENGINES[e].short}`) : ['solo le scale: −2 al colpire nel 1° scontro'])] },
+        [side]: { id: 'assalta', name: 'Assalta', icon: '🪜', notes: ['solo fanti e arcieri salgono alle mura', `salgono ${this.assaultFrontage()} plotoni di fanti alla volta`, ...(this.siege?.built.length ? this.siege.built.map(e => `${ENGINES[e].name}: ${ENGINES[e].short}`) : []), ...(this.siege?.built.includes('torre') ? [] : ['le scale: −2 al colpire nel 1° scontro, −1 dopo'])] },
         [foe]: { id: 'difendi', name: 'Difendi', icon: '🏰', notes: ['solo fanti e arcieri sugli spalti', 'dietro le mura: CA più alta', 'arcieri: tiro dall\'alto', ...(this.siege && this.siege.turns > this.siege.provisions ? ['affamati: −1 al colpire'] : [])] },
       };
       result.reveal = reveal;
@@ -721,7 +760,7 @@ export class Game {
         }
         if (this.phase === 'playing') { this.retreatInside(side); this.addLog(`I cavalieri ${SIDE_NAME[side] === 'Rosso' ? 'rossi' : 'blu'} rientrano dietro le mura.`, 'combat'); }
       }
-      if (P.assault) result.assault = { built: [...(this.siege?.built ?? [])], breach: !!this.siege?.breach, defender: foe, turns: this.siege?.turns ?? 0, hungry: (this.siege?.turns ?? 0) > (this.siege?.provisions ?? 99) };
+      if (P.assault) result.assault = { frontage: this.assaultFrontage(), built: [...(this.siege?.built ?? [])], breach: !!this.siege?.breach, defender: foe, turns: this.siege?.turns ?? 0, hungry: (this.siege?.turns ?? 0) > (this.siege?.provisions ?? 99) };
       // chi vince lo scontro trova una carta bonus sul campo
       if (result.winner && this.drawCard(result.winner)) {
         result.cardWon = { side: result.winner, card: this.hands[result.winner].at(-1).card };

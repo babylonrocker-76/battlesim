@@ -4,7 +4,7 @@ import { Game } from '../server/game.js';
 import { SCENARIOS } from '../shared/scenarios.js';
 import { reachable, attackTargets } from '../shared/rules.js';
 import { aliveMen } from '../shared/combat.js';
-import { TROOP_TYPES } from '../shared/troops.js';
+import { TROOP_TYPES, typeInfo } from '../shared/troops.js';
 
 // Battaglia in 5 fasi: chi è di turno dà battaglia (se challenge), poi i giocatori umani
 // scelgono schieramento e potere/carta. opts[side] = { formation, prepare }
@@ -328,22 +328,28 @@ test('mura: ritirata, assedio con macchine, sortita della cavalleria, fame e res
   g.action('red', { type: 'siege', choice: 'siege' });
   assert.equal(g.active, 'blue');
   const men0 = g.units.filter(u => u.side === 'blue').reduce((a, u) => a + aliveMen(u), 0);
-  assert.equal(g.siege.days, 75 + Math.round(men0 / 2), 'castello 75 giorni + metà degli uomini della guarnigione');
+  assert.equal(g.siege.days, 90 + Math.round(men0 / 2), 'castello 90 giorni + metà degli uomini della guarnigione');
+  assert.equal(g.siege.ac, 3, 'le mura del castello danno +3 CA');
   assert.equal(g.siege.provisions, Math.ceil(g.siege.days / 15), 'turni da 15 giorni');
   assert.equal(g.siege.gold, 250);
   assert.throws(() => g.action('blue', { type: 'build', engine: 'ariete' }), /assedio/);
+  const redMen = () => g.units.filter(u => u.side === 'red').reduce((a, u) => a + aliveMen(u), 0);
   g.action('blue', { type: 'endTurn' });
+  // a ogni turno il campo paga le vettovaglie
+  const camp1 = g.siege.camp;
+  assert.ok(camp1 > 0 && g.siege.gold === 250 - camp1, 'vettovaglie del campo');
   // l'ariete richiede 1 turno
   g.action('red', { type: 'build', engine: 'ariete' });
   assert.equal(g.siege.building.engine, 'ariete');
-  assert.equal(g.siege.gold, 210, 'l\'ariete costa 40 fiorini');
+  assert.equal(g.siege.gold, 210 - camp1, 'l\'ariete costa 40 fiorini');
   g.action('blue', { type: 'endTurn' });
   assert.deepEqual(g.siege.built, ['ariete']);
   // il trabucco 3 turni; nel frattempo la cavalleria blu esce
   g.action('red', { type: 'build', engine: 'trabucco' });
   assert.throws(() => g.action('red', { type: 'build', engine: 'torre' }));
-  assert.equal(g.siege.gold, 60);
-  assert.deepEqual(g.siegeReport(), { attacker: 'bande_nere', spent: 190, days: g.siege.turns * 15, engines: ['ariete'], burned: [] });
+  assert.equal(g.siege.gold, 60 - g.siege.camp);
+  assert.deepEqual(g.siegeReport(), { attacker: 'bande_nere', spent: 190 + g.siege.camp, days: g.siege.turns * 15, engines: ['ariete'], burned: [] });
+  assert.ok(redMen() > 0);
   const blueMen = () => g.units.filter(u => u.side === 'blue').reduce((a, u) => a + aliveMen(u), 0);
   g.action('blue', { type: 'raid' });
   assert.equal(g.stage, 'deploy');
@@ -381,7 +387,10 @@ test('mura: modificatori di assalto e difesa', async () => {
   const sum = m => m.reduce((a, x) => a + x.value, 0);
   assert.equal(sum(siegeAttackMods({ type: 'arciere' }, { clash: 1 }, { walls: S }, CAV)), 2, 'arcieri sulle mura +2');
   assert.equal(sum(siegeAttackMods({ type: 'fanteria_pesante' }, { clash: 1 }, { assault: S }, CAV)), -2, 'scalata con le scale');
-  assert.equal(sum(siegeAttackMods({ type: 'fanteria_pesante' }, { clash: 1 }, { assault: { ...S, built: ['ariete', 'catapulta'] } }, CAV)), 1);
+  assert.equal(sum(siegeAttackMods({ type: 'fanteria_pesante' }, { clash: 2 }, { assault: S }, CAV)), -1, 'con le scale anche dopo il primo scontro');
+  assert.equal(sum(siegeAttackMods({ type: 'fanteria_pesante' }, { clash: 1 }, { assault: { ...S, built: ['ariete', 'catapulta'] } }, CAV)), -1, 'con l\'ariete si sale ancora con le scale');
+  assert.equal(sum(siegeAttackMods({ type: 'fanteria_pesante' }, { clash: 1 }, { assault: { ...S, built: ['torre', 'catapulta'] } }, CAV)), 1);
+  assert.equal(sum(siegeDefenseMods({}, {}, { walls: { ...S, ac: 3 } })), 3, 'castello');
   assert.equal(sum(siegeDefenseMods({}, {}, { walls: S })), 2);
   assert.equal(sum(siegeDefenseMods({}, {}, { walls: { ...S, built: ['ariete'] } })), 1);
   assert.equal(sum(siegeDefenseMods({}, {}, { walls: { ...S, breach: true } })), 0);
@@ -396,4 +405,36 @@ test('macchine d\'assedio portate dalla campagna e resoconto per il vincitore', 
   g.action('blue', { type: 'refuge', choice: 'walls' });
   assert.deepEqual(g.siege.built, ['ariete', 'torre'], 'pronte subito (le sconosciute si scartano)');
   assert.deepEqual(g.siegeReport().engines, ['ariete', 'torre']);
+});
+
+test('assalto: pochi plotoni alla volta sulle mura, guarigione, diserzione e assedio tolto', async () => {
+  const { assaultFrontage, FRONTAGE } = await import('../shared/siege.js');
+  assert.equal(assaultFrontage('castello', null, { built: [] }), 3);
+  assert.equal(assaultFrontage('citta_murata', 3, { built: [] }), 5);
+  assert.equal(assaultFrontage('castello', null, { built: ['ariete', 'torre'], breach: true }), 3 + 1 + 2 + 2);
+  const g = new Game('T', 'castello', 11);
+  const big = ['comandante', ...Array(8).fill('spadaccino'), ...Array(4).fill('arciere')];
+  const mkArmy = l => l.map((type, i) => ({ id: `x${i}`, type, men: Array(typeInfo(type).men).fill(typeInfo(type).hp) }));
+  g.setupCampaignArmies({ red: { units: mkArmy(big) }, blue: { units: mkArmy(['comandante', 'picchiere', 'arciere', 'fanteria_leggera']) } });
+  g.join('A', 'a', 'bande_nere'); g.join('B', 'b', 'colleoni');
+  g.campaign = { code: 'C', place: 'qui', engines: { red: [] }, gold: { red: 0 } };
+  g.action('red', { type: 'challenge' });
+  g.action('blue', { type: 'refuge', choice: 'walls' });
+  g.action('red', { type: 'siege', choice: 'assault' });
+  const r = fight(g, {}, false);
+  assert.equal(r.attackerIds.filter(id => g.unit(id).type === 'spadaccino').length, 3, 'sul castello salgono 3 plotoni di fanti');
+  assert.equal(r.attackerIds.filter(id => g.unit(id).type === 'arciere').length, FRONTAGE.archers);
+  assert.equal(r.assault.frontage, 3);
+  if (g.phase !== 'playing') return;
+  // i difensori feriti guariscono, la cassa vuota fa disertare gli assedianti
+  const before = g.units.filter(u => u.side === 'red').reduce((a, u) => a + aliveMen(u), 0);
+  g.action('blue', { type: 'endTurn' });
+  assert.ok(g.units.filter(u => u.side === 'blue' && aliveMen(u) > 0).every(u => u.men.every(h => h <= 0 || h === TROOP_TYPES[u.type]?.hp || u.type === 'comandante')), 'feriti guariti');
+  assert.ok(g.siege.deserted > 0, 'senza oro per le vettovaglie si diserta');
+  assert.ok(g.units.filter(u => u.side === 'red').reduce((a, u) => a + aliveMen(u), 0) < before);
+  assert.throws(() => g.action('blue', { type: 'lift' }));
+  g.action('red', { type: 'lift' });
+  assert.equal(g.phase, 'ended');
+  assert.equal(g.winner, 'blue');
+  assert.equal(g.endReason, 'lifted');
 });

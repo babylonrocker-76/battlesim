@@ -62,6 +62,7 @@ export function victoryHTML(s, mySide) {
   const wh = HEROES[s.heroes?.[w]], lh = HEROES[s.heroes?.[l]];
   const title = !me ? `Vittoria di ${SIDE[w]}` : defeat ? 'Sconfitta' : 'Vittoria!';
   const reason = s.endReason === 'walls' ? `Nessuno difende più gli spalti: le mura sono espugnate e l'esercito ${SIDE[l]} si arrende.`
+    : s.endReason === 'lifted' ? `L'esercito ${SIDE[l]} toglie l'assedio e leva il campo: le mura restano all'esercito ${SIDE[w]}.`
     : s.endReason === 'surrender' ? `Stremato dalla fame dopo il lungo assedio, l'esercito ${SIDE[l]} apre le porte e si arrende.`
     : s.endReason === 'commander'
     ? `${lh ? lh.name : 'Il comandante nemico'} è caduto con la sua scorta: l'esercito ${SIDE[l]} si sbanda.`
