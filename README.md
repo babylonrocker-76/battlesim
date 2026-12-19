@@ -155,7 +155,8 @@ Dalla lobby: **Nuova campagna** (o *Entra* con il codice di un amico, *Riprendi 
   sulle alture e sulle coste.
 - **Eserciti e luogotenenti**: niente più limite di plotoni, al massimo **250 uomini per esercito** (`ECONOMY.maxMen`).
   In una città o castello amico si può *formare un secondo esercito*: si spuntano i plotoni da affidare a un luogotenente
-  (30 fiorini, fino a 3 eserciti per condottiero). Ogni esercito marcia e combatte da solo (clic sul segnalino o sulle
+  (30 fiorini). Gli eserciti si possono moltiplicare senza limite: il tetto di 250 uomini vale per ciascuno, non per
+  il totale, che può crescere quanto la cassa regge la paga. Ogni esercito marcia e combatte da solo (clic sul segnalino o sulle
   linguette nel pannello per comandarlo); due eserciti accanto si possono riunire. Oro, paga di tutte le truppe, premi,
   onore e infamia (saccheggi, conquiste) restano del capitano.
 - **Battaglie congiunte**: gli eserciti dello stesso condottiero (e gli alleati del computer) accanto all'attaccante o al

@@ -679,7 +679,7 @@ function renderTroops(a) {
   }).join('');
   // nuovo esercito: in una città amica si affidano alcuni plotoni a un luogotenente
   const mineAll = myArmies();
-  const canSplit = city && stance !== null && (stance === 'own' || stance === 'friendly') && a.status === 'ready' && mineAll.length < ECONOMY.maxArmies && a.units.filter(u => u.type !== 'comandante').length > 1;
+  const canSplit = city && stance !== null && (stance === 'own' || stance === 'friendly') && a.status === 'ready' && a.units.filter(u => u.type !== 'comandante').length > 1;
   const pickedMen = a.units.filter(u => app.picked?.has(u.id)).reduce((n, u) => n + u.men.length, 0);
   const split = splitting ? `<div class="c-split"><b>Nuovo esercito</b><small>Spunta i plotoni da affidare al luogotenente (${app.picked?.size ?? 0} plotoni, ${pickedMen} uomini). Costo: ${ECONOMY.lieutenantFee} ${cur()}; paga, onore e infamia restano tuoi.</small>
       <div class="sm-btns"><button class="primary" data-split="go" ${app.picked?.size ? '' : 'disabled'}>⚐ Affida al luogotenente</button><button data-split="cancel">Annulla</button></div></div>`
