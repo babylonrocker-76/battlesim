@@ -1,4 +1,5 @@
 FROM node:22-alpine
+# Build: 2026-12-19 (aggiornamento di prova per ricostruire il container)
 WORKDIR /app
 ENV NODE_ENV=production PORT=5000 DATA_DIR=/app/data
 COPY package*.json ./
