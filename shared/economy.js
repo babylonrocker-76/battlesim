@@ -17,8 +17,7 @@ export const ECONOMY = {
   // costo di un uomo per tipo di truppa (reintegro e nuovi plotoni)
   manCost: { milizia: 2, fanteria_leggera: 3, arciere: 4, picchiere: 4, spadaccino: 5, cavalleria_leggera: 8, cavalleria_pesante: 12, comandante: 10 },
   newPlatoonFee: 10,       // in più per arruolare un plotone nuovo
-  maxMen: 250,             // uomini al massimo per esercito (comandante e scorta compresi)
-  maxArmies: 3,            // eserciti per eroe: il suo più due luogotenenti
+  maxMen: 250,             // uomini al massimo per ESERCITO (comandante e scorta compresi); nessun limite al totale né al numero di eserciti
   lieutenantFee: 30,       // fiorini per affidare una compagnia a un luogotenente
   battlePlatoons: 28,      // plotoni per lato in una battaglia (gli altri restano di riserva)
   plunderShare: 0.25,      // quota dell'oro dello sconfitto che va al vincitore

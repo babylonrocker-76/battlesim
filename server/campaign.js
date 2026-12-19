@@ -803,7 +803,6 @@ export class Campaign {
     if (a.status !== 'ready') throw new Error('L\'esercito non è pronto');
     const c = this.cityAt(a.col, a.row), s = c ? cityStance(this, a, c) : null;
     if (!c || (s !== 'own' && s !== 'friendly')) throw new Error('Un nuovo esercito si forma solo in una tua città o in una città o castello amico');
-    if (this.armiesOf(a.hero).length >= ECONOMY.maxArmies) throw new Error(`Al massimo ${ECONOMY.maxArmies} eserciti per condottiero`);
     const moving = a.units.filter(u => unitIds.includes(u.id) && u.type !== 'comandante');
     if (!moving.length) throw new Error('Scegli almeno un plotone da affidare al luogotenente');
     if (moving.length === a.units.filter(u => u.type !== 'comandante').length) throw new Error('Lascia almeno un plotone al tuo esercito');

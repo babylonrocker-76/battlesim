@@ -321,6 +321,30 @@ test('eserciti fino a 250 uomini, luogotenenti, paga a carico del capitano, batt
   assert.equal(back.armies.length, c.armies.length);
 });
 
+test('nessun limite al numero di eserciti né al totale degli uomini: 250 per esercito', async () => {
+  const { ECONOMY } = await import('../shared/economy.js');
+  const c = new Campaign('C10b', { rand: () => 0.99 });
+  c.join('Fabio', 'tok', 'sforza');
+  const me = c.army('sforza');
+  c.sign('tok', 'lega');
+  me.gold = 100000;
+  // cinque volte: esercito pieno, poi quasi tutti i plotoni affidati a un nuovo luogotenente
+  for (let k = 0; k < 5; k++) {
+    try { for (let i = 0; i < 40; i++) c.raise('tok', 'fanteria_leggera'); } catch { /* pieno */ }
+    assert.ok(c.menOf(me) <= ECONOMY.maxMen);
+    const ids = me.units.filter(u => u.type !== 'comandante').slice(1).map(u => u.id);
+    c.split('tok', ids);
+  }
+  try { for (let i = 0; i < 40; i++) c.raise('tok', 'fanteria_leggera'); } catch { /* pieno */ }
+  const mine = c.armiesOf('sforza');
+  assert.equal(mine.length, 6, 'il capitano e cinque luogotenenti');
+  assert.ok(mine.every(a => c.menOf(a) <= ECONOMY.maxMen), 'ogni esercito resta entro i 250 uomini');
+  const total = mine.reduce((n, a) => n + c.menOf(a), 0);
+  assert.ok(total > 3 * ECONOMY.maxMen, `il totale (${total}) supera il vecchio tetto di tre eserciti`);
+  const back = Campaign.fromJSON(JSON.parse(JSON.stringify(c)));
+  assert.equal(back.armiesOf('sforza').length, 6);
+});
+
 test('macchine d\'assedio: restano al vincitore tra una battaglia e l\'altra', () => {
   const c = new Campaign('C11', { rand: () => 0.99 });
   c.join('Fabio', 'tok', 'sforza');
