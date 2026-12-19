@@ -651,7 +651,7 @@ function payHTML(me, s) {
   const wage = me.totalWage ?? me.wage;
   const expected = me.gold + me.income * n, short = wage - expected;
   const perMan = Math.max(1, Math.round(wage / Math.max(1, myArmies().reduce((m, a) => m + a.units.reduce((k, u) => k + (u.type === 'comandante' ? 0 : u.men.length), 0), 0))));
-  return `<div class="c-pay ${short > 0 ? 'warn' : ''}" title="Ogni ${ECONOMY.payEvery} giorni i soldati pretendono il soldo: chi non viene pagato se ne va.">
+  return `<div class="c-pay ${short > 0 ? 'warn' : ''}" title="Una volta al mese (ogni ${ECONOMY.payEvery} giorni) i soldati pretendono il soldo: chi non viene pagato se ne va.">
     <span>⚖ Paga delle truppe <b>${when}</b>: ${wage} ${cur()}${myArmies().length > 1 ? ` (tutti i tuoi ${myArmies().length} eserciti)` : ''}</span>
     ${short > 0 ? `<small>Mancano ${short} ${cur()}: circa ${Math.ceil(short / perMan)} soldati se ne andranno! Conquista città o fermati con meno truppe.</small>` : ''}</div>`;
 }

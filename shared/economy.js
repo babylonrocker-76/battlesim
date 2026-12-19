@@ -11,8 +11,8 @@ export const ECONOMY = {
   cityIncome: { 3: 20, 2: 12, 1: 6, castle: 4, fortress: 6 },
   // bottino una tantum quando si conquista una città
   cityPlunder: { 3: 40, 2: 25, 1: 12, castle: 8, fortress: 15 },
-  // PAGA: ogni payEvery giorni i soldati pretendono il soldo; chi non viene pagato se ne va
-  payEvery: 7,
+  // PAGA: una volta al mese (ogni payEvery giorni) i soldati pretendono il soldo; chi non viene pagato se ne va
+  payEvery: 30,
   wage: { milizia: 1, fanteria_leggera: 1, arciere: 1, picchiere: 1, spadaccino: 2, cavalleria_leggera: 3, cavalleria_pesante: 4, comandante: 0 }, // per uomo
   // costo di un uomo per tipo di truppa (reintegro e nuovi plotoni)
   manCost: { milizia: 2, fanteria_leggera: 3, arciere: 4, picchiere: 4, spadaccino: 5, cavalleria_leggera: 8, cavalleria_pesante: 12, comandante: 10 },
