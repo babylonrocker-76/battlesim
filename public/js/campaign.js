@@ -15,6 +15,8 @@ import { REALMS, REALM_IDS, relation } from '/shared/realms.js';
 import { armyRealm, cityMaster, masterName, cityStance, reachOf, targetsOf, garrisonMen, SERVICE, GLORY_TITLES } from '/shared/campaignRules.js';
 import { openSaveDialog } from './saveUI.js';
 import { ENGINES } from '/shared/siege.js';
+import { initHelp } from './help.js';
+import { startCampaignTour } from './campaignTour.js';
 import { buildRealmLayer, realmSignature, masterColor } from './realmOverlay.js';
 
 const $ = s => document.querySelector(s);
@@ -34,6 +36,7 @@ if (!token) { token = newToken(); localStorage.setItem('bs-token', token); }
 let map = null, TH = null;
 const app = { state: null, hero: null, hover: null, target: null, anim: new Map(), terrain: null, showBorders: localStorage.getItem('bs-borders') !== '0', realmLayer: null, realmSig: null };
 window.bsCampaign = app;
+const TOUR_KEY = 'bs-tour-campagna'; // passo raggiunto nel tutorial, oppure 'fatto'
 
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
@@ -775,7 +778,14 @@ socket.on('campaign', s => {
   if (prev && s.day !== prev.day) dayBanner(prev, s);
   renderSide();
   checkBattle();
+  // tutorial della campagna: parte da solo il primo giorno e riprende da dove si era rimasti
+  if (!app.tour && myArmy() && localStorage.getItem(TOUR_KEY) !== 'fatto' && (s.day === 1 || localStorage.getItem(TOUR_KEY))) tourCampaign(+localStorage.getItem(TOUR_KEY) || 0);
 });
+function tourCampaign(startAt = 0) {
+  app.tour = startCampaignTour({ app, cam, S, map: () => map, me: myArmy, sel: selArmy, centerOn, cur, startAt,
+    onStep: i => localStorage.setItem(TOUR_KEY, i), onEnd: () => localStorage.setItem(TOUR_KEY, 'fatto') });
+}
+initHelp({ page: 'campaign', replay: () => { if (myArmy()) tourCampaign(); } });
 
 // annuncio del nuovo giorno: cosa è successo nella notte (marce del computer, paga)
 function dayBanner(prev, s) {

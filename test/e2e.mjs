@@ -8,6 +8,19 @@ const errs = [];
 const { p: A } = await mk(), { c: cB, p: B } = await mk();
 const ok = (cond, msg) => { console.log(cond ? 'OK  ' : 'FAIL', msg); if (!cond) process.exitCode = 1; };
 
+// tutorial: dalla pagina iniziale si arriva al primo rapporto seguendo solo le indicazioni della guida
+{
+  const c = await b.newContext({ viewport: { width: 1440, height: 860 } }), T = await c.newPage();
+  T.on('pageerror', e => { ok(false, 'tutorial: errore ' + e.message); });
+  const step = t => T.waitForFunction(x => { const e = document.querySelector('.tour-box'); return e && !e.hidden && e.querySelector('h3').textContent === x; }, t, { timeout: 8000 });
+  const clickRing = async () => { await T.waitForTimeout(250); const r = await T.locator('.tour-ring').boundingBox(); await T.mouse.click(r.x + r.width / 2, r.y + r.height / 2); };
+  await T.goto(URL); await T.click('#btn-tutorial');
+  await step('Il tuo esercito'); await T.click('[data-tour=next]');
+  for (const t of ['Una pedina, un plotone', 'Attacca!', 'Come schierarsi', 'Un aiuto per lo scontro', 'Si combatte']) { await step(t); await clickRing(); }
+  await T.waitForSelector('#battle-report:not([hidden])');
+  ok(await T.evaluate(() => !!bsApp.state.lastBattle), 'tutorial: la guida porta fino al primo scontro');
+  await c.close();
+}
 await A.goto(URL); await A.waitForTimeout(800);
 ok(await A.locator('#hero-picker .hero-card:visible').count() === 0, 'lobby: nessun eroe nella pagina principale');
 await A.click('.theatre-card[data-theatre=crociata]');
