@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/css/heroes.css">
   <link rel="stylesheet" href="/css/battle.css">
   <link rel="stylesheet" href="/css/training.css">
+  <link rel="stylesheet" href="/css/tutorial.css">
   <!-- entrando in una partita da un link (es. dalla campagna) la lobby non deve comparire nemmeno per un attimo -->
   <script>if (/[?&]partita=/.test(location.search)) document.documentElement.classList.add('entering');</script>
 </head>
@@ -97,6 +98,11 @@
       <p class="subtitle">«Non mi snudare senza ragione. Non mi impugnare senza valore»</p>
       <label>Il tuo nome <input id="player-name" maxlength="24" placeholder="Es. Guglielmo"></label>
 
+      <div class="campaign-entry tutorial-entry" id="tutorial-entry">
+        <div class="ce-text"><b>Prima volta? Comincia da qui</b><span>Una battaglia facile, con un suggerimento a ogni passo. Bastano pochi minuti.</span></div>
+        <div class="ce-btns"><button id="btn-tutorial" class="primary">▶ Impara a giocare</button></div>
+      </div>
+
       <h2 class="step-head"><span class="step-n">1</span> Scegli la campagna</h2>
       <div id="theatre-picker" class="theatre-picker">
         <button class="theatre-card" data-theatre="italia">
@@ -154,20 +160,6 @@
   <div id="training-modal" hidden><div class="tr-panel"></div></div>
   <div id="hero-modal" class="hero-modal" hidden></div>
   <div id="card-preview" hidden></div>
-  <div id="help-modal" hidden><div class="help-box">
-    <button class="help-close" title="Chiudi">✕</button>
-    <h2>Come si gioca</h2>
-    <ol class="help-steps">
-      <li><b>Due eserciti, un turno a testa.</b> Ti serve un avversario: condividi il codice della partita, oppure premi <i>Gioca contro il computer</i>. Finché non c'è, gli ordini sono bloccati.</li>
-      <li><b>Seleziona.</b> Clic su una tua pedina (o sulla sua carta in alto). Per un gruppo trascina un riquadro col tasto sinistro, oppure Maiusc + clic.</li>
-      <li><b>Manovra</b> dalla barra sotto la mappa: <b>➜ Avanza</b>, <b>↩ Ritirati</b>, <b>⛉ Schiera</b> un gruppo.</li>
-      <li><b>La battaglia in 5 fasi</b>: ① gli eserciti si fronteggiano · ② chi è di turno preme <b>⚔ Dai battaglia</b> · ③ ciascuno sceglie lo schieramento (in segreto) · ④ ciascuno può usare il potere dell'eroe <i>o</i> una carta bonus · ⑤ lo scontro, poi il turno passa.</li>
-      <li><b>La battaglia</b>: iniziativa 1d10 + bonus (chi vince ha +1 al colpire nel primo scontro), poi 3 scontri simultanei. Ogni soldato tira 1d20 contro la CA del nemico (preferendo quelli contro cui ha bonus) e il danno toglie PV al singolo soldato. Il comandante resta in seconda linea finché non cade metà dei suoi plotoni. Il rapporto mostra morti, feriti e ogni tiro.</li>
-      <li><b>Ogni plotone</b> può muovere e combattere una volta per turno. Poi premi <b>Fine turno</b>.</li>
-      <li><b>Vittoria</b>: cade il comandante nemico (l'eroe e la sua scorta) o tutto il suo esercito.</li>
-    </ol>
-    <p class="help-keys">Mappa: rotellina = zoom · tasto destro o spazio + trascina = sposta · <b>?</b> riapre questa guida</p>
-  </div></div>
   <div id="victory-modal" hidden><div class="vp-panel"></div></div>
   <div id="battle-report" hidden><div class="br-panel"></div></div>
   <div id="toast" hidden></div>

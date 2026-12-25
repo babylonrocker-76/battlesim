@@ -19,6 +19,8 @@ import { sound } from './audio.js';
 import { troopIconSVG } from './troopArt.js';
 import { initTraining, lastTrainingRequest } from './training.js';
 import { DIFFICULTIES } from '/shared/training.js';
+import { initHelp } from './help.js';
+import { startBattleTour, TUTORIAL_BATTLE } from './battleTour.js';
 import { siegeSceneSVG } from './siegeArt.js';
 import { ENGINES, ENGINE_IDS, WALLS, SIEGE_RULES, FRONTAGE, provisionDays, daysText, wallsAC, assaultFrontage, campCostOf } from '/shared/siege.js';
 
@@ -139,6 +141,15 @@ $('#btn-create').onclick = () => socket.emit('game:create', { name: playerName()
 const startTraining = req => socket.emit('game:training', { ...req, name: playerName(), token, hero: chosenHero }, res => { training.close(); onEntered(res); });
 const training = initTraining({ hero: () => chosenHero, start: startTraining });
 $('#btn-training').onclick = () => training.open();
+// tutorial: una battaglia facile già pronta, con la guida passo per passo
+function startTutorial() {
+  if (app.state) { location.href = '/?tutorial=1'; return; } // da un'altra partita si riparte da capo
+  app.tutorial = true;
+  startTraining(TUTORIAL_BATTLE);
+}
+$('#btn-tutorial').onclick = startTutorial;
+$('#tutorial-entry').classList.toggle('seen', !!localStorage.getItem('bs-help-seen'));
+if (new URLSearchParams(location.search).has('tutorial')) { document.documentElement.classList.add('entering'); socket.once('connect', startTutorial); }
 {
   const q = new URLSearchParams(location.search).get('allenamento');
   if (q === 'rigioca') { document.documentElement.classList.add('entering'); socket.once('connect', () => startTraining(lastTrainingRequest())); }
@@ -518,7 +529,7 @@ function closeBattleReport() {
   sound.stopBattle();
   if (app.state?.phase === 'ended' && app.victoryShownFor === app.state.code) $('#victory-modal').hidden = false;
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeBattleReport(); $('#help-modal').hidden = true; } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeBattleReport(); } });
 function renderBattleLast() {
   const r = app.lastBattle ?? app.state?.lastBattle;
   const el = $('#battle-last');
@@ -577,7 +588,7 @@ function renderMapHud() {
       ? 'Assedio in corso: fai costruire una macchina, va\' all\'<b>assalto delle mura</b> o premi <b>Fine turno</b>.'
       : 'Sei assediato: resta dietro le mura (<b>Fine turno</b>) o tenta una <b>sortita</b>.'}</span>`
     : `<span class="ms-ico">⚔</span><span><b>Turno ${s.turn}: tocca a te!</b> ${g.length ? 'Scegli un ordine qui sotto per i plotoni selezionati.'
-      : fresh ? 'Manovra i tuoi plotoni (clic su una pedina o trascina un riquadro) e quando sei pronto premi <b>Dai battaglia</b>.'
+      : fresh ? 'Premi <b>Dai battaglia</b> per attaccare con tutto l\'esercito. Se vuoi, prima clicca una pedina per spostarla.'
       : 'Premi <b>Dai battaglia</b> o <b>Fine turno</b>.'}</span>`;
   }
   const foe = !g.length && selUnit() && selUnit().side !== app.side ? selUnit() : null;
@@ -585,7 +596,7 @@ function renderMapHud() {
   bar.hidden = false;
   if (foe) {
     bar.innerHTML = `<div class="mo-title"><span class="es-side ${foe.side}">${SIDE_NAME[foe.side]}</span> ${typeName(foe.type)} · ${alive(foe)}/${foe.men.length} uomini</div>
-      <div class="mo-note">Plotone nemico. Per attaccarlo seleziona i tuoi plotoni e premi Attacca${selUnit() ? '' : ''}.</div>
+      <div class="mo-note">Plotone nemico. Per attaccare premi «Dai battaglia»: combatte tutto l\'esercito.</div>
       <div class="mo-btns"><button data-mo="clear">✕ Chiudi</button></div>`;
     return;
   }
@@ -603,7 +614,7 @@ function renderMapHud() {
       ${hasCmd && hero ? `<button data-mo="hero" ${!block && !s.heroUsed[app.side] ? '' : 'disabled'} title="${hero.active.text}"><span>✦ ${hero.active.name}</span><small>${s.heroUsed[app.side] ? 'già usata' : 'abilità dell\'eroe'}</small></button>` : ''}
       <button data-mo="clear"><span>✕</span><small>deseleziona</small></button>
     </div>
-    ${g.length === 1 && !block && !g[0].moved ? '<div class="mo-note">Puoi anche cliccare un esagono illuminato per spostarlo, o un nemico cerchiato per attaccarlo da vicino.</div>' : ''}`;
+    ${g.length === 1 && !block && !g[0].moved ? '<div class="mo-note">Clicca un esagono chiaro per spostare questo plotone.</div>' : ''}`;
 }
 $('#map-orders').addEventListener('click', e => {
   const b = e.target.closest('[data-mo]'); if (!b || b.disabled) return;
@@ -632,10 +643,9 @@ $('#btn-music').onclick = () => { sound.setMusic(!sound.prefs.music); renderAudi
 $('#btn-sfx').onclick = () => { sound.setSfx(!sound.prefs.sfx); renderAudio(); if (sound.prefs.sfx) sound.play('select'); };
 renderAudio();
 
-// guida "Come si gioca"
-function showHelp() { $('#help-modal').hidden = false; localStorage.setItem('bs-help-seen', '1'); }
-$('#btn-help').onclick = showHelp;
-$('#help-modal').addEventListener('click', e => { if (e.target.id === 'help-modal' || e.target.closest('.help-close')) $('#help-modal').hidden = true; });
+// guida «Come si gioca» e tutorial guidato (parte da solo alla prima battaglia di chi non l'ha mai visto)
+const tourBattle = () => startBattleTour({ app, cam, onEnd: () => localStorage.setItem('bs-help-seen', '1') });
+initHelp({ page: 'battle', replay: () => (isPlayer() && app.state?.phase !== 'ended' ? tourBattle() : startTutorial()) });
 
 // pannello di vittoria/sconfitta (una volta per partita)
 function maybeShowVictory() {
@@ -648,7 +658,7 @@ function maybeShowVictory() {
     const defeat = (app.side === 'red' || app.side === 'blue') && app.side !== s.winner;
     m.className = defeat ? 'defeat' : 'win';
     sound.play(defeat ? 'defeat' : 'victory');
-    m.querySelector('.vp-panel').innerHTML = victoryHTML(app.state, app.side);
+    m.querySelector('.vp-panel').innerHTML = victoryHTML(app.state, app.side, { tutorial: app.tutorial });
     m.hidden = false;
   }, app.lastBattle ? 900 : 200);
 }
@@ -658,6 +668,7 @@ $('#victory-modal').addEventListener('click', e => {
   $('#victory-modal').hidden = true;
   if (b.dataset.vp === 'report') openBattleReport(app.lastBattle ?? app.state.lastBattle);
   if (b.dataset.vp === 'lobby') location.href = '/';
+  if (b.dataset.vp === 'tutorial') location.href = '/?tutorial=1';
   if (b.dataset.vp === 'training') location.href = '/?allenamento=1';
   if (b.dataset.vp === 'rematch') location.href = '/?allenamento=rigioca';
   if (b.dataset.vp === 'campaign') goCampaignMap();
@@ -670,7 +681,7 @@ function refresh() {
   if (app.sel.cardUid && !s.hands[app.side]?.some(c => c.uid === app.sel.cardUid)) app.sel.cardUid = null;
   renderGameInfo(); renderEnemy(); renderTactics(); renderSelection(); renderArmy(); renderLog(); renderHexInfo(); renderBattleLast(); renderMapHud(); renderFlow(); maybeShowVictory();
   $('#btn-endturn').disabled = !myTurn();
-  if (!localStorage.getItem('bs-help-seen') && !app.helpShown) { app.helpShown = true; showHelp(); }
+  if (isPlayer() && !app.tourStarted && s.phase !== 'ended' && (app.tutorial || !localStorage.getItem('bs-help-seen'))) { app.tourStarted = true; tourBattle(); }
 }
 
 // ------------------------------------------------------------------ tattiche
@@ -989,7 +1000,7 @@ function renderSelection() {
       <dt>Gittata</dt><dd>${attackRange(u, opts())} <span class="provisional">provv.</span></dd>
       <dt>Stato</dt><dd>${u.side === app.state.active ? `${u.moved ? 'ha mosso' : 'può muovere'} · ${u.attacked ? 'ha attaccato' : 'può attaccare'}` : '—'}</dd>
       ${fx ? `<dt>Effetti</dt><dd>${fx}</dd>` : ''}</dl>`;
-    if (u.side === app.side && myTurn()) html += `<p class="muted">Clicca un esagono chiaro per muovere, un nemico cerchiato per attaccare (rosso = mischia, arancio = tiro).</p>`;
+    if (u.side === app.side && myTurn()) html += `<p class="muted">Clicca un esagono chiaro per spostare il plotone.</p>`;
   }
   let cp = '';
   if (card) {

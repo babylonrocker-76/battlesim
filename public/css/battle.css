@@ -259,7 +259,6 @@ i.dead, .pip.dead { background: linear-gradient(#e0483f, #7d1a1f); } i.gone, .pi
 .help-steps li::before { content: counter(s); position: absolute; left: 0; top: 6px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
   font-family: 'Cinzel', serif; font-weight: 700; color: #2a1a08; background: radial-gradient(circle at 35% 30%, #fff2b0, #c9962e 50%, #7a5410); }
 .help-steps b { color: #f7e08a; }
-.help-keys { text-align: center; font-size: 13.5px; color: #a8987a; font-style: italic; margin: 10px 0 0; }
 .help-close { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; padding: 0; border-radius: 50%; }
 
 /* ---------- pannello di vittoria / sconfitta ---------- */

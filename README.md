@@ -32,6 +32,10 @@ Senza Docker (Node 20+): `npm install && npm start`.
    Contro il computer, il computer sceglie subito e attende la tua scelta.
 4. Vince chi uccide il comandante avversario o ne distrugge tutti i plotoni.
 
+**Tutorial** (`public/js/tour.js`, `battleTour.js`, `campaignTour.js`): dalla pagina iniziale *Impara a giocare* apre una
+battaglia facile con un suggerimento a ogni passo. Chi non l'ha fatto lo vede partire da solo alla prima battaglia; sulla mappa
+della campagna una guida simile parte il primo giorno. Il pulsante **?** apre *Come si gioca* (`help.js`) e permette di rifarlo.
+
 Ricaricando la pagina si rientra nella stessa partita (token nel browser).
 Il gioco funziona anche aprendolo da un altro computer della rete: `http://IP-DEL-SERVER:5000`.
 

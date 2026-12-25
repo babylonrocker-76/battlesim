@@ -55,7 +55,7 @@ function ledger(s, side) {
   </div>`;
 }
 
-export function victoryHTML(s, mySide) {
+export function victoryHTML(s, mySide, { tutorial = false } = {}) {
   const w = s.winner, l = other(w);
   const me = mySide === 'red' || mySide === 'blue' ? mySide : null;
   const defeat = me && me !== w;
@@ -83,6 +83,7 @@ export function victoryHTML(s, mySide) {
       ${s.lastBattle ? '<button data-vp="report">📜 Rapporto dell\'ultima battaglia</button>' : ''}
       <button data-vp="field">Guarda il campo</button>
       ${s.campaign ? '<button data-vp="campaign" class="vp-main">⚑ Torna alla mappa della campagna</button>'
+        : tutorial ? '<button data-vp="tutorial">↻ Rifai il tutorial</button><button data-vp="lobby" class="vp-main">⚑ Scegli una campagna</button>'
         : s.training ? '<button data-vp="training">⚒ Cambia eserciti</button><button data-vp="rematch" class="vp-main">↻ Rivincita</button>'
         : '<button data-vp="lobby" class="vp-main">Nuova partita</button>'}
     </div>`;
